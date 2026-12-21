@@ -1,5 +1,5 @@
 import {market} from './market.js'
-import {garage,yieldPoint} from './garage.js'
+import {garage,yieldPoint,onApron} from './garage.js'
 import {T,group,mesh,box,cyl,line,tor,bake,mat,decal,pi,both,V} from './parts.js'
 import {mergeGeometries} from './buffer.js'
 import {streets,board,surface} from './land.js'
@@ -312,22 +312,53 @@ export function cityWorld(scene,gpu){
   clock+=dt
   railway.position.set((clock*15+255)%576-154,0,-361)
   let player=locate(t.x,t.z),giveWay=yieldPoint(t)
+  const ty=abs(player.offset)<10?bridge(-t.z):0
+  // Full 4-corner truck footprint along the road so angled or parked trucks block oncoming/same-lane cars properly.
+  const rear=t.rear||0,L=t.L||0,yaw=t.yaw||0,tc=cos(yaw),ts=sin(yaw),halfW=L?1.28:0
+  let pMinS=0,pMaxS=0,pMinO=player.offset,pMaxO=player.offset
+  if(L){
+   pMinS=Infinity;pMaxS=-Infinity;pMinO=Infinity;pMaxO=-Infinity
+   for(const [lx,lz] of [[-halfW,-rear],[halfW,-rear],[halfW,L-rear],[-halfW,L-rear]]){
+    const cx=t.x+lx*tc+lz*ts,cz=t.z-lx*ts+lz*tc,cl=locate(cx,cz)
+    const ds=wrap(cl.s-player.s+total*.5)-total*.5
+    if(ds<pMinS)pMinS=ds;if(ds>pMaxS)pMaxS=ds
+    if(cl.offset<pMinO)pMinO=cl.offset;if(cl.offset>pMaxO)pMaxO=cl.offset
+   }
+  }
+  const truckSMin=player.s+pMinS,truckSMax=player.s+pMaxS
   for(let car of cars){
-   let {g,dir,of}=car,gap=wrap((player.s-car.s)*dir)
-   let target=car.speed
+   let {g,dir,of}=car
+   let target=car.speed,halt=false
    // Give a departing truck a gap in the kerb lane. Cars past the line clear it.
    if(dir>0&&giveWay!==null){
     let yieldGap=wrap(giveWay-car.s)
     if(yieldGap<18)target*=max(0,(yieldGap-1)/17)
    }
-   if(abs(player.offset-of)<2.65&&gap<26)target*=min(1,max(0,(gap-12)/12))
+   const sameLevel=abs(g.position.y-ty)<2.5
+   const latOverlap=sameLevel&&!(of+car.wide+.35<pMinO||of-car.wide-.35>pMaxO)
+   if(latOverlap&&!(onApron(t.x,t.z)&&t.z>10)){
+    // Signed distance from car's front bumper to the truck's nearest face along car travel direction.
+    const truckNear=dir>0?truckSMin:truckSMax
+    const truckFar=dir>0?truckSMax:truckSMin
+    const frontS=car.s+dir*car.long,backS=car.s-dir*car.long
+    const bumperGap=wrap((truckNear-frontS)*dir+total*.5)-total*.5
+    const pastTruck=wrap((backS-truckFar)*dir+total*.5)-total*.5
+    if(bumperGap>=0&&bumperGap<28){
+     if(bumperGap<=3.2){target=0;halt=true}
+     else if(bumperGap<=3.8){target=0}
+     else target=min(target,car.speed*min(1,max(0,(bumperGap-3.8)/16)))
+    }else if(bumperGap<0&&pastTruck<0){
+     // Car body overlaps the truck span: hold still instead of driving through it.
+     target=0;halt=true
+    }
+   }
    for(let u of cars)if(u!==car&&u.of===of){
     const d=wrap((u.s-car.s)*dir)
     if(d<14){target=0;break}
     if(d<24)target=min(target,car.speed*(d-14)/10)
    }
    const rate=target<car.curSpeed?9:4.5
-   car.curSpeed=dt>0?car.curSpeed+(target-car.curSpeed)*min(1,rate*dt):target
+   car.curSpeed=halt?0:dt>0?car.curSpeed+(target-car.curSpeed)*min(1,rate*dt):target
    car.s=wrap(car.s+car.curSpeed*dir*dt)
    let a=pathAt(car.s,of),d=-a.z
    car.yaw=a.yaw+(dir<0?pi:0)

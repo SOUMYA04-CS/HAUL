@@ -169,6 +169,27 @@ for(let v of [false,true]){
  assert.equal(bad,0,'Found '+bad+' rough-road vertices poking through GT Road')
  console.log('GT Road merge clean (no z-fighting or boulders)')
 }
+// Verify approaching traffic stops cleanly before a parked/angled truck instead of driving through it.
+{
+ const t=model(false),car=city.cars[0],oncoming=city.cars[1]
+ const savedC={s:car.s,of:car.of,dir:car.dir,wide:car.wide,long:car.long,speed:car.speed,curSpeed:car.curSpeed}
+ const savedO={s:oncoming.s,of:oncoming.of,dir:oncoming.dir,wide:oncoming.wide,long:oncoming.long,speed:oncoming.speed,curSpeed:oncoming.curSpeed}
+ // Parked Eicher angled across GT Road straight (z ≈ -80, rear at -2.4, cab nose sticking into -6.14 kerb lane and +2.27 oncoming lane).
+ Object.assign(t,{x:-2.4,z:-80,yaw:.55,speed:0,travel:0})
+ Object.assign(car,{s:65,of:-6.14,dir:1,wide:.92,long:2.18,speed:9,curSpeed:9})
+ Object.assign(oncoming,{s:110,of:2.27,dir:-1,wide:.92,long:2.18,speed:10,curSpeed:10})
+ for(let i=0;i<600;i++)city.animate(1/120,t)
+ assert(car.curSpeed<.25,'Following car should brake before angled truck: '+car.curSpeed)
+ assert(car.s<74,'Following car passed into truck: s='+car.s)
+ // Now block oncoming lane directly with angled nose.
+ Object.assign(t,{x:0,z:-80,yaw:-.45,speed:0,travel:0})
+ Object.assign(oncoming,{s:105,of:2.27,dir:-1,wide:.92,long:2.18,speed:10,curSpeed:10})
+ for(let i=0;i<600;i++)city.animate(1/120,t)
+ assert(oncoming.curSpeed<.25,'Oncoming car should brake before angled truck: '+oncoming.curSpeed)
+ assert(oncoming.s>88,'Oncoming car passed through truck: s='+oncoming.s)
+ Object.assign(car,savedC);Object.assign(oncoming,savedO)
+ console.log('Traffic yields cleanly to parked/angled truck')
+}
 for(let v of [false,true]){
  for(let location of ['2','45','station','269','777']){
   node('destination').value=location

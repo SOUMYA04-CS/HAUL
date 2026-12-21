@@ -1,3 +1,4 @@
+import {buildLever} from './lever.js'
 import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,panel,side,label,decal,bake,canvas,black,rubber,iron,plastic,deep,rim,chrome,steel,orange,white,lens,red,diskLogo} from './parts.js'
 const cloth=mat(0x343338,.96,0),vinyl=mat(0x27292b,.81,.02),pearl=mat(0xb6b1a9,.86,.01),blue=mat(0x567689,.72,0),leather=mat(0x181b1f,.71,.01)
 function display(t){
@@ -41,7 +42,7 @@ if(t.headlights){
  for(let q=-1;q<=1;q++){c.beginPath();c.moveTo(x-6,y+q*8);c.lineTo(x-24,y+q*8+4);c.stroke()}
 }
 if(v){
- for(let [x,amount,color,caption] of [[252,t.pedal,'#58dcca','POWER'],[752,brake,'#ff975a'?'ASSIST':'BRAKE']]){
+ for(let [x,amount,color,caption] of [[252,t.pedal,'#58dcca','POWER'],[752,brake,'#ff975a','BRAKE']]){
   text(caption,x,79,18,amount>.01?color:'#879aa7')
   for(let i=0;i<16;i++){c.fillStyle=i<amount*16?color:'#233540';c.fillRect(x-80+i*10,98,8,9)}
  }
@@ -82,12 +83,16 @@ box(g,pearl,0,3.118,1.307,2.272,.084,1.937)
 box(g,main,0,3.02,.569,2.223,.156,.464,.052)
 box(g,vinyl,0,2.975,.51,.472,.07,.193,.021)
 for(let s of both){
-let x=s*.616
-box(g,seat,x,2.046,1.439,.529,.173,.541,.065)
-let o=box(g,seat,x,2.413,1.748,.526,.733,.161,.063);o.rotation.x=.122
-box(g,seat,x,2.82,1.807,.36,.236,.165,.055)
-for(let i of both){box(g,seat,x+i*.227,2.431,1.697,.088,.575,.132,.04).rotation.x=.12}
-box(g,black,x+s*.36,2.51,1.821,.062,.864,.064,.019)
+let x=s>0?.598:-.616,back=s>0?2.002:1.748
+// Keep the right-hand cushion clear of the entire wheel at full rotation.
+if(s>0){
+ box(g,black,x,1.936,1.711,.4,.16,.423,.03)
+ box(g,seat,x,2.004,1.706,.529,.154,.51,.057)
+}else box(g,seat,x,2.046,1.439,.529,.173,.541,.065)
+let o=box(g,seat,x,2.413,back,.526,.733,.161,.063);o.rotation.x=.122
+box(g,seat,x,2.82,back+.059,.36,.236,.165,.055)
+for(let i of both){box(g,seat,x+i*.227,2.431,back-.051,.088,.575,.132,.04).rotation.x=.12}
+box(g,black,x+s*.36,2.51,back+.073,.062,.864,.064,.019)
 box(g,main,s*(W-.125),2.034,1.21,.164,.274,1.298,.045)
 box(g,vinyl,s*(W-.145),2.142,1.193,.152,.105,1.32,.022)
 box(g,black,s*(W-.149),2.184,1.033,.11,.048,.234,.012)
@@ -163,16 +168,16 @@ box(g,plastic,x,2.212,z,.1,.036,.048,.01)
  label(g,x<.5?'INT   1   2':'◀   ⇅   ▶',x,2.213,z+.025,.067,.014,0,'#d6d9da')
  for(let off of [-.039,.039])box(g,iron,x+off,2.212,z,.004,.038,.049,.002)
 }
-cyl(g,black,.598,2.116,1.05,.076,.377,'z')
-line(g,black,[.598,2.093,.98],[.598,2.144,1.248],.069)
+// The column rises into the hub along the wheel's rotation axis.
+cyl(g,black,.598,2.015,.998,.072,.225,'z')
+line(g,black,[.598,2.01,1.119],[.598,2.142,1.206],.064)
 box(g,main,0,1.979,1.374,.429,.189,.668,.04)
 for(let x of [-.147,.147]){cyl(g,black,x,2.095,1.532,.059,.048);tor(g,steel,x,2.12,1.532,.058,.006,'y')}
-cyl(g,vinyl,.069,2.154,1.217,.024,v?.158:.279)
-for(let i=0;i<6;i++)cyl(g,leather,.069,2.096+i*.019,1.217,.073-i*.007,.019,'y',28,.079-i*.007)
-box(g,leather,.069,v?2.212:2.286,1.217,.094,.086,.107,.035)
 bake(g)
-let pivot=group(cab,.598,2.142,1.251);pivot.rotation.x=-.765
+t.lever=buildLever(t,cab)
+let pivot=group(cab,.598,2.142,1.206);pivot.rotation.x=-.986
 let w=t.steering=group(pivot)
+w.scale.setScalar(.89)
 tor(w,leather,0,0,0,.237,.019,'z',64)
 tor(w,plastic,0,0,0,.234,.014,'z',64)
 // Short contrasting stitches around the inner seam of the steering rim.

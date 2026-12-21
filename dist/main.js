@@ -155,14 +155,14 @@ for(let u of trucks){
  }
 }
 if(camMode===2){
-camera.fov=aspect<1?94:clamp(91-8*aspect,72,87);camera.aspect=aspect;camera.updateProjectionMatrix()
+camera.fov=aspect<1?94:clamp(93-8*aspect,78,87);camera.aspect=aspect;camera.updateProjectionMatrix()
 t.inside.updateWorldMatrix(true,false)
 if(!renderer.gpu){t.base.visible=true;for(let w of t.wheels)w.pivot.visible=true}
 mirrors(t)
 if(!renderer.gpu){t.base.visible=false;for(let w of t.wheels)w.pivot.visible=false}
-camera.position.set(.598,2.704+t.heave*.2+(t.ride?t.ride.eye-t.ride.cab:0),1.607+t.neck*.71).applyMatrix4(t.inside.matrixWorld)
+camera.position.set(.598,2.704+t.heave*.2+(t.ride?t.ride.eye-t.ride.cab:0),1.809+t.neck*.71).applyMatrix4(t.inside.matrixWorld)
 camera.quaternion.setFromRotationMatrix(t.inside.matrixWorld)
-camera.rotateY(head);camera.rotateX(-.412+tilt+t.neck*.55);camera.updateMatrixWorld()
+camera.rotateY(head);camera.rotateX(-.358+tilt+t.neck*.55);camera.updateMatrixWorld()
 }else if(focus){
   let front=center(t,1.003,.02),d=clamp(5.06/aspect,2.82,10.6)*zoom
   orient(front,d,t.yaw+pan,alt,aspect<.65?43:35)
@@ -218,7 +218,7 @@ if(n===1){pan=mode==='town'?.191:mode==='lane'?.46:.156;alt=mode==='town'?.302:.
 $('view').textContent=['Orbit','Chase near','Cockpit'][n];document.body.classList.toggle('cab',n===2);dirty=true
 }
 function resetPose(t){
- Object.assign(t,reset(t.v));t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0;for(let m of t.mirrors)m.cache=null
+ Object.assign(t,reset(t.v));t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0;t.lever.reset();for(let m of t.mirrors)m.cache=null
  for(let w of t.wheels){w.phase=0;w.heading=0}
  pose(t)
 }
@@ -226,7 +226,7 @@ const job=missionPanel()
 function trip(auto=false,keep=false){
  job.cancel('Job cancelled: truck moved')
  tyreTracks.clear();skids.clear()
- trucks.forEach(resetPose);spawn(truck,auto)
+ trucks.forEach(resetPose);spawn(truck,auto);truck.lever.reset()
  if(truck.ignition==='off'&&(!keep||camMode!==2))setMode(0)
  else if(!keep||wide||focus)setMode(mode==='town'?1:0)
  wide=false;dirty=true;closePanel();pose(truck);hud()
@@ -350,7 +350,7 @@ skids.clear();tyreTracks.clear()
 if(mode!=='flat')choose('flat',scene,renderer.gpu)
 trucks.forEach(t=>{resetPose(t)})
 if(focus)setMode(0)
-start(truck,km);truck.z=-55;wide=false;dirty=true
+start(truck,km);truck.lever.reset();truck.z=-55;wide=false;dirty=true
 if(turnTest){
  truck.run=null
  if(camMode===0)setMode(1)
@@ -499,7 +499,7 @@ tyreTracks.update(t,mode)
 if(mode==='town')job.update(t,dt);else job.cancel('Job cancelled: left Burdwan')
 if(mode==='town'&&$('destination').value==='garage'&&!t.guided&&t.z<=0)$('destination').value='45'
 advance(other,{gas:0,brake:0,steer:0},dt)
-for(let u of trucks){for(let w of u.wheels)wheelPose(u,w);selfCancel(u)}
+for(let u of trucks){u.lever.update(dt);for(let w of u.wheels)wheelPose(u,w);selfCancel(u)}
 if(t.result&&old!==t.result){history.unshift({...t.result,name:t.v?'Volvo':'Eicher'});history.length=min(3,history.length)}
 if(mode==='flat'&&(x!==t.x||z!==t.z)&&overlaps(t,other)){
 settleGrip(t);Object.assign(t,{x,z,yaw,speed:0,travel:0,run:null,record:null,pedal:0});notice('Truck contact · Q to shift or R to reset')}
@@ -511,7 +511,7 @@ gamepad()
 let i=input(),t=truck,other=trucks[1-idx]
 if(visible&&!$('guide').open){
 for(let u of trucks)if(syncLights(u,now))dirty=true
-if(mode==='town'||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true
+if(mode==='town'||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||t.lever.moving||other.lever.moving||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true
 if(dirty){
 if(!renderer.gpu&&(mode==='town'||t.speed||t.run||i.gas||i.brake||i.steer||pointers.size||abs(t.dipVel)>.001)){
 if(!quick){quick=true;resize()}

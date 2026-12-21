@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {T} from './dist/parts.js'
 import {mode,choose,spawn,ignite,demoExit,before,move,city,lane} from './dist/drive.js'
 import {model,advance} from './dist/physics.js'
-import {shiftGear} from './dist/drivetrain.js'
+import {shiftGear,neutralGear,gears} from './dist/drivetrain.js'
 import {exitPose,exitLength,onApron,linkHeight} from './dist/garage.js'
 import {locate,bridge,pathAt} from './dist/course.js'
 import {updateMud,isOnOffroadDirt} from './dist/tracks.js'
@@ -317,6 +317,56 @@ for(let v of [false,true]){
  t.cab=group(body,0,1.38,1.24)
  let cab=group(t.cab,0,-1.38,-1.24),skin=group(cab)
  exterior(t,skin);bake(skin);interior(t,cab)
+ // In cab coordinates the seat starts at z=1.451. Check the entire
+ // steering assembly, including rotating spokes, against its front edge.
+ const wheel=t.steering
+ for(let i=0;i<16;i++){
+  wheel.rotation.z=i*Math.PI/8
+  wheel.updateWorldMatrix(true,true)
+  const local=cab.matrixWorld.clone().invert(),vertex=new T.Vector3()
+  wheel.traverse(o=>{
+   if(!o.isMesh)return
+   const pos=o.geometry.attributes.position,transform=local.clone().multiply(o.matrixWorld)
+   for(let j=0;j<pos.count;j++){
+    vertex.fromBufferAttribute(pos,j).applyMatrix4(transform)
+    assert(vertex.z<1.44,'Steering wheel intrudes into seat')
+   }
+  })
+ }
+ wheel.rotation.z=0
+ const lever=t.lever,knob=lever.handle.position,slots=new Set()
+ function finish(){
+  for(let i=0;i<40;i++)lever.update(dt)
+  assert(!lever.moving)
+  assert(Number.isFinite(knob.y))
+  assert(Math.abs(knob.length()-(v?.216:.246))<1e-6)
+  slots.add([knob.x,knob.z].join(','))
+ }
+ finish()
+ assert(knob.z<0)
+ for(let n=2;n<=gears(v).length;n++){
+  const prev=knob.clone()
+  assert.equal(shiftGear(t,1),'')
+  lever.update(dt)
+  assert(knob.distanceTo(prev)>0&&knob.distanceTo(prev)<.01,'Shift should start smoothly')
+  for(let i=0;i<30;i++){
+   const last=knob.clone()
+   lever.update(dt)
+   if(Math.abs(knob.x-last.x)>1e-6)assert(Math.abs(last.z)+Math.abs(knob.z)<1e-6,'Crossed a gate outside neutral')
+  }
+  finish()
+  assert(n%2?knob.z<0:knob.z>0)
+ }
+ const high=knob.clone()
+ assert.equal(shiftGear(t,1),'Top gear');finish();assert(knob.equals(high))
+ assert.equal(neutralGear(t),'');finish();assert(knob.x===0&&knob.z===0)
+ Object.assign(t,{dir:-1,gear:1,shift:0});finish()
+ assert(knob.x<-.1&&knob.z<0)
+ assert.equal(slots.size,gears(v).length+2)
+ assert.equal(neutralGear(t),'');finish();assert(knob.x===0&&knob.z===0)
+ Object.assign(t,{dir:1,gear:1,shift:0})
+ lever.reset()
+ console.log('Steering clearance and',slots.size,'lever positions passed')
  let q=ride(t,30)
  for(let i=0;i<1800;i++){
   advance(t,idle,dt)

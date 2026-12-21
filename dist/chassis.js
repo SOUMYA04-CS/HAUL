@@ -155,7 +155,7 @@ box(p,iron,0,.526,L-.977,.184,.05,.693)
 box(p,iron,0,.942,L-.154,1.36,.25,.19)
 label(p,v?'WB 25  F  0411':'WB 23  K  6048',0,.94,L-.045,.546,.147,0,'#171d1e','#ffca18')
 }
-export function cargo(t,p){
+export function cargo(t,p,rig=p){
 let {L,v}=t
 if(!v){
 const red=mat(0xb6161c,.4,.23),rib=mat(0xde2326,.32,.28),groove=mat(0x7d1516),inner=mat(0x842127),a=2.745,w=L-a,c=a+w/2
@@ -185,29 +185,100 @@ for(let x of [-1.19,-.58,0,.58,1.19])box(p,rib,x,2.4,z,.073,2.21,.166)
 for(let s of both){box(p,red,s*.59,2.365,L+.044,1.044,.344,.025);label(p,s<0?'BLOW':'HORN',s*.59,2.37,L+.063,.845,.196)}
 box(p,orange,0,1.539,L+.05,2.46,.076,.02)
 }else{
-let m=mat(0x454f5a,.43,.52),edge=mat(0x616b76,.33,.46),inner=mat(0x333941,.64,.26)
-const a=2.63,profile=[[a,3.12],[a+.38,1.42],[L-.86,1.42],[L-.04,3.12]]
-box(p,inner,0,1.406,5.56,2.42,.161,5.17)
-for(let s of both){
-side(p,m,profile,s*1.17,.096,.012)
-box(p,edge,s*1.192,3.121,5.76,.143,.194,6.276,.02)
-box(p,edge,s*1.228,1.51,5.542,.1,.17,5.193)
-for(let i=0;i<6;i++){
-let z=2.702+i*1.215,b=3.09+i*1.002
-side(p,edge,[[z-.05,3.09],[z+.086,3.09],[b+.076,1.462],[b-.068,1.462]],s*1.258,.129,.009)
-if(i<5)box(p,orange,s*1.245,1.65,b+.492,.027,.055,.897)
-}
-label(p,'V O L V O',s*1.27,3.115,3.452,1.16,.189,s*pi/2)
-for(let z of [3.37,3.817])box(p,black,s*1.342,2.39,z,.046,1.72,.044)
-for(let y=1.71;y<3.19;y+=.29)cyl(p,iron,s*1.342,y,3.599,.023,.47,'z')
-}
-for(let [z,ang] of [[2.82,-.22],[L-.444,.446]]){let g=group(p,0,2.262,z);g.rotation.x=ang;box(g,m,0,0,0,2.43,1.89,.122)
-for(let x of [-1.11,-.56,0,.56,1.11])box(g,edge,x,0,0,.105,1.89,.199)
-for(let y of [-.81,.81])box(g,edge,0,y,0,2.54,.198,.237)
-if(z>4){box(g,orange,0,-.81,.124,2.37,.053,.013);label(g,'V O L V O',0,.81,.13,1.089,.213)}}
-box(p,m,0,3.351,2.633,2.52,.527,.114)
-box(p,m,0,3.623,1.774,2.594,.117,1.89,.017)
-for(let s of both){side(p,edge,[[.83,3.688],[2.724,3.688],[3.18,3.08],[2.61,3.08],[2.132,3.53],[.83,3.53]],s*1.242,.095)
-box(p,orange,s*1.298,3.627,1.54,.017,.042,1.224)}
-}}
+ // Solid subframe & rear hinge pins mounted to the rigid chassis (baked with base).
+ const sub=group(p)
+ for(const s of both){
+  box(sub,iron,s*.47,1.193,5.61,.14,.282,5.23)
+  box(sub,steel,s*.47,1.302,5.61,.18,.043,5.23)
+  cyl(sub,iron,s*.59,1.207,8.035,.134,.32,'x')
+  cyl(sub,steel,s*.59,1.207,8.035,.082,.35,'x')
+ }
+ for(const z of [3.1,4.72,6.68,8.04])box(sub,iron,0,1.21,z,1.19,.211,.14)
+ // Lower hoist trunnion bracket bolted behind the cab.
+ const baseX=0,baseY=1.08,baseZ=2.76
+ box(sub,iron,baseX,baseY+.02,baseZ,.42,.22,.28)
+ cyl(sub,steel,baseX,baseY,baseZ,.078,.46,'x')
+ // Hinged tipper bed group pivoted at rear hinge (0, 1.207, 8.035) on the unbaked rig group.
+ const pivotY=1.207,pivotZ=8.035
+ const tipPivot=t.tipPivot=group(rig,0,pivotY,pivotZ)
+ const bed=group(tipPivot,0,-pivotY,-pivotZ)
+ let m=mat(0x454f5a,.43,.52),edge=mat(0x616b76,.33,.46),inner=mat(0x333941,.64,.26)
+ const a=2.63,profile=[[a,3.12],[a+.38,1.42],[L-.86,1.42],[L-.04,3.12]]
+ box(bed,inner,0,1.406,5.56,2.42,.161,5.17)
+ for(let s of both){
+  side(bed,m,profile,s*1.17,.096,.012)
+  box(bed,edge,s*1.192,3.121,5.76,.143,.194,6.276,.02)
+  box(bed,edge,s*1.228,1.51,5.542,.1,.17,5.193)
+  for(let i=0;i<6;i++){
+   let z=2.702+i*1.215,b=3.09+i*1.002
+   side(bed,edge,[[z-.05,3.09],[z+.086,3.09],[b+.076,1.462],[b-.068,1.462]],s*1.258,.129,.009)
+   if(i<5)box(bed,orange,s*1.245,1.65,b+.492,.027,.055,.897)
+  }
+  label(bed,'V O L V O',s*1.27,3.115,3.452,1.16,.189,s*pi/2)
+  for(let z of [3.37,3.817])box(bed,black,s*1.342,2.39,z,.046,1.72,.044)
+  for(let y=1.71;y<3.19;y+=.29)cyl(bed,iron,s*1.342,y,3.599,.023,.47,'z')
+ }
+ // Fixed angled front bulkhead.
+ {
+  let g=group(bed,0,2.262,2.82);g.rotation.x=-.22
+  box(g,m,0,0,0,2.43,1.89,.122)
+  for(let x of [-1.11,-.56,0,.56,1.11])box(g,edge,x,0,0,.105,1.89,.199)
+  for(let y of [-.81,.81])box(g,edge,0,y,0,2.54,.198,.237)
+ }
+ // Upper hoist bracket on front bulkhead.
+ const pinLocalY=2.92-pivotY,pinLocalZ=2.66-pivotZ
+ box(bed,iron,0,2.92,2.68,.32,.22,.22)
+ cyl(bed,steel,0,2.92,2.66,.066,.38,'x')
+ // Cab shield & visor attached to tipping bed.
+ box(bed,m,0,3.351,2.633,2.52,.527,.114)
+ box(bed,m,0,3.623,1.774,2.594,.117,1.89,.017)
+ for(let s of both){
+  side(bed,edge,[[.83,3.688],[2.724,3.688],[3.18,3.08],[2.61,3.08],[2.132,3.53],[.83,3.53]],s*1.242,.095)
+  box(bed,orange,s*1.298,3.627,1.54,.017,.042,1.224)
+ }
+ bake(bed)
+ // Rear tailgate hinged along its top bar so it swings open by gravity as the bed tips up.
+ const gateY=3.07,gateZ=L-.08
+ const gatePivot=t.gatePivot=group(tipPivot,0,gateY-pivotY,gateZ-pivotZ)
+ const gate=group(gatePivot,0,2.262-gateY,(L-.444)-gateZ)
+ gate.rotation.x=.446
+ box(gate,m,0,0,0,2.43,1.89,.122)
+ for(let x of [-1.11,-.56,0,.56,1.11])box(gate,edge,x,0,0,.105,1.89,.199)
+ for(let y of [-.81,.81])box(gate,edge,0,y,0,2.54,.198,.237)
+ box(gate,orange,0,-.81,.124,2.37,.053,.013);label(gate,'V O L V O',0,.81,.13,1.089,.213)
+ bake(gatePivot)
+ // 4-stage telescopic hydraulic cylinder (outer dark barrel + 3 chrome rams) anchored at chassis trunnion.
+ const hoist=t.hoist=group(rig,baseX,baseY,baseZ)
+ const stages=[[iron,.108],[chrome,.086],[chrome,.068],[chrome,.052]].map(([mt,rad])=>{
+  const c=cyl(hoist,mt,0,0,0,rad,1,'y',16)
+  c.castShadow=c.receiveShadow=true
+  return c
+ })
+ const up=V(0,1,0),dir=V(),p0=V(baseX,baseY,baseZ),p1=V()
+ t.tip=0;t.tipGoal=0
+ t.updateTipper=()=>{
+  const ang=t.tip||0
+  tipPivot.rotation.x=ang
+  // Tailgate hangs nearly vertical under gravity once bed lifts past ~6 deg.
+  gatePivot.rotation.x=-Math.max(0,ang-.10)*.92||0
+  const cy=Math.cos(ang),sy=Math.sin(ang)
+  p1.set(0,pivotY+pinLocalY*cy-pinLocalZ*sy,pivotZ+pinLocalY*sy+pinLocalZ*cy)
+  dir.subVectors(p1,p0)
+  const len=Math.max(.1,dir.length())
+  hoist.quaternion.setFromUnitVectors(up,dir.normalize())
+  // Nested telescopic stage lengths: barrel stays ~1.72 m, inner chrome rams share the extension.
+  const baseLen=Math.min(1.72,len*.85),ext=Math.max(0,len-baseLen)
+  const st1=Math.min(1.62,ext*.42+.35),st2=Math.min(1.62,ext*.35+.25)
+  const sLens=[baseLen,st1,st2,Math.max(.4,len-baseLen-st1-st2+.45)]
+  let cursor=0
+  for(let i=0;i<stages.length;i++){
+   const st=stages[i],sl=sLens[i]
+   const pos=i===0?baseLen*.5:i===stages.length-1?len-sl*.5:cursor+sl*.45
+   st.scale.y=sl
+   st.position.y=pos
+   cursor+=i===0?baseLen*.86:sl*.76
+  }
+ }
+ t.updateTipper()
+ }}
 

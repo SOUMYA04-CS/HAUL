@@ -369,7 +369,19 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  t.frame=group(t.origin,0,1.1,t.L*.512)
  let body=group(t.frame,0,-1.1,-t.L*.512),base=group(body)
  t.fmx=parts
- chassis(t,base);cargo(t,base);if(!parts)bumper(t,base);bake(base)
+ chassis(t,base);cargo(t,base,body);if(!parts)bumper(t,base);bake(base)
+ if(v){
+  assert(t.tipPivot&&t.gatePivot&&t.hoist&&t.updateTipper,'Volvo should have hydraulic tipper rig')
+  const h0=t.hoist.children.reduce((m,c)=>Math.max(m,c.position.y+c.scale.y*.5),0)
+  t.tip=.82;t.updateTipper()
+  const h1=t.hoist.children.reduce((m,c)=>Math.max(m,c.position.y+c.scale.y*.5),0)
+  assert(t.tipPivot.rotation.x>.8,'Tipper bed should tilt upward')
+  assert(t.gatePivot.rotation.x<-.5,'Rear tailgate should swing open under gravity')
+  assert(h1>h0+2,'Telescopic hydraulic cylinder should extend significantly')
+  t.tip=0;t.updateTipper()
+  assert.equal(t.tipPivot.rotation.x,0)
+  assert.equal(t.gatePivot.rotation.x,0)
+ }
  t.cab=group(body,0,1.38,1.24)
  let cab=group(t.cab,0,-1.38,-1.24),skin=group(cab)
  if(parts){

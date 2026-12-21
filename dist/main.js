@@ -25,7 +25,8 @@ if(renderer.gpu)for(let side of [-1,1]){
  let lamp=new T.SpotLight(0xffffff,0,38,.42,.52,1.5)
  scene.add(lamp,lamp.target);headlights.push({lamp,side})
 }
-const fmx=await loadFMX()
+// Default to the full procedural Volvo FMX cab (the decimated fmx.glb has missing/tangled triangles).
+const fmx=null
 function construct(v){
 let t=model(v);t.fmx=v&&fmx;lamps(t);syncLights(t,0)
 t.paint=mat(v?0xffb718:0xe52628,.265,.245)
@@ -35,7 +36,7 @@ let origin=t.origin=group(t.root,0,0,-t.rear)
 let frame=t.frame=group(origin,0,1.1,t.L*.512)
 let body=group(frame,0,-1.1,-t.L*.512)
 let base=t.base=group(body)
-chassis(t,base);cargo(t,base);if(!t.fmx)bumper(t,base);bake(base)
+chassis(t,base);cargo(t,base,body);if(!t.fmx)bumper(t,base);bake(base)
 let joint=t.cab=group(body,0,1.38,1.24)
 let cab=t.inside=group(joint,0,-1.38,-1.24)
 let skin=t.skin=group(cab)
@@ -58,6 +59,7 @@ t.steering.rotation.z=-t.angle*12.8
 for(let w of t.wheels){
 w.pivot.rotation.y=w.heading||0
 w.spin.rotation.x=w.phase||0}
+t.updateTipper?.()
 place(t)
 t.instrument(round(abs(t.speed)*3.6),t.rpm,displayGear(t),t.brake)
 }
@@ -222,7 +224,7 @@ if(n===1){pan=mode==='town'?.191:mode==='lane'?.46:.156;alt=mode==='town'?.302:.
 $('view').textContent=['Orbit','Chase near','Cockpit'][n];document.body.classList.toggle('cab',n===2);dirty=true
 }
 function resetPose(t){
- Object.assign(t,reset(t.v));t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0;t.lever.reset();for(let m of t.mirrors)m.cache=null
+ Object.assign(t,reset(t.v));t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0;t.tip=0;t.tipGoal=0;t.updateTipper?.();t.lever.reset();for(let m of t.mirrors)m.cache=null
  for(let w of t.wheels){w.phase=0;w.heading=0}
  pose(t)
 }
@@ -327,14 +329,22 @@ function toggleNeutral(){
  notice(truck.gear?'Gear '+displayGear(truck):'Neutral selected')
  dirty=true;hud()
 }
-const actions={KeyH:toggleHUD,KeyG:()=>{if(mode==='town')$('mini').click()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyE:startEngine,KeyP:toggleAuto,KeyT:()=>surface(mode==='town'?'lane':mode==='lane'?'flat':'town'),KeyF:inspect,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),KeyB:()=>togglePanel()}
+function toggleTipper(){
+ if(!truck.v){notice('Hydraulic tipper is on the Volvo FMX');return}
+ const raising=(truck.tipGoal||0)<.4
+ if(raising&&abs(truck.speed)*3.6>12){notice('Slow down to raise the tipper');return}
+ truck.tipGoal=raising?.82:0
+ notice(raising?'Raising hydraulic tipper':'Lowering hydraulic tipper')
+ dirty=true;hud()
+}
+const actions={KeyH:toggleHUD,KeyG:()=>{if(mode==='town')$('mini').click()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyU:toggleTipper,KeyE:startEngine,KeyP:toggleAuto,KeyT:()=>surface(mode==='town'?'lane':mode==='lane'?'flat':'town'),KeyF:inspect,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),KeyB:()=>togglePanel()}
 function help(){if(!$('guide').open){clear();$('guide').showModal()}}
 $('info').onclick=help
 $('guide').querySelector('.close').onclick=()=>$('guide').close()
 $('guide').onclick=e=>{if(e.target===$('guide')&&e.clientX<$('guide').getBoundingClientRect().left)$('guide').close()}
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{notice('Fullscreen unavailable in this browser')}}
 if(!document.fullscreenEnabled)$('full').hidden=true
-for(let [id,key] of Object.entries({hideUI:'KeyH',lower:'KeyJ',neutral:'KeyN',higher:'KeyK',inspect:'KeyF',lamps:'KeyL',left:'KeyZ',right:'KeyV',hazard:'KeyX',camera:'KeyC',restart:'KeyR',sound:'KeyM',direction:'KeyQ',eicher:'Digit1',volvo:'Digit2',test:'KeyB'}))$(id).onclick=actions[key]
+for(let [id,key] of Object.entries({hideUI:'KeyH',lower:'KeyJ',neutral:'KeyN',higher:'KeyK',tipBtn:'KeyU',inspect:'KeyF',lamps:'KeyL',left:'KeyZ',right:'KeyV',hazard:'KeyX',camera:'KeyC',restart:'KeyR',sound:'KeyM',direction:'KeyQ',eicher:'Digit1',volvo:'Digit2',test:'KeyB'}))$(id).onclick=actions[key]
 document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>b.blur()))
 function closePanel(){dirty=true;$('tests').hidden=true;$('test').classList.remove('open')}
 function togglePanel(){if(document.body.classList.contains('minimal'))toggleHUD();dirty=true;if(!$('tests').hidden)closePanel();else{$('tests').hidden=false;$('test').classList.add('open');hud()}}
@@ -460,6 +470,16 @@ let t=truck;readings(t);drawMap(t,mode,city,job.activeTarget());job.draw(t,mode)
  const inNeutral=t.ignition==='running'&&!t.gear
  $('neutral').classList.toggle('active',inNeutral)
  $('neutral').setAttribute('aria-pressed',inNeutral)
+ const tipEl=$('tipBtn')
+ if(tipEl){
+  tipEl.hidden=!t.v
+  if(t.v){
+   const deg=round((t.tip||0)*180/pi),up=(t.tipGoal||0)>.4||deg>2
+   tipEl.classList.toggle('active',up)
+   tipEl.setAttribute('aria-pressed',up)
+   tipEl.querySelector('span').textContent=deg>1?deg+'°':'Dump'
+  }
+ }
 $('speed').textContent=round(abs(t.speed)*3.6);$('gear').textContent=displayGear(t)
 $('direction').textContent=t.dir<0?'M1':'R'
 $('throttleBar').style.width=t.pedal*100+'%';$('brakeBar').style.width=t.brake*100+'%'
@@ -503,7 +523,20 @@ tyreTracks.update(t,mode)
 if(mode==='town')job.update(t,dt);else job.cancel('Job cancelled: left Burdwan')
 if(mode==='town'&&$('destination').value==='garage'&&!t.guided&&t.z<=0)$('destination').value='45'
 advance(other,{gas:0,brake:0,steer:0},dt)
-for(let u of trucks){u.lever.update(dt);for(let w of u.wheels)wheelPose(u,w);selfCancel(u)}
+for(let u of trucks){
+ u.lever.update(dt)
+ if(u.updateTipper){
+  if(u===t&&u.tipGoal>.01&&abs(u.speed)*3.6>12){u.tipGoal=0;notice('Lowering tipper for travel')}
+  const diff=(u.tipGoal||0)-(u.tip||0)
+  if(abs(diff)>.0005){
+   const step=Math.sign(diff)*min(abs(diff),.24*dt)
+   u.tip=(u.tip||0)+step
+   u.pitchVel+=step*1.4
+   u.updateTipper()
+  }
+ }
+ for(let w of u.wheels)wheelPose(u,w);selfCancel(u)
+}
 if(t.result&&old!==t.result){history.unshift({...t.result,name:t.v?'Volvo':'Eicher'});history.length=min(3,history.length)}
 if(mode==='flat'&&(x!==t.x||z!==t.z)&&overlaps(t,other)){
 settleGrip(t);Object.assign(t,{x,z,yaw,speed:0,travel:0,run:null,record:null,pedal:0});notice('Truck contact · Q to shift or R to reset')}
@@ -515,7 +548,8 @@ gamepad()
 let i=input(),t=truck,other=trucks[1-idx]
 if(visible&&!$('guide').open){
 for(let u of trucks)if(syncLights(u,now))dirty=true
-if(mode==='town'||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||t.lever.moving||other.lever.moving||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true
+const tipping=abs((t.tipGoal||0)-(t.tip||0))>.0005||abs((other.tipGoal||0)-(other.tip||0))>.0005
+if(mode==='town'||tipping||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||t.lever.moving||other.lever.moving||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true
 if(dirty){
 if(!renderer.gpu&&(mode==='town'||t.speed||t.run||i.gas||i.brake||i.steer||pointers.size||abs(t.dipVel)>.001)){
 if(!quick){quick=true;resize()}

@@ -90,7 +90,7 @@ export function move(t,old,dt){
   let approach=x>=0&&x<92&&(-z>186&&-z<217||x>=12&&-z>213&&-z<301)
   const island=abs(z+276)<3.2&&[17,33,49,65,81].some(px=>abs(x-px)<5.5)
   const parked=abs(z+291)<5.9&&x>54&&x<78
-  if(abs(offset)>7.43&&!approach&&!onApron(x,z)||island||parked){
+  if(abs(offset)>8.72&&!approach&&!onApron(x,z)||island||parked){
    settleGrip(t);Object.assign(t,old,{speed:0,pedal:0,auto:0,guided:false});return 'Road edge · reverse or reset'
   }
  }

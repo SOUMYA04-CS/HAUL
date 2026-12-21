@@ -144,6 +144,31 @@ for(let v of [false,true]){
  assert.equal(res,undefined,'False Road edge stop while still on rough link road: '+res)
  console.log('Rough link road edge width check passed')
 }
+// Verify city carriageway allows driving right up to the white edge line (left corner at -8.28 m)
+// and still stops past the kerb (left corner at -9.08 m).
+{
+ const t=model(false)
+ Object.assign(t,{x:-7.0,z:-60,yaw:0,travel:.05,speed:5})
+ const inside=move(t,{x:-7.0,z:-59.95,yaw:0},0)
+ assert(!inside?.includes('Road edge'),'False Road edge stop inside city white line: '+inside)
+ Object.assign(t,{x:-7.8,z:-60,yaw:0,travel:.05,speed:5})
+ assert(move(t,{x:-7.8,z:-59.95,yaw:0},0)?.includes('Road edge'),'Expected Road edge stop past kerb')
+ console.log('City carriageway edge width check passed')
+}
+// Verify zero rough link-road vertices poke above y = -0.01 inside GT Road (r < 86.9).
+{
+ let bad=0
+ city.root.traverse(o=>{
+  if(!o.isMesh||!o.userData.roughLink)return
+  const pos=o.geometry.attributes.position
+  for(let i=0;i<pos.count;i++){
+   const {x,y,z}=worldPoint.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld)
+   if(z>1&&z<60&&Math.hypot(x-78,z)<86.8&&y>-.01)bad++
+  }
+ })
+ assert.equal(bad,0,'Found '+bad+' rough-road vertices poking through GT Road')
+ console.log('GT Road merge clean (no z-fighting or boulders)')
+}
 for(let v of [false,true]){
  for(let location of ['2','45','station','269','777']){
   node('destination').value=location

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>HAUL — Burdwan Drive</title><link rel="stylesheet" href="pad.css"></head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol viewBox="0 0 24 24" id="cam"><path d="M4 6.5h3L9 4h6l2 2.5h3q2 0 2 2V18q0 2-2 2H4q-2 0-2-2V8.5q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+<symbol viewBox="0 0 24 24" id="reset"><path d="M3 4v6h6M3.4 10a9 9 0 1 1 .7 6"/></symbol>
+<symbol viewBox="0 0 24 24" id="help"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9a2.75 2.75 0 1 1 4.35 2.28Q12 12.3 12 13.4m0 3.4v-.1"/></symbol>
+<symbol viewBox="0 0 24 24" id="speaker"><path d="M11 4 6 8.5H2.5v7H6l5 4.5ZM15 8q4 4 0 8M18.3 5q7 7 0 14"/></symbol>
+<symbol viewBox="0 0 24 24" id="mute"><path d="M11 4 6 8.5H2.5v7H6l5 4.5ZM16 9l6 6m0-6-6 6"/></symbol>
+<symbol viewBox="0 0 24 24" id="disc"><circle cx="12" cy="12" r="7.3"/><path d="M4.2 4.6a10.7 10.7 0 0 0 0 14.8M19.8 4.6a10.7 10.7 0 0 1 0 14.8M12 8.7V13m0 2.6v.05"/></symbol>
+<symbol viewBox="0 0 24 24" id="mouse"><rect x="5.4" y="1.7" width="13.2" height="20.6" rx="6.6"/><path d="M12 6v4"/></symbol>
+<symbol viewBox="0 0 24 24" id="ok"><path d="m5 12 5 5 9-10" stroke-width="3"/></symbol>
+<symbol viewBox="0 0 24 24" id="cross"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol viewBox="0 0 24 24" id="expand"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></symbol>
+<symbol id="beam" viewBox="0 0 24 24"><path d="M11 5c14-2 14 16 0 14Q8.5 12 11 5ZM2 9l5-2m-5 7 5-2m-5 7 5-2"/></symbol>
+<symbol id="indicator" viewBox="0 0 24 24"><path d="m2 12 10-8v5h9v6h-9v5Z" stroke-width="1.85"/></symbol>
+<symbol id="emergency" viewBox="0 0 24 24"><path d="M12 3 1.8 20.2h20.4ZM12 9.4 7.9 17H16Z" stroke-width="1.8"/></symbol>
+<symbol id="detail" viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M3 16v5h5m8 0h5v-5M6 10l2-3h8l2 3v6H6zm0 0h12M8 16v1.5m8-1.5v1.5M8 13h1m6 0h1" stroke-width="1.6"/></symbol>
+</defs></svg>
+<canvas id="floor"></canvas><canvas id="road" aria-label="3D truck test pad. Drag to rotate and scroll to zoom."></canvas>
+<header><div class="brand"><svg viewBox="0 0 46 32"><path fill="currentColor" stroke="none" d="M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z"/></svg>HAUL</div>
+<div id="locations" aria-label="Choose environment"><button id="town">Burdwan</button><button id="lane">Rough road</button><button id="flat">White pad</button></div>
+<section class="lightbar" aria-label="Lighting and inspection">
+<button id="lamps" title="Headlights (L)" aria-label="Headlights"><svg><use href="#beam"/></svg></button>
+<button id="left" title="Left indicator (Z)" aria-label="Left indicator"><svg><use href="#indicator"/></svg></button>
+<button id="hazard" title="Hazard lights (X)" aria-label="Hazard lights"><svg><use href="#emergency"/></svg></button>
+<button id="right" title="Right indicator (V)" aria-label="Right indicator"><svg><use href="#indicator"/></svg></button>
+<button id="inspect" title="Inspect front bumper (F)" aria-label="Inspect front bumper"><svg><use href="#detail"/></svg></button>
+</section>
+<nav>
+<button id="hideUI" aria-label="Hide interface" aria-pressed="false" title="Hide interface (H)"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.3"/><path class="slash" d="M3 3L21 21"/></svg></button>
+<button id="test" class="dark" aria-label="Driving tests" title="Braking and turning tests (B)"><svg><use href="#disc"/></svg><span>Drive tests</span></button>
+<button id="camera" title="Change camera (C)"><svg><use href="#cam"/></svg><span id="view">Orbit</span><kbd>C</kbd></button>
+<button id="restart" aria-label="Reset trucks" title="Reset trucks (R)"><svg><use href="#reset"/></svg></button>
+<button id="sound" aria-label="Toggle engine sound" title="Engine sound (M)"><svg><use href="#mute"/></svg></button>
+<button id="full" aria-label="Fullscreen" title="Fullscreen"><svg><use href="#expand"/></svg></button>
+<button id="info" aria-label="Controls and settings" title="Controls (?)"><svg><use href="#help"/></svg></button>
+</nav></header>
+<section id="monitor">
+<div class="progressTitle"><strong id="where">Garage</strong><span id="metres"></span></div>
+<div class="progressLine"><i id="fill"></i></div>
+<div id="motion"><div><b id="travel">0</b> mm<small>Peak travel</small></div><div><b id="bounce">0</b> mm<small>Cab motion</small></div><div><b id="lean">0</b>°<small>Cab roll</small></div></div>
+<svg id="trace" viewBox="0 0 240 34" preserveAspectRatio="none" aria-label="Vertical cab movement"><path d="M0 17H240" stroke="#bdc5d0" stroke-dasharray="4 4" stroke-width="1"/><path id="plot" stroke="#e95118" stroke-width="2"/></svg>
+<div id="trip"><select id="destination" aria-label="Jump to location"><option value="garage" selected>Garage</option><option value="2">GT Market</option><option value="45">GT Road</option><option value="87">Curzon Gate</option><option value="station">Rail station</option><option value="269">Flyover</option><option value="777">NH 19</option></select><select id="pace" aria-label="Suspension test speed"><option value="10">10 km/h</option><option value="20" selected>20 km/h</option><option value="30">30 km/h</option><option value="40">40 km/h</option></select><button id="tour" class="dark" title="Start engine (E)">Start engine</button></div>
+</section>
+<section id="instruments">
+<div id="tach"><svg id="ticks" viewBox="0 0 218 168"></svg>
+<div class="digits"><div id="gear">P</div><div id="speed">0</div><div class="km">KM/H</div></div></div>
+<div class="bars"><div><i><b id="throttleBar"></b></i>THROTTLE</div><div><i><b id="brakeBar"></b></i>BRAKE</div></div>
+</section>
+<section class="fleet">
+<button id="eicher" class="truck selected"><img id="p0" alt=""><div><strong>Eicher</strong><span>Pro 6048 XP</span></div><i><svg><use href="#ok"/></svg></i></button>
+<button id="volvo" class="truck"><img id="p1" alt=""><div><strong>Volvo</strong><span>FMX D11</span></div><i><svg><use href="#ok"/></svg></i></button>
+</section>
+<button id="mini" title="Toggle route overview (G)" aria-label="Toggle route overview" aria-pressed="false"><canvas width="400" height="400" id="atlas"></canvas></button>
+<section id="shifter" aria-label="Manual transmission">
+<button id="lower" aria-label="Shift down" title="Shift down (J)">−<kbd>J</kbd></button>
+<div id="readout"><strong id="manualGear">P</strong><div id="smallSpeed"><b id="velocity">0</b> km/h</div><div id="revs"><i></i></div></div>
+<button id="higher" aria-label="Shift up" title="Shift up (K)">+<kbd>K</kbd></button>
+</section>
+<div id="slide" hidden></div>
+<section id="touch"><div><button data-code="KeyA" aria-label="Left">◀</button><button data-code="KeyD" aria-label="Right">▶</button></div><div><button id="direction">R</button><button data-code="KeyS" class="br">Brake</button><button data-code="KeyW" class="go">Drive</button></div></section>
+<div id="turn" hidden><b id="radius"></b> radius <i></i><b id="sideG"></b> lateral</div>
+<div id="message"></div>
+<aside id="tests" hidden>
+<div class="heading">Drive tests<button class="close" aria-label="Close tests"><svg><use href="#cross"/></svg></button></div>
+<div class="modes"><button class="active" id="stopMode">Brake test</button><button id="bendMode">Turn test</button></div><p id="note">Choose a rolling start speed. The truck will brake automatically after one second.</p>
+<div id="runs"><button>20</button><button>40</button><button>60</button><button>80</button><small>km/h</small></div>
+<div id="stats" hidden><div><strong id="stDist"></strong>Distance</div><div><strong id="stTime"></strong>Time</div><div><strong id="stDip"></strong>Peak dip</div></div>
+<div id="history"></div>
+</aside>
+<dialog id="guide">
+<div class="heading">Driving controls<button class="close" aria-label="Close controls"><svg><use href="#cross"/></svg></button></div>
+<dl><dt>Start engine</dt><dd>E</dd><dt>Demo / stop</dt><dd>P</dd><dt>Change environment</dt><dd>T</dd><dt>Hide / show interface</dt><dd>H</dd><dt>Map overview</dt><dd>G</dd><dt>Shift down / up</dt><dd>J / K</dd><dt>Accelerate</dt><dd>W / ↑</dd><dt>Service brake</dt><dd>S / ↓ / Space</dd><dt>Steer</dt><dd>A D / ← →</dd><dt>Reverse / drive at rest</dt><dd>Q</dd><dt>Switch truck</dt><dd>1 / 2</dd><dt>Change camera</dt><dd>C</dd><dt>Look around / zoom</dt><dd>Drag / scroll</dd><dt>Reset both trucks</dt><dd>R</dd><dt>Inspect front bumper</dt><dd>F</dd><dt>Headlights</dt><dd>L</dd><dt>Left / right indicator</dt><dd>Z / V</dd><dt>Hazard lights</dt><dd>X</dd><dt>Drive tests</dt><dd>B</dd><dt>Engine sound</dt><dd>M</dd></dl>
+<p>Burdwan starts at the garage outside town. Follow the link road to the market on GT Road. Press Start engine, then hold Drive or W to pull out. Steer through the bends yourself. Use − and + to shift. The orange rev bar means you are near the top of the gear. Downshift from first for neutral. Stop before selecting reverse. Reset returns to the garage. Stay on the left. Choose a location to jump there. The separate demo follows the loop or approaches the station from its forecourt. Steering or pressing a pedal takes over.</p>
+<p>On Rough road, choose a speed for a repeatable 120 m automatic run. The graph tracks the cab height. Readings show the greatest spring travel, vertical cab movement and cab lean from level. Change trucks to compare runs. Brake and turn tests use the white pad.</p>
+<p>With a standard gamepad, start with D-pad right, steer with the left stick, accelerate with RT, brake with LT and use Y to change camera. Use X to shift down, A to shift up, B for reverse, Back to switch trucks and D-pad left to hide the interface. Use LB / RB for indicators and D-pad up / down for headlights and hazards. On touchscreens, pinch to zoom.</p>
+<p>Orbit follows the active truck. Tap the truck again to inspect it. Drag in the cockpit to look around. Brake test gives you a side view in Orbit. Select Cockpit first to feel the stop from the driver’s seat.</p>
+<p>Understeer means the front is sliding wide. Oversteer means the rear is swinging out. Brake before turning and use smaller steering inputs at high speed. Both trucks have manual gears with an automatic clutch. The turn test starts you in a suitable gear on the white pad.</p><p>Estimated dynamics for a 30.2 t Eicher and 23.8 t Volvo on a dry level surface. Distances start at brake input. Peak dip is the maximum cab pitch relative to level. These are simulation results.</p>
+</dialog>
+<div id="loading">Preparing trucks…</div>
+<script>function fail(msg){let el=document.getElementById('loading');el.hidden=false;el.textContent='Unable to load the test pad. '+msg}window.onerror=(msg,url,n)=>fail(msg+' ('+n+')');window.onunhandledrejection=e=>fail(e.reason?.message||'Reload to try again.')</script>
+<script type="module" src="./main.js"></script></body></html>

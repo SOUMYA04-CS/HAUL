@@ -1,0 +1,174 @@
+// Headless physics and mesh tests. Canvas drawing commands are inert in Node.
+import assert from 'node:assert/strict'
+import {T} from './dist/parts.js'
+import {mode,choose,spawn,ignite,demoExit,before,move,city,lane} from './dist/drive.js'
+import {model,advance} from './dist/physics.js'
+import {shiftGear} from './dist/drivetrain.js'
+import {exitPose,exitLength,onApron} from './dist/garage.js'
+import {locate,bridge} from './dist/course.js'
+const ctx={fillRect(){},strokeRect(){},fillText(){},putImageData(){},createImageData(w,h){return {data:new Uint8ClampedArray(4*w*h)}}}
+let nodes={},node=id=>nodes[id]||=( {classList:{toggle(){}},setAttribute(){},dataset:{} } )
+globalThis.document={createElement:()=>({getContext:()=>ctx}),getElementById:node,body:node('body')}
+let scene=new T.Scene()
+console.time('city')
+choose('town',scene,true)
+console.timeEnd('city')
+let tris=0
+city.animate(0,exitPose(0)) // Place rolling stock and vehicles before checking scenery.
+scene.updateMatrixWorld(true)
+scene.traverse(o=>{
+ if(!o.isMesh)return
+ let g=o.geometry
+ assert(g.attributes.position.count>0)
+ assert(g.attributes.position.array.every(Number.isFinite))
+ assert(o.matrixWorld.elements.every(Number.isFinite))
+ tris+=(g.index||g.attributes.position).count/3
+})
+console.log('triangles',tris)
+// No residual driving corridor into the old garage plot. Sweep the full
+// truck width along the new route to catch poorly placed roadside props.
+for(let z=-2;z>-83;z-=4)assert(!onApron(-25.5,z))
+assert(exitLength>190&&exitLength<195)
+let props=[],worldPoint=new T.Vector3()
+city.root.traverse(o=>{
+ if(!o.isMesh||city.cars.some(car=>car.g===o.parent))return
+ let pos=o.geometry.attributes.position
+ for(let i=0;i<pos.count;i++){
+  const {x,y,z}=worldPoint.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld)
+  if(z> -92&&z<196&&x<1&&x> -29&&y>.17&&y<3.82)props.push({x,z})
+ }
+})
+for(let distance=0;distance<exitLength+86;distance+=.5){
+ let {x,z,yaw}=exitPose(distance),c=Math.cos(yaw),s=Math.sin(yaw)
+ for(let p of props){
+  let dx=p.x-x,dz=p.z-z
+  if(Math.abs(dx)>5||Math.abs(dz)>10)continue
+  const across=dx*c-dz*s,along=dx*s+dz*c
+  assert(Math.abs(across)>1.52||along< -8.46||along>3.33,'Obstacle on assisted route at '+[p.x,p.z])
+ }
+}
+console.log('Link road and market clearance passed')
+let idle={gas:0,brake:0,steer:0},dt=1/120
+node('destination').value='garage'
+for(let v of [false,true]){
+ for(let auto of [false,true]){
+  let t=model(v),power={...idle,gas:1}
+  spawn(t)
+  let step=(ctrl=idle)=>{
+   let old={x:t.x,z:t.z,yaw:t.yaw}
+   advance(t,before(t,ctrl),dt)
+   let bump=move(t,old,dt)
+   assert(!bump,bump+' at '+[t.x,t.z])
+   assert(Math.abs(Math.hypot(t.x-old.x,t.z-old.z)-Math.abs(t.travel))<(auto?.0001:.001))
+  }
+  assert(t.x< -20&&t.z>170&&t.ignition==='off')
+  for(let i=0;i<180;i++)step(power)
+  assert.equal(t.trip,0);assert.equal(t.rpm,0)
+  assert(ignite(t));assert(!ignite(t))
+  for(let i=0;i<80;i++)step(power)
+  assert(t.ignition==='starting'&&t.rpm>0&&!t.trip)
+  for(let i=0;i<40;i++)step()
+  assert(t.ignition==='running'&&!t.trip)
+  if(auto)assert(demoExit(t))
+  function drive(){
+   if(auto){step();return}
+   // Scripted driver follows a look-ahead target with manual shifts.
+   assert(!t.guided&&!t.auto)
+   if(t.rev>.91&&t.gear<4)shiftGear(t,1)
+   let goal=exitPose(t.trip+14)
+   let err=Math.atan2(t.x-goal.x,t.z-goal.z)-t.yaw
+   step({gas:t.speed<9?1:.12,brake:0,steer:Math.min(1,Math.max(-1,-err*t.wheelbase*.41))})
+  }
+  for(let i=0;i<38*120&&t.z>0;i++)drive()
+  assert(!t.guided&&Math.abs(t.x+2.38)<(auto?.001:1.2)&&t.z<=0&&t.z>-.14&&Math.abs(t.yaw)<.12)
+  assert(t.speed>7&&t.speed<11)
+  console.log(v?'Volvo':'Eicher',auto?'auto':'manual','garage merge',t.z.toFixed(2),(t.speed*3.6).toFixed(2),'km/h')
+  for(let i=0;i<1500;i++)drive()
+  assert(t.z< -100)
+ }
+ let t=model(v)
+ spawn(t);ignite(t)
+ for(let i=0;i<120;i++)advance(t,idle,dt)
+ assert(demoExit(t))
+ before(t,{...idle,steer:.2})
+ assert(!t.guided)
+}
+for(let v of [false,true]){
+ for(let location of ['2','45','station','269','777']){
+  node('destination').value=location
+  let t=model(v)
+  spawn(t,true)
+  let peak=0,minGap=100,pass=false
+  for(let i=0;i<170*120;i++){
+   let prev={x:t.x,z:t.z,yaw:t.yaw}
+   let input=before(t,idle)
+   advance(t,input,dt)
+   let bump=move(t,prev,dt)
+   assert(!bump,bump)
+   assert(Math.hypot(t.x-prev.x,t.z-prev.z)<.12)
+   assert([t.x,t.z,t.yaw,t.speed].every(Number.isFinite))
+   if(!t.station){
+    assert(Math.abs(locate(t.x,t.z).offset+2.38)<.22)
+    peak=Math.max(peak,bridge(-t.z))
+    if(t.x>145)pass=true
+   }
+   for(let car of city.cars){
+    let p=car.g.position
+    minGap=Math.min(minGap,Math.hypot(p.x-t.x,p.z-t.z))
+   }
+   if(!t.speed&&!t.auto)break
+  }
+  assert(!t.speed)
+  assert(minGap>3)
+  if(t.station)assert(t.z< -286&&t.z> -293)
+  else assert(pass&&peak>8)
+  console.log(v?'Volvo':'Eicher',location,'stop',t.x.toFixed(1),t.z.toFixed(1),'closest traffic centres',minGap.toFixed(2))
+ }
+}
+choose('lane',scene,false)
+let m=model(false)
+node('pace').value=20
+spawn(m,true)
+lane.update(m)
+assert(!city.root.visible&&lane.root.visible&&m.ride.auto===20)
+choose('flat',scene,false)
+assert(!city.root.visible&&!lane.root.visible&&mode==='flat')
+console.log('Surface switches passed')
+
+// Verify the articulated truck rigs with the same component constructors.
+for(let op of ['beginPath','arc','moveTo','closePath','ellipse','lineTo','stroke','fill','rotate','save','restore','translate','scale'])ctx[op]=()=>{}
+ctx.measureText=()=>({width:140})
+ctx.createRadialGradient=ctx.createLinearGradient=()=>({addColorStop(){}})
+globalThis.Path2D=class{}
+const {chassis,cargo}=await import('./dist/chassis.js')
+const {exterior,bumper}=await import('./dist/cab.js')
+const {interior}=await import('./dist/interior.js')
+const {mat,group,bake}=await import('./dist/parts.js')
+const {lamps,syncLights}=await import('./dist/lights.js')
+const {place}=await import('./dist/drive.js')
+const {ride}=await import('./dist/course.js')
+for(let v of [false,true]){
+ let t=model(v)
+ lamps(t);syncLights(t,0)
+ t.paint=mat(0xede423);t.light=mat(0xff0000)
+ t.root=group();t.origin=group(t.root,0,0,-t.rear)
+ t.frame=group(t.origin,0,1.1,t.L*.512)
+ let body=group(t.frame,0,-1.1,-t.L*.512),base=group(body)
+ chassis(t,base);cargo(t,base);bumper(t,base);bake(base)
+ t.cab=group(body,0,1.38,1.24)
+ let cab=group(t.cab,0,-1.38,-1.24),skin=group(cab)
+ exterior(t,skin);bake(skin);interior(t,cab)
+ let q=ride(t,30)
+ for(let i=0;i<1800;i++){
+  advance(t,idle,dt)
+  t.frame.rotation.set(0,0,0);t.cab.rotation.set(0,0,0);t.cab.position.y=1.38
+  place(t)
+  assert(t.wheels.length===q.w.length)
+  if(i%60===0){
+   t.root.updateMatrixWorld(true)
+   t.root.traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite)))
+  }
+ }
+ assert(q.done)
+ console.log('Rig passed for',v?'Volvo':'Eicher')
+}

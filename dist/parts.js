@@ -1,0 +1,56 @@
+import * as T from './three.js'
+import {RoundedBoxGeometry} from './round.js'
+import {mergeGeometries} from './buffer.js'
+export {T}
+export const pi=Math.PI, tau=pi*2, both=[-1,1], V=(...args)=>new T.Vector3(...args)
+export const mat=(color,roughness=.56,metalness=.12,options={})=>new T.MeshStandardMaterial({color,roughness,metalness,...options})
+export const black=mat(0x11151a), rubber=mat(0x212429,.91,.02), iron=mat(0x303740,.55,.48),plastic=mat(0x353b43,.68,.05), deep=mat(0x080a0d,.9,0), rim=mat(0xabb1b6,.32,.48),chrome=mat(0xdde1e4,.16,.82), steel=mat(0x68727c,.38,.58),orange=mat(0xffad19,.35,.14,{emissive:0x603000}), white=mat(0xfffdf6),lens=mat(0xe8f6ff,.2,.34,{emissive:0x646b70}),red=mat(0xbd131a,.38,.15)
+const cache=new Map()
+function geo(key,build){if(!cache.has(key))cache.set(key,build());return cache.get(key)}
+export function group(p,x=0,y=0,z=0){let g=new T.Group;g.position.set(x,y,z);p?.add(g);return g}
+export function mesh(p,g,m,x=0,y=0,z=0){let o=new T.Mesh(g,m);o.position.set(x,y,z);p.add(o);return o}
+export function box(p,m,x,y,z,w,h,d,r=0){let o=mesh(p,r?geo([w,h,d,r].join(':'),()=>new RoundedBoxGeometry(w,h,d,1,r)):geo('b',()=>new T.BoxGeometry()),m,x,y,z);if(!r)o.scale.set(w,h,d);return o}
+export function cyl(p,m,x,y,z,r,h,axis='y',n=20,r2=r){let o=mesh(p,geo('c'+[n,r2/r],()=>new T.CylinderGeometry(1,r2/r,1,n)),m,x,y,z);o.scale.set(r,h,r);if(axis==='z')o.rotation.x=pi/2;if(axis==='x')o.rotation.z=-pi/2;return o}
+export function tor(p,m,x,y,z,r,t,axis='x',n=36){let o=mesh(p,geo('t'+[r,t,n],()=>new T.TorusGeometry(r,t,7,n)),m,x,y,z);if(axis==='x')o.rotation.y=pi/2;if(axis==='y')o.rotation.x=pi/2;return o}
+export function line(p,m,a,b,r,flat=0){let u=V(...a),v=V(...b),dir=v.clone().sub(u),pos=u.lerp(v,.5)
+let o=flat?box(p,m,...pos.toArray(),r,dir.length(),flat):cyl(p,m,...pos.toArray(),r,dir.length(),'y',8);o.quaternion.setFromUnitVectors(V(0,1,0),dir.normalize());return o}
+export function path(p,m,points,r,flat=0){for(let i=1;i<points.length;i++)line(p,m,points[i-1],points[i],r,flat)}
+// Plumb sections run along Z, side profiles along X.
+export function panel(p,m,coords,z,d=.025,side=false,bevel=0){
+let sh=new T.Shape(coords.map(([x,y])=>new T.Vector2(side?-x:x,y)))
+let g=new T.ExtrudeGeometry(sh,{depth:d,bevelEnabled:!!bevel,bevelSegments:1,bevelSize:bevel,bevelThickness:bevel});g.translate(0,0,-d/2)
+if(side)g.rotateY(pi/2)
+return mesh(p,g,m,side?z:0,0,side?0:z)}
+export const side=(p,m,xy,x,d=.025,r=0)=>panel(p,m,xy,x,d,true,r)
+export function canvas(w,h,draw){
+let c=document.createElement('canvas');c.width=w;c.height=h;let ctx=c.getContext('2d',{willReadFrequently:true});draw?.(ctx,w,h)
+let map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
+let m=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false});return m}
+export function decal(p,m,x,y,z,w,h,rot=0){let o=mesh(p,geo('p',()=>new T.PlaneGeometry(1,1)),m,x,y,z);o.scale.set(w,h,1);o.rotation.y=rot;return o}
+export function label(p,txt,x,y,z,w,h,rot=0,color='#f6f7f8',bg='',font='bold 82px Arial'){
+let m=canvas(512,128,(c,W,H)=>{if(bg){c.fillStyle=bg;c.fillRect(0,0,W,H)}
+c.font=font;c.textAlign='center';c.textBaseline='middle';c.fillStyle=color;c.translate(W/2,H/2);c.scale(W*.91/c.measureText(txt).width,1);c.fillText(txt,0,6)})
+return decal(p,m,x,y,z,w,h,rot)}
+// Combine geometry within each rigid assembly, retaining independent joints.
+export function bake(g){
+g.updateWorldMatrix(true,true)
+let inv=g.matrixWorld.clone().invert(), sets=new Map(), children=[]
+g.traverse(o=>{if(o.isMesh){let m=o.material,geom=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();geom.applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld));if(!sets.has(m))sets.set(m,[]);sets.get(m).push(geom);children.push(o)}})
+g.clear()
+for(let [m,geoms] of sets){let geom=mergeGeometries(geoms);let part=mesh(g,geom,m,0,0,0);part.castShadow=part.receiveShadow=!m.transparent&&!m.isMeshBasicMaterial;part.renderOrder=m.userData.glass?3:0}
+return g}
+export function diskLogo(p,v,x,y,z,size,back=false){
+let s=back?1:-1
+if(v){
+cyl(p,black,x,y,z,size,.012,'z',40);tor(p,chrome,x,y,z+s*.01,size*.89,.1*size,'z')
+line(p,chrome,[x-s*.54*size,y+.55*size,z+s*.01],[x-s*size,y+size,z+s*.01],.16*size,.015)
+box(p,chrome,x-s*.88*size,y+.91*size,z+s*.01,.34*size,.3*size,.012)
+label(p,'V O L V O',x,y,z+s*.024,size*1.88,size*.58,back?0:pi,'#fff','#1c2a3a')
+}else{
+let m=canvas(256,160,(c,w,h)=>{let a=c.createLinearGradient(0,0,0,h);a.addColorStop(0,'#fff');a.addColorStop(.5,'#bbbfc4');a.addColorStop(1,'#556371');c.fillStyle=a;c.beginPath();c.ellipse(128,80,124,76,0,0,tau);c.fill();c.fillStyle='#252b34';c.fill(new Path2D('M158 26 L95 25 L53 42 L28 73 L25 100 L47 129 L96 139 L78 115 L100 72 L169 72 L179 83 L211 79 L185 52 L135 40 L160 39 Z'));c.fillRect(112,96,94,5);c.fillRect(105,110,100,5)})
+decal(p,m,x,y,z+s*.01,size*2,size*1.3,back?0:pi)
+}}
+export function grille(p,x,y,z,w,h){
+let m=canvas(512,128,(c,W,H)=>{c.fillStyle='#090c10';c.fillRect(0,0,W,H);c.fillStyle='#384047';for(let i=0;i<32;i++)for(let j=0;j<80;j++){let x=j*9+(i%2)*4.5,y=i*5;c.fillRect(x,y,6,1);c.fillRect(x,y,1,3)}})
+m.transparent=false;m.depthWrite=true;decal(p,m,x,y,z,w,h,pi)}
+

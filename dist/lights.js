@@ -1,0 +1,100 @@
+import {T,mat,canvas,decal,both,pi,box,group} from './parts.js'
+function glow(color){
+ let m=canvas(96,96,(c,w)=>{
+  let a=c.createRadialGradient(48,48,0,48,48,48)
+  for(let [d,k] of [[0,.95],[.12,.61],[.29,.27],[.54,.087],[1,0]])a.addColorStop(d,'rgba('+color+','+k+')')
+  c.fillStyle=a;c.fillRect(0,0,w,w)
+ })
+ m.visible=false
+ return m
+}
+function bulb(off,on,lit,power){
+ let m=mat(off,.28,.38)
+ m.userData={off,on,lit,power}
+ return m
+}
+function power(m,active){
+ let a=m.userData
+ m.color.setHex(active?a.on:a.off)
+ m.emissive.setHex(active?a.lit:0)
+ m.emissiveIntensity=active?a.power:0
+}
+export function lamps(t){
+ let warm=t.v?0xe5f6ff:0xffe6ad
+ t.headlights=false;t.signal=0;t.phase=0;t.turned=false
+ t.headGlass=bulb(0x8396a3,warm,warm,2.3)
+ t.fogGlass=bulb(0x758695,0xffecbf,0xffe1a1,1.1)
+ t.drl=bulb(0xb0bdc8,0xe9faff,0xe1f6ff,1.65)
+ t.tail=bulb(0x87131a,0xf52816,0xc80905,.52)
+ t.flash={};t.blinkGlow={};t.glow=glow(t.v?'201,233,255':'255,220,148')
+ for(let s of both){
+  t.flash[s]=bulb(0xb1550c,0xffa900,0xff7100,1.38)
+  t.blinkGlow[s]=glow('255,149,24')
+ }
+}
+export function halos(t,p){
+ for(let s of both){
+  decal(p,t.glow,s*(t.v?1.088:1.038),t.v?1.064:.865,t.v?-.213:-.167,.822,.748,pi)
+  decal(p,t.blinkGlow[s],s*(t.v?1.097:1.077),t.v?1.192:.749,t.v?-.21:-.164,.574,.478,pi)
+  decal(p,t.blinkGlow[s],s*1.036,.919,t.L-.007,.61,.54)
+  decal(p,t.blinkGlow[s],s*1.278,t.v?1.147:.85,t.v?.273:.127,.413,.363,s*pi/2)
+  // Side repeater on the underrun guard.
+  let mid=(t.axes[1]+t.axes[2])/2
+  box(p,t.flash[s],s*1.247,.836,mid,.022,.061,.165,.01)
+  decal(p,t.blinkGlow[s],s*1.266,.836,mid,.426,.297,s*pi/2)
+ }
+}
+export function changeSignal(t,n){
+ t.signal=t.signal===n?0:n
+ t.phase=performance.now()
+ t.turned=false
+}
+export function selfCancel(t){
+ if(Math.abs(t.signal)!==1)return
+ if(t.steer*t.signal>.38&&Math.abs(t.speed)>.55)t.turned=true
+ if(t.turned&&t.steer*t.signal<.07)changeSignal(t,t.signal)
+}
+export function syncLights(t,now){
+ const blink=!!t.signal&&(now-t.phase)%760<380
+ const bit=(t.headlights?4:0)+(blink&&t.signal!==1?1:0)+(blink&&t.signal!==-1?2:0)
+ if(t.flags===bit)return false
+ t.flags=bit
+ for(let m of [t.headGlass,t.fogGlass,t.drl,t.tail])power(m,t.headlights)
+ t.glow.visible=t.headlights
+ for(let s of both){
+  let state=!!(bit&(s<0?1:2))
+  power(t.flash[s],state);t.blinkGlow[s].visible=state
+ }
+ return true
+}
+// Optical footprint on the existing white surface, projected from each lens.
+export function beams(ctx,trucks,at){
+ if(!trucks?.some(t=>t.headlights))return
+ let w=ctx.canvas.width,h=ctx.canvas.height
+ ctx.save()
+ let g=ctx.createLinearGradient(0,0,0,h)
+ g.addColorStop(0,'rgba(105,129,159,.16)');g.addColorStop(1,'rgba(99,124,152,.29)')
+ ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
+ for(let t of trucks){
+  if(!t.headlights)continue
+  let cs=Math.cos(t.yaw),sn=Math.sin(t.yaw)
+  function project(u,d){
+   return at(t.x+cs*u-sn*(t.rear+d),.014,t.z-sn*u-cs*(t.rear+d))
+  }
+  let reach=Math.min(31,1/Math.max(.03,1/29-(t.pitch+t.dip)*.65))
+  for(let s of both)for(let j=1;j<=20;j++){
+   let f=j/20,alpha=(1.2-f)*.105,points=[]
+   for(let i=0;i<=38;i++){
+    let r=i*Math.PI*2/38,d=.69+reach*(.44+Math.cos(r)*f*.43)
+    let pt=project(s*(1.012+d*.064)+Math.sin(r)*(.42+d*.33)*f,d)
+    if(pt)points.push(pt)
+   }
+   if(points.length<3)continue
+   ctx.fillStyle='rgba('+(t.v?'233,247,255,':'255,245,218,')+alpha+')'
+   ctx.beginPath();ctx.moveTo(points[0][0],points[0][1])
+   for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1])
+   ctx.closePath();ctx.fill()
+  }
+ }
+ ctx.restore()
+}

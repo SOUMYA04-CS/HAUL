@@ -1,0 +1,169 @@
+import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,panel,side,label,decal,bake,canvas,black,rubber,iron,plastic,deep,rim,chrome,steel,orange,white,lens,red} from './parts.js'
+const tread=mat(0x191c1f,.88,0),wall=mat(0x292b2e,.76,0),hub=mat(0x525960,.38,.5)
+const sets={}
+function wheel(v,dual){
+let key=v+'-'+dual;if(sets[key])return sets[key].clone()
+let p=group(),R=v?.553:.52
+for(let j=0;j<=(dual?1:0);j++){
+let b=group(p,-j*.316)
+let profile=[[.27,-.129],[.301,-.136],[.35,-.148],[R-.075,-.154],[R-.026,-.146],[R,-.123],[R,.123],[R-.026,.146],[R-.075,.154],[.36,.15],[.30,.136],[.27,.13],[.27,-.129]]
+let g=new T.LatheGeometry(profile.map(i=>new T.Vector2(...i)),48);g.rotateZ(-pi/2);mesh(b,g,rubber,0,0,0)
+for(let k of [-.082,0,.082])tor(b,deep,k,0,0,R-.002,.007,'x',48)
+for(let a=0;a<56;a++){let t=tau*a/56;let o=box(b,tread,0,R*Math.cos(t),R*Math.sin(t),.265,.006,.010);o.rotation.x=t}
+if(j){cyl(b,iron,0,0,0,.28,.26,'x');continue}
+for(let k of [.32,.338,R-.045,R-.061])tor(b,wall,.147,0,0,k,.005)
+cyl(b,steel,0,0,0,.288,.226,'x',40)
+tor(b,chrome,.137,0,0,.278,.013)
+tor(b,rim,.117,0,0,.25,.023)
+cyl(b,rim,.113,0,0,.236,.04,'x',40,.254)
+for(let i=0;i<10;i++){
+let a=i*tau/10,c=Math.cos(a),s=Math.sin(a)
+cyl(b,iron,.136,c*.199,s*.199,.033,.008,'x',12)
+cyl(b,deep,.141,c*.199,s*.199,.027,.004,'x',12)
+cyl(b,steel,.14,s*.125,c*.125,.021,.032,'x',8)
+cyl(b,chrome,.161,s*.125,c*.125,.015,.025,'x',6)
+}
+cyl(b,steel,.145,0,0,.101,.08,'x',32)
+cyl(b,dual?hub:chrome,.185,0,0,.079,.021,'x',24)
+cyl(b,iron,.198,0,0,.045,.009,'x',24)
+}
+sets[key]=bake(p);return p.clone()}
+// Motion LOD for software graphics, with rotating wheel faces.
+function simple(v,dual){
+let key='motion'+v+dual;if(sets[key])return sets[key].clone()
+const p=group(),R=v?.553:.52
+cyl(p,tread,dual?-.154:0,0,0,R,dual?.589:.289,'x',24)
+let face=canvas(160,160,(c,w,h)=>{
+c.translate(80,80)
+function circle(x,y,r,m){c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=m;c.fill()}
+circle(0,0,80,'#24272b');circle(0,0,74,'#15191c');circle(0,0,72,'#212328')
+circle(0,0,47,'#cfd5dc');circle(0,0,44,'#4e565e');circle(0,0,39,'#969da2')
+for(let i=0;i<10;i++){
+c.rotate(tau/10);circle(30,0,5.2,'#13171c');circle(20,0,3.2,'#3b424c');circle(20,0,2,'#dee2e5')}
+circle(0,0,16,'#666b6e');circle(0,0,13,dual?'#383d41':'#d4d6dc');circle(0,0,7,'#44484c')
+})
+decal(p,face,.148,0,0,R*2,R*2,pi/2)
+sets[key]=bake(p);return p.clone()
+}
+function shadow(w,h,dark){
+let m=canvas(128,128,(c,W,H)=>{let l=c.createRadialGradient(64,64,1,64,64,64);l.addColorStop(0,'rgba(15,20,32,'+dark+')');l.addColorStop(.52,'rgba(22,29,38,'+dark*.66+')');l.addColorStop(1,'rgba(24,26,31,0)');c.fillStyle=l;c.fillRect(0,0,W,H)})
+return m}
+let tireSh=shadow(1,1,.84),shadowBody=shadow(1,1,.64),softer=shadow(1,1,.26)
+function shade(g,m,x,z,w,h){let o=decal(g,m,x,.009,z,w,h);o.rotation.x=-pi/2;o.renderOrder=-1;o.userData.floor=true}
+export function chassis(t,p){
+const {v,L,axes,R,origin:root,paint}=t
+t.wheels=[]
+shade(root,softer,-.47,L*.54,5.3,L*1.46)
+for(let i=1.25;i<L;i+=2.4)shade(root,shadowBody,0,i,3.55,5.25)
+for(let [i,z] of axes.entries()){
+let dual=i>=2
+let beam=group(root,0,R,z);cyl(beam,black,0,0,0,.078,2.13,'x')
+if(dual){cyl(beam,iron,0,0,0,.19,.38,'x');cyl(beam,black,0,0,0,.151,.49,'z')}
+for(let s of both){
+let pivot=group(root,s*1.062,R,z),spin=group(pivot)
+let wh=wheel(v,dual);wh.rotation.y=s<0?pi:0;spin.add(wh)
+let low=simple(v,dual);low.rotation.y=wh.rotation.y;low.visible=false;spin.add(low)
+let guard=group(root,s*.963,0,z)
+t.wheels.push({pivot,spin,i,z,s,low,wh,guard,beam:s<0?beam:null})
+shade(root,tireSh,s*(dual?.907:1.06),z,dual?1.18:.66,1.22)
+for(let j=0;j<4;j++)box(beam,iron,s*.598,.665-R+j*.028,0,.135,.022,.88-j*.135)
+line(p,steel,[s*.65,.58,z],[s*.65,1,z+.26],.043)
+if(i>0){
+let m=dual?rubber:iron
+box(guard,m,0,1.181,0,.606,.08,.94,.026)
+for(let a of both)line(guard,m,[0,1.181,a*.43],[0,.85,a*.658],.59,.075)
+box(guard,rubber,s*.023,.542,.665,.55,.58,.041)
+if(i===axes.length-1)label(guard,v?'V O L V O':'E I C H E R',s*.023,.37,.691,.411,.10)
+bake(guard)
+}
+}bake(beam)}
+for(let s of both){
+box(p,iron,s*.49,.923,L/2,.13,.294,L-.46)
+box(p,deep,s*.56,.932,L/2,.06,.162,L-.5)
+box(p,steel,s*.58,1.112,L/2,.07,.051,L-.62)
+let mid=(axes[1]+axes[2])*.5,w=axes[2]-axes[1]-1.38
+box(p,s===1?iron:steel,s*.881,.78,mid,.578,.633,w,.095)
+for(let k of [-.32,.32])box(p,black,s*.891,.786,mid+w*k,.591,.65,.077,.02)
+cyl(p,black,s*1.147,.934,mid-w*.23,.067,.079,'x')
+for(let z of [mid-.32*w,mid+.32*w]){
+box(p,steel,s*1.187,.705,z,.059,.79,.088)
+for(let y of [.45,.83])cyl(p,black,s*1.234,y,z,.016,.04,'x',6)}
+for(let y of [.451,.839])box(p,rim,s*1.214,y,mid,.051,.083,w+.18,.012)
+box(p,black,s*.89,.882,2.52,.59,.546,.468,.04)
+for(let y of [.79,.875,.96])box(p,iron,s*1.19,y,2.52,.012,.022,.39)
+box(p,iron,s*.553,.751,L-.393,.09,.794,.153)
+box(p,black,s*.9,.92,L-.15,.499,.206,.194,.02)
+for(let j=-1;j<2;j++)box(p,j===0?t.light:j===1?t.flash[s]:t.tail,s*(.89+j*.146),.923,L-.049,.136,.14,.045,.01)
+for(let j=-1;j<=1;j++){
+let x=s*(.89+j*.146)
+for(let k of [-.047,-.025,0,.025,.047])box(p,iron,x+k,.923,L-.024,.0025,.13,.004)
+}
+box(p,red,s*.876,.405,L-.15,.297,.067,.037)
+}
+for(let z=1;z<L;z+=1.6)box(p,black,0,.94,z,1.4,.2,.143)
+cyl(p,iron,0,.627,L/2,.08,L-2,'z')
+box(p,steel,0,.41,L-.23,2.35,.158,.121,.012)
+// Stowed spare on the rear overhang, slung between the frame rails.
+cyl(p,tread,0,.702,L-.977,R,.289,'y',32)
+for(let y of [.633,.781])tor(p,rubber,0,y,L-.977,R-.003,.009,'y')
+cyl(p,steel,0,.549,L-.977,.267,.039,'y')
+box(p,iron,0,.526,L-.977,.184,.05,.693)
+box(p,iron,0,.942,L-.154,1.36,.25,.19)
+label(p,v?'WB 25  F  0411':'WB 23  K  6048',0,.94,L-.045,.546,.147,0,'#171d1e','#ffca18')
+}
+export function cargo(t,p){
+let {L,v}=t
+if(!v){
+const red=mat(0xb6161c,.4,.23),rib=mat(0xde2326,.32,.28),groove=mat(0x7d1516),inner=mat(0x842127),a=2.745,w=L-a,c=a+w/2
+box(p,groove,0,1.315,c,2.487,.212,w,.028)
+box(p,inner,0,1.423,c,2.43,.04,w-.09)
+for(let s of both){
+box(p,red,s*1.195,2.035,c,.065,1.31,w)
+for(let i=0;i<78;i++){
+let z=a+(i+.5)*w/78
+box(p,groove,s*1.231,2.025,z,.012,1.32,.065)
+box(p,rib,s*1.236,2.025,z+.036,.022,1.32,.019)}
+for(let j=0;j<=10;j++){
+let z=a+.044+j*(w-.088)/10
+box(p,rib,s*1.248,2.39,z,.073,2.213,.069,.01)
+for(let y of [1.53,2.51]){box(p,groove,s*1.278,y,z,.027,.08,.109);cyl(p,steel,s*1.294,y,z,.015,.024,'x',6)}
+box(p,iron,s*1.246,1.343,z,.07,.088,.118)
+if(j%2===0)box(p,orange,s*1.287,1.31,z,.03,.047,.114)
+}
+for(let y of [1.382,2.669,2.945,3.22,3.475])box(p,rib,s*1.22,y,c,.079,.058,w,.009)
+box(p,orange,s*1.27,1.448,c,.01,.034,w)
+}
+for(let z of [a,L-.048]){
+box(p,red,0,2.395,z,2.44,2.16,.081)
+for(let y=1.42;y<3.45;y+=.139)box(p,rib,0,y,z,2.49,.044,.127)
+for(let x of [-1.19,-.58,0,.58,1.19])box(p,rib,x,2.4,z,.073,2.21,.166)
+}
+for(let s of both){box(p,red,s*.59,2.365,L+.044,1.044,.344,.025);label(p,s<0?'BLOW':'HORN',s*.59,2.37,L+.063,.845,.196)}
+box(p,orange,0,1.539,L+.05,2.46,.076,.02)
+}else{
+let m=mat(0x454f5a,.43,.52),edge=mat(0x616b76,.33,.46),inner=mat(0x333941,.64,.26)
+const a=2.63,profile=[[a,3.12],[a+.38,1.42],[L-.86,1.42],[L-.04,3.12]]
+box(p,inner,0,1.406,5.56,2.42,.161,5.17)
+for(let s of both){
+side(p,m,profile,s*1.17,.096,.012)
+box(p,edge,s*1.192,3.121,5.76,.143,.194,6.276,.02)
+box(p,edge,s*1.228,1.51,5.542,.1,.17,5.193)
+for(let i=0;i<6;i++){
+let z=2.702+i*1.215,b=3.09+i*1.002
+side(p,edge,[[z-.05,3.09],[z+.086,3.09],[b+.076,1.462],[b-.068,1.462]],s*1.258,.129,.009)
+if(i<5)box(p,orange,s*1.245,1.65,b+.492,.027,.055,.897)
+}
+label(p,'V O L V O',s*1.27,3.115,3.452,1.16,.189,s*pi/2)
+for(let z of [3.37,3.817])box(p,black,s*1.342,2.39,z,.046,1.72,.044)
+for(let y=1.71;y<3.19;y+=.29)cyl(p,iron,s*1.342,y,3.599,.023,.47,'z')
+}
+for(let [z,ang] of [[2.82,-.22],[L-.444,.446]]){let g=group(p,0,2.262,z);g.rotation.x=ang;box(g,m,0,0,0,2.43,1.89,.122)
+for(let x of [-1.11,-.56,0,.56,1.11])box(g,edge,x,0,0,.105,1.89,.199)
+for(let y of [-.81,.81])box(g,edge,0,y,0,2.54,.198,.237)
+if(z>4){box(g,orange,0,-.81,.124,2.37,.053,.013);label(g,'V O L V O',0,.81,.13,1.089,.213)}}
+box(p,m,0,3.351,2.633,2.52,.527,.114)
+box(p,m,0,3.623,1.774,2.594,.117,1.89,.017)
+for(let s of both){side(p,edge,[[.83,3.688],[2.724,3.688],[3.18,3.08],[2.61,3.08],[2.132,3.53],[.83,3.53]],s*1.242,.095)
+box(p,orange,s*1.298,3.627,1.54,.017,.042,1.224)}
+}}
+

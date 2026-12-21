@@ -1,5 +1,6 @@
 // Headless physics and mesh tests. Canvas drawing commands are inert in Node.
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {T} from './dist/parts.js'
 import {mode,choose,spawn,ignite,demoExit,before,move,city,lane} from './dist/drive.js'
 import {model,advance} from './dist/physics.js'
@@ -346,17 +347,49 @@ const {mat,group,bake}=await import('./dist/parts.js')
 const {lamps,syncLights}=await import('./dist/lights.js')
 const {place}=await import('./dist/drive.js')
 const {ride}=await import('./dist/course.js')
-for(let v of [false,true]){
+const {decodeFMX,attachFMX}=await import('./dist/fmx.js')
+const data=readFileSync(new URL('./dist/fmx.glb',import.meta.url))
+const fmx=decodeFMX(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
+assert.throws(()=>decodeFMX(new ArrayBuffer(24)))
+for(const [name,g] of Object.entries(fmx)){
+ const pos=g.getAttribute('position')
+ assert(pos.count>0&&pos.array.every(Number.isFinite))
+ assert(g.getAttribute('normal').count===pos.count)
+ assert(g.index.count%3===0&&g.index.array.every(k=>k<pos.count))
+ if(name.startsWith('guard')){
+  for(let i=0;i<pos.count;i++)
+   assert(Math.hypot(pos.getY(i)-.553,pos.getZ(i))>.585,'Insufficient FMX tyre clearance')
+ }
+}
+for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  let t=model(v)
  lamps(t);syncLights(t,0)
  t.paint=mat(0xede423);t.light=mat(0xff0000)
  t.root=group();t.origin=group(t.root,0,0,-t.rear)
  t.frame=group(t.origin,0,1.1,t.L*.512)
  let body=group(t.frame,0,-1.1,-t.L*.512),base=group(body)
- chassis(t,base);cargo(t,base);bumper(t,base);bake(base)
+ t.fmx=parts
+ chassis(t,base);cargo(t,base);if(!parts)bumper(t,base);bake(base)
  t.cab=group(body,0,1.38,1.24)
  let cab=group(t.cab,0,-1.38,-1.24),skin=group(cab)
- exterior(t,skin);bake(skin);interior(t,cab)
+ if(parts){
+  attachFMX(t,base,skin)
+  assert.equal(base.getObjectByName('FMX frame').geometry,fmx.frame)
+  assert.equal(skin.getObjectByName('FMX paint').geometry,fmx.paint)
+  assert.equal(skin.getObjectByName('FMX glass').material,t.glass)
+  assert.equal(skin.getObjectByName('FMX head').material,t.headGlass)
+  assert.equal(skin.getObjectByName('FMX turnL').material,t.flash[-1])
+  assert.equal(skin.getObjectByName('FMX turnR').material,t.flash[1])
+  assert.equal(t.mirrors.length,4)
+  assert.deepEqual(t.axes,[1.48,3.49,6.04,7.48])
+  assert.equal(t.wheels.length,8)
+  for(const w of t.wheels){
+   assert.equal(w.pivot.position.z,t.axes[w.i])
+   assert.equal(w.spin.parent,w.pivot)
+   if(w.i)assert(w.guard.children.some(o=>o.geometry===fmx['guard'+w.i+(w.s<0?'L':'R')]))
+  }
+ }else {exterior(t,skin);bake(skin)}
+ interior(t,cab)
  // In cab coordinates the seat starts at z=1.451. Check the entire
  // steering assembly, including rotating spokes, against its front edge.
  const wheel=t.steering
@@ -423,7 +456,7 @@ for(let v of [false,true]){
   }
  }
  assert(q.done)
- console.log('Rig passed for',v?'Volvo':'Eicher')
+ console.log('Rig passed for',parts?'Volvo FMX GLB':v?'Volvo fallback':'Eicher')
 }
 
 // A rolling straight truck leaves no rubber. High slip and heavy braking

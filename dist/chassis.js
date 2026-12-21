@@ -107,18 +107,22 @@ shade(root,tireSh,s*(dual?.907:1.06),z,dual?1.18:.66,1.22)
 for(let j=0;j<4;j++)box(beam,iron,s*.598,.665-R+j*.028,0,.135,.022,.88-j*.135)
 line(p,steel,[s*.65,.58,z],[s*.65,1,z+.26],.043)
 if(i>0){
+if(!t.fmx){
 let m=dual?rubber:iron
 box(guard,m,0,1.181,0,.606,.08,.94,.026)
 for(let a of both)line(guard,m,[0,1.181,a*.43],[0,.85,a*.658],.59,.075)
-box(guard,rubber,s*.023,.542,.665,.55,.58,.041)
+}
+if(!t.fmx||i===axes.length-1)box(guard,rubber,s*.023,.542,.665,.55,.58,.041)
 if(i===axes.length-1)label(guard,v?'V O L V O':'E I C H E R',s*.023,.37,.691,.411,.10)
 bake(guard)
 }
 }bake(beam)}
 for(let s of both){
+if(!t.fmx){
 box(p,iron,s*.49,.923,L/2,.13,.294,L-.46)
 box(p,deep,s*.56,.932,L/2,.06,.162,L-.5)
 box(p,steel,s*.58,1.112,L/2,.07,.051,L-.62)
+}
 let mid=(axes[1]+axes[2])*.5,w=axes[2]-axes[1]-1.38
 box(p,s===1?iron:steel,s*.881,.78,mid,.578,.633,w,.095)
 for(let k of [-.32,.32])box(p,black,s*.891,.786,mid+w*k,.591,.65,.077,.02)
@@ -127,8 +131,10 @@ for(let z of [mid-.32*w,mid+.32*w]){
 box(p,steel,s*1.187,.705,z,.059,.79,.088)
 for(let y of [.45,.83])cyl(p,black,s*1.234,y,z,.016,.04,'x',6)}
 for(let y of [.451,.839])box(p,rim,s*1.214,y,mid,.051,.083,w+.18,.012)
+if(!t.fmx){
 box(p,black,s*.89,.882,2.52,.59,.546,.468,.04)
 for(let y of [.79,.875,.96])box(p,iron,s*1.19,y,2.52,.012,.022,.39)
+}
 box(p,iron,s*.553,.751,L-.393,.09,.794,.153)
 box(p,black,s*.9,.92,L-.15,.499,.206,.194,.02)
 for(let j=-1;j<2;j++)box(p,j===0?t.light:j===1?t.flash[s]:t.tail,s*(.89+j*.146),.923,L-.049,.136,.14,.045,.01)
@@ -138,7 +144,7 @@ for(let k of [-.047,-.025,0,.025,.047])box(p,iron,x+k,.923,L-.024,.0025,.13,.004
 }
 box(p,red,s*.876,.405,L-.15,.297,.067,.037)
 }
-for(let z=1;z<L;z+=1.6)box(p,black,0,.94,z,1.4,.2,.143)
+if(!t.fmx)for(let z=1;z<L;z+=1.6)box(p,black,0,.94,z,1.4,.2,.143)
 cyl(p,iron,0,.627,L/2,.08,L-2,'z')
 box(p,steel,0,.41,L-.23,2.35,.158,.121,.012)
 // Stowed spare on the rear overhang, slung between the frame rails.

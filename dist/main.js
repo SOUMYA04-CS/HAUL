@@ -9,6 +9,7 @@ import {choose,mode,city,lane,spawn,ignite,demoExit,before,move,place,readings} 
 import {createEngine,prepareAudio} from './diesel.js'
 import {lamps,changeSignal,selfCancel,syncLights} from './lights.js'
 import {T,mat,group,bake,V,pi,tau} from './parts.js'
+import {loadFMX,attachFMX} from './fmx.js'
 import {bumper,exterior} from './cab.js'
 import {chassis,cargo} from './chassis.js'
 import {interior} from './interior.js'
@@ -24,8 +25,9 @@ if(renderer.gpu)for(let side of [-1,1]){
  let lamp=new T.SpotLight(0xffffff,0,38,.42,.52,1.5)
  scene.add(lamp,lamp.target);headlights.push({lamp,side})
 }
+const fmx=await loadFMX()
 function construct(v){
-let t=model(v);lamps(t);syncLights(t,0)
+let t=model(v);t.fmx=v&&fmx;lamps(t);syncLights(t,0)
 t.paint=mat(v?0xffb718:0xe52628,.265,.245)
 t.light=mat(0xc21b23,.25,.28,{emissive:0xff0e00,emissiveIntensity:0})
 t.root=group(scene)
@@ -33,11 +35,13 @@ let origin=t.origin=group(t.root,0,0,-t.rear)
 let frame=t.frame=group(origin,0,1.1,t.L*.512)
 let body=group(frame,0,-1.1,-t.L*.512)
 let base=t.base=group(body)
-chassis(t,base);cargo(t,base);bumper(t,base);bake(base)
+chassis(t,base);cargo(t,base);if(!t.fmx)bumper(t,base);bake(base)
 let joint=t.cab=group(body,0,1.38,1.24)
 let cab=t.inside=group(joint,0,-1.38,-1.24)
 let skin=t.skin=group(cab)
-exterior(t,skin);bake(skin);interior(t,cab)
+if(t.fmx)attachFMX(t,base,skin)
+else {exterior(t,skin);bake(skin)}
+interior(t,cab)
 return t}
 let trucks=[construct(false),construct(true)],idx=0,truck=trucks[0]
 let focus=false,camMode=0,pan=-pi+.52,alt=.221,zoom=1,wide=true,head=0,tilt=0

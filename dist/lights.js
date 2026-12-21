@@ -32,12 +32,18 @@ export function lamps(t){
   t.blinkGlow[s]=glow('255,149,24')
  }
 }
-export function halos(t,p){
+export function halos(t,p,cab=p){
  for(let s of both){
-  decal(p,t.glow,s*(t.v?1.088:1.038),t.v?1.064:.865,t.v?-.213:-.167,.822,.748,pi)
-  decal(p,t.blinkGlow[s],s*(t.v?1.097:1.077),t.v?1.192:.749,t.v?-.21:-.164,.574,.478,pi)
+  if(t.fmx){
+   decal(cab,t.glow,s*1.034,.90,.057,.69,.58,pi-s*.50)
+   decal(cab,t.blinkGlow[s],s*1.08,1.176,.094,.42,.34,pi-s*.50)
+   decal(cab,t.blinkGlow[s],s*1.268,1.065,.557,.34,.27,s*pi/2)
+  }else{
+   decal(p,t.glow,s*(t.v?1.088:1.038),t.v?1.064:.865,t.v?-.213:-.167,.822,.748,pi)
+   decal(p,t.blinkGlow[s],s*(t.v?1.097:1.077),t.v?1.192:.749,t.v?-.21:-.164,.574,.478,pi)
+   decal(p,t.blinkGlow[s],s*1.278,t.v?1.147:.85,t.v?.273:.127,.413,.363,s*pi/2)
+  }
   decal(p,t.blinkGlow[s],s*1.036,.919,t.L-.007,.61,.54)
-  decal(p,t.blinkGlow[s],s*1.278,t.v?1.147:.85,t.v?.273:.127,.413,.363,s*pi/2)
   // Side repeater on the underrun guard.
   let mid=(t.axes[1]+t.axes[2])/2
   box(p,t.flash[s],s*1.247,.836,mid,.022,.061,.165,.01)

@@ -1,11 +1,11 @@
-import {fleet,makeCar} from './fleet.js'
+import {fleet,makeCar,roadWheel} from './fleet.js'
 import {body,truckBody,intersects,scenery} from './contact.js'
 import {market} from './market.js'
 import {garage,yieldPoint,onApron} from './garage.js'
 import {T,group,mesh,box,cyl,line,tor,bake,mat,decal,pi,both,V} from './parts.js'
 import {mergeGeometries} from './buffer.js'
 import {streets,board,surface} from './land.js'
-import {bridge,total,locate,pathAt,wrap} from './course.js'
+import {bridge,length,total,locate,pathAt,wrap} from './course.js'
 const {sin,cos,abs,min,max,hypot,floor}=Math
 const palette=new Map(),ink=0x222d35,concrete=0xb1afa5,white=0xf2eee2,glass=0x304557,red=0xcb4831,blue=0x2077ae,yellow=0xffbd30
 function paint(c){if(!palette.has(c))palette.set(c,mat(c,.81,.03));return palette.get(c)}
@@ -185,8 +185,6 @@ function vehicle(bus,color,auto=false){
  b(g,auto?yellow:white,0,bus?3.1:1.77,0,w+.04,.13,bus?l:l*.72)
  for(let s of both){
   for(let k of both){
-   tube(g,ink,s*w*.466,.39,k*l*.32,bus?.5:.36,.24,'x',12)
-   tube(g,concrete,s*(w*.466+.131),.39,k*l*.32,.195,.045,'x',9)
    b(g,k>0?red:cream,s*w*.37,.82,k*(l/2+.03),w*.19,.22,.08)
    b(g,color,s*w*.49,bus?2.32:1.39,k*l*(bus?.494:.334),.09,bus?1.35:.78,.098)
   }
@@ -196,7 +194,28 @@ function vehicle(bus,color,auto=false){
  }
  if(bus){b(g,yellow,0,1.52,0,w+.05,.22,l+.04);board(g,'BURDWAN',0,2.81,-l*.5-.04,2,.36,pi,'#20262b','#ffca41')}
  if(auto)b(g,yellow,0,1.02,0,w+.04,.22,l+.03)
- return batch(g)
+ batch(g)
+ if(auto){
+  roadWheel(g,paint,batch,0,-l*.42,.278,5,.15)
+  for(const side of both)roadWheel(g,paint,batch,side*(w/2-.048),l*.32,.278,5,.16)
+ }else{
+  for(const side of both)for(const end of both)
+   roadWheel(g,paint,batch,side*(w/2-.076),end*l*.32,.48,7,.25)
+ }
+ return g
+}
+// Independent driving preferences, reproducible without advancing the scenery RNG.
+function driver(i,bus,auto){
+ const pace=(i*.618033989+.32)%1
+ const speed=(auto?22+7*pace:bus?27+8*pace:31+16*pace)/3.6
+ const highway=(auto?33+9*pace:bus?46+11*pace:56+23*pace)/3.6
+ return {speed,highway,accel:(auto?1.4:bus?1.05:2.2)+pace,headway:1.55-.5*pace}
+}
+function cruise(car){
+ // Ease into the NH 19 straight and slow down before either end.
+ const edge=min(car.s-total/2,total/2+length-car.s)
+ const blend=max(0,min(1,edge/105))
+ return car.speed+(car.highway-car.speed)*blend
 }
 function train(root){
  let p=group(root)
@@ -310,14 +329,14 @@ export function cityWorld(scene,gpu){
   const g=templates.get(key).clone()
   // A lightweight shell replaces fine trim at a distance.
   const detail=g.children[0],far=group()
-  const [,l,w,h]=spec
+  const [,l,w,h,r]=spec
   b(far,color,0,h*.397,0,w,h*.46,l)
   b(far,glass,0,h*.779,l*.072,w*.896,h*.336,l*.575)
   b(far,color,0,h*.956,l*.072,w*.903,h*.082,l*.575)
   for(const s of both){
    b(far,red,s*w*.36,h*.51,l*.5,.24,.114,.037)
    b(far,cream,s*w*.36,h*.51,-l*.5,.24,.114,.037)
-   b(far,ink,0,h*.121,l*.31*s,w,.24,.44)
+   tube(far,ink,0,r,l*.31*s,r,w+.04,'x',10)
   }
   batch(far)
   const shell=far.children[0];g.add(shell);shell.visible=false
@@ -336,7 +355,10 @@ export function cityWorld(scene,gpu){
    modelIndex++
   }
   root.add(car.g)
-  Object.assign(car,{dir,of,s:wrap(47.8*i+52),speed:dir>0?9:10,curSpeed:dir>0?9:10})
+  const wheels=car.g.children.filter(o=>o.userData.radius)
+  const wheelbase=wheels.find(o=>o.position.z>0).position.z-wheels.find(o=>o.position.z<0).position.z
+  Object.assign(car,driver(i,bus,auto),{dir,of,s:wrap(47.8*i+52),wheels,wheelbase,travel:0,heading:0,steer:0})
+  car.curSpeed=cruise(car)
   placeCar(car,car.s)
   cars.push(car)
  }
@@ -349,8 +371,16 @@ export function cityWorld(scene,gpu){
   const a=pathAt(s,car.of),yaw=a.yaw+(car.dir<0?pi:0)
   return {a,yaw,box:body(a.x,a.z,yaw,car.wide,car.long,bridge(-a.z),car.height)}
  }
- function placeCar(car,s,pose=carPose(car,s)){
+ function placeCar(car,s,pose=carPose(car,s),rolling=false){
   const {a,yaw,box}=pose,d=-a.z
+  if(rolling){
+   // Only count accepted movement. Unwrap the yaw change where the route loops.
+   const prev=car.box,ds=hypot(box.x-prev.x,box.y-prev.y,box.z-prev.z)
+   const turn=Math.atan2(sin(yaw-car.yaw),cos(yaw-car.yaw))
+   car.travel+=ds
+   car.heading+=turn
+   car.steer=ds>1e-6?Math.atan(car.wheelbase*turn/ds):0
+  }else car.steer=0
   car.s=s;car.yaw=yaw;car.box=box
   car.g.position.set(a.x,box.y,a.z)
   car.g.rotation.set(car.dir*Math.atan((bridge(d+1)-bridge(d-1))*.5)*cos(a.yaw),yaw,0,'YXZ')
@@ -362,6 +392,14 @@ export function cityWorld(scene,gpu){
    if(car.detail){
     car.detail.visible=distance<(gpu?65:36)
     car.shell.visible=!car.detail.visible
+   }
+   if(!car.g.visible)continue
+   for(const wheel of car.wheels){
+    wheel.visible=!car.detail||car.detail.visible
+    if(!wheel.visible)continue
+    // Local forward is -Z in both lanes. Outer tyres travel farther in bends.
+    const path=car.travel+wheel.position.x*car.heading
+    wheel.rotation.set(-path/wheel.userData.radius%(2*pi),wheel.position.z<0?car.steer:0,0,'YXZ')
    }
   }
   for(let {g,x,z,span} of blocks)g.visible=hypot(t.x-x,t.z-z)<span+(gpu?205:115)
@@ -391,7 +429,7 @@ export function cityWorld(scene,gpu){
   const truckSMin=player.s+pMinS,truckSMax=player.s+pMaxS
   for(let car of cars){
    let {g,dir,of}=car
-   let target=car.speed,halt=false
+   let target=cruise(car),halt=false
    // Give a departing truck a gap in the kerb lane. Cars past the line clear it.
    if(dir>0&&giveWay!==null){
     let yieldGap=wrap(giveWay-car.s)
@@ -406,10 +444,10 @@ export function cityWorld(scene,gpu){
     const frontS=car.s+dir*car.long,backS=car.s-dir*car.long
     const bumperGap=wrap((truckNear-frontS)*dir+total*.5)-total*.5
     const pastTruck=wrap((backS-truckFar)*dir+total*.5)-total*.5
-    if(bumperGap>=0&&bumperGap<28){
+    if(bumperGap>=0&&bumperGap<50){
      if(bumperGap<=3.2){target=0;halt=true}
      else if(bumperGap<=3.8){target=0}
-     else target=min(target,car.speed*min(1,max(0,(bumperGap-3.8)/16)))
+     else target=min(target,(bumperGap-3.8)/car.headway,Math.sqrt(12*(bumperGap-3.8)))
     }else if(bumperGap<0&&pastTruck<0){
      // Car body overlaps the truck span: hold still instead of driving through it.
      target=0;halt=true
@@ -417,15 +455,15 @@ export function cityWorld(scene,gpu){
    }
    for(let u of cars)if(u!==car&&u.of===of){
     const d=wrap((u.s-car.s)*dir)
-    if(d<14){target=0;break}
-    if(d<24)target=min(target,car.speed*(d-14)/10)
+    const gap=d-car.long-u.long-3
+    if(gap<=0){target=0;break}
+    if(gap<45)target=min(target,gap/car.headway,Math.sqrt(u.curSpeed*u.curSpeed+10*gap))
    }
-   const rate=target<car.curSpeed?9:4.5
-   car.curSpeed=halt?0:dt>0?car.curSpeed+(target-car.curSpeed)*min(1,rate*dt):target
+   car.curSpeed=halt?0:max(car.curSpeed-7*dt,min(target,car.curSpeed+car.accel*dt))
    if(car.curSpeed>0){
     const next=wrap(car.s+car.curSpeed*dir*dt),candidate=carPose(car,next)
     if((playerBox&&intersects(playerBox,candidate.box))||cars.some(u=>u!==car&&u.of===of&&intersects(u.box,candidate.box)))car.curSpeed=0
-    else placeCar(car,next,candidate)
+    else placeCar(car,next,candidate,true)
    }
   }
  }

@@ -5,7 +5,7 @@ import {mode,choose,spawn,ignite,demoExit,before,move,city,lane} from './dist/dr
 import {model,advance} from './dist/physics.js'
 import {shiftGear,neutralGear,gears} from './dist/drivetrain.js'
 import {exitPose,exitLength,onApron,linkHeight} from './dist/garage.js'
-import {locate,bridge,pathAt} from './dist/course.js'
+import {locate,bridge,pathAt,total,wrap} from './dist/course.js'
 import {updateMud,isOnOffroadDirt} from './dist/tracks.js'
 const ctx={fillRect(){},strokeRect(){},fillText(){},putImageData(){},createImageData(w,h){return {data:new Uint8ClampedArray(4*w*h)}}}
 let nodes={},node=id=>nodes[id]||=( {classList:{toggle(){}},setAttribute(){},dataset:{} } )
@@ -248,9 +248,9 @@ for(let v of [false,true]){
  for(const car of city.cars.filter(c=>c.detail)){
   assert(car.detail.geometry.attributes.position.count>500)
   city.refresh(car.g.position)
-  assert(car.detail.visible&&!car.shell.visible)
+  assert(car.detail.visible&&!car.shell.visible&&car.wheels.every(w=>w.visible))
   city.refresh({x:car.box.x+90,z:car.box.z})
-  assert(!car.detail.visible&&car.shell.visible)
+  assert(!car.detail.visible&&car.shell.visible&&car.wheels.every(w=>!w.visible))
  }
  const t=model(false),world={...city,cars:[]}
  const probe=(x,z,yaw=0)=>{Object.assign(t,{x,z,yaw});return contact(t,t,world)}
@@ -282,6 +282,46 @@ for(let v of [false,true]){
  }
  city.placeCar(car,s)
  console.log('Fleet, open shoulder, garage wall, station, flyover, sweep, demo and reverse passed')
+}
+
+// Re-space the traffic so all drivers have a clear road, including one
+// crossing the loop seam. Check the actual mesh rotation in each direction.
+{
+ const observer={x:-100,z:0},cars=city.cars
+ for(const [i,car] of cars.entries()){
+  city.placeCar(car,wrap(47.8*i-.02))
+  car.curSpeed=car.speed
+  assert(car.highway>car.speed)
+  assert.equal(car.wheels.length,car.g.name==='Auto rickshaw'?3:4)
+ }
+ const previous=cars.map(car=>{
+  city.refresh(car.g.position)
+  return {pos:car.g.position.clone(),angles:car.wheels.map(w=>w.rotation.x)}
+ })
+ city.animate(dt,observer)
+ for(const dir of [-1,1]){
+  const speeds=cars.filter(car=>car.dir===dir&&car.detail).map(car=>car.curSpeed)
+  assert(Math.max(...speeds)-Math.min(...speeds)>2,'Passenger cars need varied speeds')
+ }
+ for(const [i,car] of cars.entries()){
+  city.refresh(car.g.position)
+  const ds=car.g.position.distanceTo(previous[i].pos)
+  assert(ds>0)
+  for(const [j,w] of car.wheels.entries()){
+   const delta=w.rotation.x-previous[i].angles[j]
+   const roll=Math.atan2(Math.sin(delta),Math.cos(delta))
+   assert(Math.abs(roll*w.userData.radius+ds)<ds*.023,'Wheel roll must follow road travel')
+   if(w.position.z>0)assert.equal(w.rotation.y,0)
+   else if(car.s>540&&car.s<750)assert(w.rotation.y*car.dir<0,'Front wheels must follow bend')
+  }
+ }
+ const stopped=cars[0],wheel=stopped.wheels[0],angle=wheel.rotation.x
+ const blocker={...pathAt(stopped.s+stopped.long+2,stopped.of),rear:0,L:10,speed:0}
+ city.animate(dt,blocker)
+ city.refresh(stopped.g.position)
+ assert.equal(stopped.curSpeed,0)
+ assert.equal(wheel.rotation.x,angle,'Stopped wheels must remain still')
+ console.log('Independent traffic pace, wheel roll, bends, loop seam and stop passed')
 }
 
 choose('lane',scene,false)
@@ -320,6 +360,10 @@ for(let v of [false,true]){
  // In cab coordinates the seat starts at z=1.451. Check the entire
  // steering assembly, including rotating spokes, against its front edge.
  const wheel=t.steering
+ // Project the upper rim from the resting eye onto the dashboard plane.
+ const rim=cab.worldToLocal(wheel.localToWorld(new T.Vector3(0,.237,0)))
+ const height=2.704+(rim.y-2.704)*(1.809-.906)/(1.809-rim.z)
+ assert(Math.abs(height-2.32)<.012,'Upper rim should cross mid-height of the cluster')
  for(let i=0;i<16;i++){
   wheel.rotation.z=i*Math.PI/8
   wheel.updateWorldMatrix(true,true)

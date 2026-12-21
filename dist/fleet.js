@@ -15,12 +15,41 @@ export const fleet=[
 ]
 const dark=0x171c23,tyre=0x14171c,glass=0x253e50,chrome=0xd4dde1,bright=0xf3faff,
  amber=0xff931c,red=0xd91d24
+// Keep each tyre, rim and its spokes in one mesh, centred on the axle.
+// The body is already batched when this is called, so only the wheel rolls.
+export function roadWheel(parent,paint,batch,x,z,r,spokes=5,width=.20){
+ const g=group(),half=width/2
+ cyl(g,paint(tyre),0,0,0,r,width,'x',24)
+ // Shallow tread ribs also show rotation when viewed from behind.
+ for(let i=0;i<12;i++){
+  const a=i*pi/6
+  box(g,paint(0x292c30),0,Math.cos(a)*r,Math.sin(a)*r,width*.91,.005,r*.08).rotation.x=a
+ }
+ for(const side of x===0?both:[Math.sign(x)]){
+  const face=side*(half+.023)
+  cyl(g,paint(chrome),side*(half+.005),0,0,r*.66,.012,'x',20)
+  cyl(g,paint(0x313841),side*(half+.014),0,0,r*.56,.008,'x',20)
+  for(let i=0;i<spokes;i++){
+   const a=2*pi*i/spokes
+   box(g,paint(0xd7dfe3),face,Math.cos(a)*r*.34,Math.sin(a)*r*.34,
+    .016,r*.55,r*.131).rotation.x=a
+  }
+  cyl(g,paint(dark),side*(half+.036),0,0,r*.18,.017,'x',12)
+  // An off-centre sidewall marking breaks the spokes' rotational symmetry.
+  box(g,paint(0x70767a),side*(half+.003),r*.815,0,.008,r*.072,r*.32)
+ }
+ batch(g)
+ const wheel=g.children[0]
+ wheel.position.set(x,r,z)
+ wheel.userData.radius=r
+ parent.add(wheel)
+}
 export function makeCar(spec,paint,batch,color=spec[9]){
  const [name,L,W,H,R,a,b,c,d,,style]=spec
  const jeep=style==='jeep',classic=style==='classic',saloon=style==='sedan'
  const suv=['jeep','chrome','split','tiger'].includes(style)
  const g=group(),w=W/2,h=H*(classic?.585:jeep?.60:.635),roof=H-.074
- const z=u=>(u-.5)*L
+ const z=u=>(u-.5)*L,axles=[jeep?.18:saloon?.195:.19,jeep?.798:saloon?.792:.813].map(z)
  const block=(col,...args)=>box(g,paint(col),...args)
  const wheel=(col,...args)=>cyl(g,paint(col),...args)
  const trim=(col,v,u,r=.017)=>line(g,paint(col),v,u,r,r)
@@ -103,16 +132,7 @@ export function makeCar(spec,paint,batch,color=spec[9]){
   block(dark,s*w,h+.042,z(a+.065),.122,.04,.061)
   block(jeep?dark:color,s*(w+.081),h+.08,z(a+.067),.162,.108,.119)
   block(0x91b5c8,s*(w+.081),h+.08,z(a+.067)+.061,.134,.079,.013)
-  for(const u of [jeep?.18:saloon?.195:.19,jeep?.798:saloon?.792:.813]){
-   const Z=z(u)
-   wheel(0x23272b,s*w,R,Z,R*1.094,.046,'x',16)
-   wheel(tyre,s*(w-.05),R,Z,R,.20,'x',16)
-   wheel(chrome,s*(w+.056),R,Z,R*.649,.018,'x',16)
-   wheel(0x434953,s*(w+.069),R,Z,R*.548,.014,'x',14)
-   const count=classic?4:jeep?3:5
-   for(let i=0;i<count;i++)block(0xc7cdd1,s*(w+.081),R,Z,.019,R*1.103,R*.133).rotation.x=i*pi/count
-   wheel(dark,s*(w+.095),R,Z,R*.198,.02,'x',8)
-  }
+  for(const Z of axles)wheel(0x23272b,s*w,R*1.075,Z,R*1.075,.046,'x',20)
   if(jeep)for(const u of [.18,.798])block(dark,s*w,2*R+.023,z(u),.17,.105,R*2.48)
  }
  // Fascia, registration plates, lamps and individual grille details.
@@ -173,5 +193,8 @@ export function makeCar(spec,paint,batch,color=spec[9]){
   if(style==='tiger'||style==='split')block(0x98141f,0,h-.194,rear+.065,w*1.39,.033,.024)
  }
  g.name=name
- return batch(g)
+ batch(g)
+ for(const s of both)for(const Z of axles)
+  roadWheel(g,paint,batch,s*(w-.05),Z,R,classic?4:jeep?6:5)
+ return g
 }

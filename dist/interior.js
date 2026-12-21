@@ -23,35 +23,43 @@ if(old===key)return;old=key;c.fillStyle=v?'#06101c':'#131518';c.fillRect(0,0,102
 if(v){
 c.fillStyle='#0e2635';c.fillRect(0,0,1024,48)
 text('VOLVO',110,27,24);text('FMX    /    D11',882,27,22)
-for(let i=0;i<56;i++){let a=-2.18+i*4.36/55;c.save();c.translate(512,213);c.rotate(a);c.fillStyle=i<rpm/45?'#31d1f9':'#435966';if(i>=48)c.fillStyle='#e36c50';c.fillRect(-3,-155,6,i%5?15:25);c.restore()}
-text(speed,512,188,106);text('km/h',512,254,26,'#aac2cf');text(gear,753,165,67,'#83ecce');text('MANUAL',753,226,21);text(Math.round(rpm),254,177,48);text('r/min',254,225,24)
-text('E   ▰ ▰ ▰ ▰ ▰ ▰    F',150,307,20,'#92cdfb');text('82 °C',885,307,27)
+// The tachometer sits inside the rim, with speed and gear above it.
+for(let i=0;i<40;i++){
+ c.fillStyle=i>=35?'#e36c50':i<rpm/63?'#31d1f9':'#435966'
+ c.fillRect(354+i*8,291,6,i%5?-17:-27)
+}
+text('km/h',512,26,22,'#aac2cf');text(speed,512,92,72)
+text(gear,775,130,59,'#83ecce');text('MANUAL',775,175,20)
+text(Math.round(rpm),249,132,46);text('r/min',249,174,22)
+text('E   ▰ ▰ ▰ ▰ ▰ ▰    F',145,269,20,'#92cdfb');text('82 °C',894,269,27)
 }else{
 dial(204,176,162,30,rpm,3000,'× 100 RPM','#8ec3ff')
 dial(820,176,162,120,speed,140,'km/h','#8ec3ff')
-c.fillStyle='#fdad4a';c.fillRect(396,95,232,158)
-text('EICHER',510,58,28);text(speed,482,161,72,'#35240c');text(gear,578,151,32,'#35240c');text('km/h',477,213,23,'#35240c');text('E   ▮▮▮▮▮▮   F',518,294,22)}
+c.fillStyle='#fdad4a';c.fillRect(396,47,232,102)
+text('EICHER',510,24,25);text(speed,468,90,65,'#35240c')
+text(gear,575,82,37,'#35240c');text('km/h',575,114,20,'#35240c')
+text('E   ▮▮▮▮▮▮   F',512,307,22)}
 for(let s of both){
- c.save();c.translate(512+s*(v?115:108),v?26:53);c.scale(s,1)
+ c.save();c.translate(512+s*(v?115:108),26);c.scale(s,1)
  c.fillStyle=t.flags&(s<0?1:2)?'#72ff92':'#394649'
  c.fill(new Path2D('M-23 -7 L0 -7 L0 -17 L24 0 L0 17 L0 7 L-23 7 Z'));c.restore()
 }
 if(t.headlights){
- let x=v?512:358,y=v?23:307
+ let x=v?697:385,y=v?23:311
  c.strokeStyle='#64deff';c.lineWidth=4;c.beginPath();c.arc(x,y,13,-Math.PI*.5,Math.PI*.5);c.closePath();c.stroke()
  for(let q=-1;q<=1;q++){c.beginPath();c.moveTo(x-6,y+q*8);c.lineTo(x-24,y+q*8+4);c.stroke()}
 }
 if(v){
  for(let [x,amount,color,caption] of [[252,t.pedal,'#58dcca','POWER'],[752,brake,'#ff975a','BRAKE']]){
-  text(caption,x,79,18,amount>.01?color:'#879aa7')
-  for(let i=0;i<16;i++){c.fillStyle=i<amount*16?color:'#233540';c.fillRect(x-80+i*10,98,8,9)}
+  text(caption,x,62,18,amount>.01?color:'#879aa7')
+  for(let i=0;i<16;i++){c.fillStyle=i<amount*16?color:'#233540';c.fillRect(x-80+i*10,78,8,8)}
  }
 }else{
  for(let [x,amount,color] of [[373,t.pedal,'#50bf90'],[639,brake,'#fc8551']]){
-  for(let i=0;i<12;i++){c.fillStyle=i<amount*12?color:'#30363a';c.fillRect(x-6,242-i*13,12,9)}
+  for(let i=0;i<12;i++){c.fillStyle=i<amount*12?color:'#30363a';c.fillRect(x-6,154-i*10,12,9)}
  }
 }
-if(brake>.1)text('(!)',v?513:663,311,28,'#ff573f')
+if(brake>.1)text('(!)',v?513:638,318,28,'#ff573f')
 m.map.needsUpdate=true}
 t.instrument(0,650,'D1',0);return m}
 function vent(g,x,y,z,w=.089,h=.135){
@@ -170,12 +178,12 @@ box(g,plastic,x,2.212,z,.1,.036,.048,.01)
 }
 // The column rises into the hub along the wheel's rotation axis.
 cyl(g,black,.598,2.015,.998,.072,.225,'z')
-line(g,black,[.598,2.01,1.119],[.598,2.142,1.206],.064)
+line(g,black,[.598,2.031,1.056],[.598,2.257,1.206],.064)
 box(g,main,0,1.979,1.374,.429,.189,.668,.04)
 for(let x of [-.147,.147]){cyl(g,black,x,2.095,1.532,.059,.048);tor(g,steel,x,2.12,1.532,.058,.006,'y')}
 bake(g)
 t.lever=buildLever(t,cab)
-let pivot=group(cab,.598,2.142,1.206);pivot.rotation.x=-.986
+let pivot=group(cab,.598,2.257,1.206);pivot.rotation.x=-.986
 let w=t.steering=group(pivot)
 w.scale.setScalar(.89)
 tor(w,leather,0,0,0,.237,.019,'z',64)

@@ -1,1 +1,14 @@
-{"name":"haul","type":"module","private":true,"dependencies":{"three":"0.170.0","@fontsource/barlow-condensed":"5.2.5","@fontsource/inter":"5.2.5"}}
+{
+  "name": "haul",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 8080 --directory dist",
+    "test": "node check.js && node test-road.js && node test-city.js && node test-missions.js && node test-camera.js"
+  },
+  "dependencies": {
+    "three": "0.170.0",
+    "@fontsource/barlow-condensed": "5.2.5",
+    "@fontsource/inter": "5.2.5"
+  }
+}

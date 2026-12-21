@@ -13,7 +13,7 @@ export function navigatorMap(button,canvas){
   button.classList.toggle('overview',overview)
  }
  button.onclick=toggle
- return function update(t,mode,city){
+ return function update(t,mode,city,target=null){
   if(mode!=='town')return
   let now=performance.now()
   if(now-last<65)return
@@ -52,6 +52,22 @@ export function navigatorMap(button,canvas){
   if(!overview)for(let car of city.cars){
    const p=car.g.position
    ctx.fillStyle='#99dee5';ctx.beginPath();ctx.arc(X(p.x),Z(p.z),2.4,0,Math.PI*2);ctx.fill()
+  }
+  if(target){
+   const tp=pathAt(target.s,-2.38),tx=X(tp.x),tz=Z(tp.z)
+   const col=target.hold>0?'#22c55e':target.stage==='pickup'?'#ffb020':'#38bdf8'
+   const pulse=6.5+2.5*Math.sin(now*.008)
+   const onMap=tx>=10&&tx<=190&&tz>=10&&tz<=190
+   if(onMap){
+    ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(tx,tz,pulse,0,Math.PI*2);ctx.stroke()
+    ctx.fillStyle=col;ctx.beginPath();ctx.arc(tx,tz,4,0,Math.PI*2);ctx.fill()
+   }else{
+    const ang=Math.atan2(tz-100,tx-100),ex=100+Math.cos(ang)*84,ey=100+Math.sin(ang)*84
+    ctx.save();ctx.translate(ex,ey);ctx.rotate(ang)
+    ctx.fillStyle=col;ctx.strokeStyle='#0c1821';ctx.lineWidth=2
+    ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(-6,-6);ctx.lineTo(-3,0);ctx.lineTo(-6,6);ctx.closePath();ctx.fill();ctx.stroke()
+    ctx.restore()
+   }
   }
   ctx.save()
   ctx.translate(X(t.x),Z(t.z));ctx.rotate(-t.yaw)

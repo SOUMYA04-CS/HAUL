@@ -82,8 +82,8 @@ export function move(t,old,dt){
  }
  if(!t.travel)return
  let yaw=t.yaw,c=cos(yaw),s=sin(yaw)
- for(let dz of [-t.rear,t.L-t.rear]){
-  let x=t.x+dz*s,z=t.z+dz*c,offset=locate(x,z).offset
+ for(let dz of [-t.rear,t.L-t.rear])for(let side of [-1.28,1.28]){
+  let x=t.x+side*c+dz*s,z=t.z-side*s+dz*c,offset=locate(x,z).offset
   let approach=x>=0&&x<92&&(-z>186&&-z<217||x>=12&&-z>213&&-z<301)
   const island=abs(z+276)<3.2&&[17,33,49,65,81].some(px=>abs(x-px)<5.5)
   const parked=abs(z+291)<5.9&&x>54&&x<78
@@ -91,9 +91,21 @@ export function move(t,old,dt){
    settleGrip(t);Object.assign(t,old,{speed:0,pedal:0,auto:0,guided:false});return 'Road edge · reverse or reset'
   }
  }
+ const tBox=[[-1.28,-t.rear],[1.28,-t.rear],[1.28,t.L-t.rear],[-1.28,t.L-t.rear]].map(([lx,lz])=>[t.x+lx*c+lz*s,t.z-lx*s+lz*c])
  for(let car of city.cars){
-  let p=car.g.position,x=p.x-t.x,z=p.z-t.z
-  if(abs(x*c-z*s)<2.27&&z*c+x*s>-t.rear-car.long&&z*c+x*s<t.L-t.rear+car.long){
+  let p=car.g.position
+  if(Math.hypot(p.x-t.x,p.z-t.z)>t.L+car.long+2)continue
+  let cc=cos(car.yaw),cs=sin(car.yaw),cw=car.wide||1,cl=car.long||2.2
+  const cBox=[[-cw,-cl],[cw,-cl],[cw,cl],[-cw,cl]].map(([lx,lz])=>[p.x+lx*cc+lz*cs,p.z-lx*cs+lz*cc])
+  let hit=true
+  for(let ang of [yaw,car.yaw])for(let k of [ang,ang+pi/2]){
+   const ax=cos(k),az=sin(k)
+   let aMin=Infinity,aMax=-Infinity,bMin=Infinity,bMax=-Infinity
+   for(let [px,pz] of tBox){const v=px*ax+pz*az;if(v<aMin)aMin=v;if(v>aMax)aMax=v}
+   for(let [px,pz] of cBox){const v=px*ax+pz*az;if(v<bMin)bMin=v;if(v>bMax)bMax=v}
+   if(aMax<bMin||bMax<aMin){hit=false;break}
+  }
+  if(hit){
    settleGrip(t);Object.assign(t,old,{speed:0,pedal:0,auto:0,guided:false});return 'Traffic contact · reverse or reset'
   }
  }

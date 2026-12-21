@@ -237,11 +237,47 @@ body:not([data-mode=town]) #mini,body:has(#tests:not([hidden])) #mini,.front #mi
 @media(max-height:540px) and (max-width:730px){.brand,#sound{display:none}#touch button{min-width:41px;padding:0 7px}#touch div{gap:4px}}
 @media(max-height:540px) and (max-width:589px){#shifter{bottom:68px;left:50%}#instruments,.fleet{display:none}#mini{width:84px;top:100px}#monitor{max-width:260px}}
 
-#job{position:fixed;z-index:5;width:210px;padding:8px 10px;border-radius:10px;background:#fffffff0;color:#17202a;font-size:12px}
-#job[hidden],body.minimal #job{display:none}
-#job p{margin:3px 0}
-#job button{border:0;border-radius:6px;padding:5px 9px;background:#17202a;color:#fff}
-@media(max-width:600px){#job{width:170px;font-size:11px}}
-@media(min-width:900px) and (min-height:600px){body.cab #shifter#shifter{left:16px;right:auto;bottom:16px;transform:none}}
-#job button{min-height:0;min-width:0;width:auto;height:auto;font-size:11px}
-@media(max-width:600px),(max-height:500px){#job{width:190px;padding:5px 8px;font-size:10px}#job p{margin:1px 0}}
+/* Delivery mission card (CSS-positioned to avoid per-frame reflow and phone overlap) */
+#job{position:fixed;z-index:5;top:calc(var(--gap) + 190px);left:var(--gap);width:265px;padding:10px 12px;border-radius:14px;background:#fffffff2;color:#17202a;font-size:12px;box-shadow:0 4px 16px #16253a1c;pointer-events:auto}
+#job[hidden],body.minimal #job,.front #job{display:none}
+#job b{display:block;font-size:13px;letter-spacing:-.2px;margin-bottom:2px}
+#job p{margin:3px 0;font-size:12px;line-height:1.35;color:#394652}
+#job .jobmeta{color:#5a6874;font-variant-numeric:tabular-nums}
+#job .jobok{color:#0f7a43;font-weight:700}
+#job .jobwarn{color:#b43c12;font-weight:700}
+#job .jobbtns{display:flex;gap:6px;margin-top:6px}
+#job button{min-height:0;min-width:0;width:auto;height:auto;border:0;border-radius:8px;padding:6px 10px;background:#17202a;color:#fff;font-size:11px;box-shadow:none}
+#job button:hover{background:#2d3a48}
+#job button[data-a="next"]{background:#e9eef2;color:#17202a}
+#job button[data-a="next"]:hover{background:#dae2e8}
+#job .holdbar{height:5px;margin:5px 0;border-radius:4px;background:#dce4ea;overflow:hidden}
+#job .holdbar i{display:block;height:100%;background:#18a957;transition:width .06s linear}
+body:has(#tests:not([hidden])) #job{display:none}
+@media(max-width:1090px){#job{top:calc(var(--gap) + 168px);width:220px;padding:8px 10px}}
+@media(max-width:860px){#job{top:234px;width:230px}}
+@media(max-width:540px){#job{top:174px;left:14px;width:calc(100vw - 140px);max-width:240px;padding:7px 9px;font-size:11px}#job b{font-size:12px}#job p{font-size:11px;margin:2px 0}}
+@media(max-height:540px) and (min-width:590px){
+ #job{top:56px;left:50%;transform:translateX(-50%);width:min(250px,34vw);padding:6px 9px;font-size:10px;border-radius:11px}
+ #job b{font-size:11px;margin-bottom:1px}
+ #job p{font-size:10px;margin:1px 0;line-height:1.25}
+ #job .jobbtns{margin-top:4px;gap:4px}
+ #job button{padding:4px 8px;font-size:10px}
+}
+@media(max-height:540px) and (max-width:589px){
+ #job{top:100px;left:10px;width:min(195px,56vw);padding:5px 8px;font-size:10px}
+ #job p{margin:1px 0;font-size:10px}
+ #job button{padding:4px 7px;font-size:10px}
+}
+/* Desktop cockpit shifter bottom-left so it clears the dash and steering wheel */
+@media(min-width:900px) and (min-height:600px){body.cab #shifter{left:16px;right:auto;bottom:16px;transform:none}}
+/* Analog touch steering pad */
+#steerWrap{display:flex;align-items:center}
+#steerPad{position:relative;display:flex;align-items:center;justify-content:space-between;width:146px;height:54px;padding:0 12px;border-radius:16px;background:#ffffffef;border:1px solid #1723331a;box-shadow:0 3px 16px #1423351f;pointer-events:auto;touch-action:none;cursor:ew-resize}
+#steerPad .steerArrow{font-size:13px;color:#55616d;pointer-events:none;z-index:1}
+#steerThumb{position:absolute;top:5px;left:50%;width:44px;height:42px;margin-left:-22px;border-radius:12px;background:#1a222b;box-shadow:0 2px 6px #0003;pointer-events:none;transition:transform .08s ease-out,background .12s}
+#steerPad.active #steerThumb{background:var(--accent);transition:none}
+#steerPad.active .steerArrow{color:#171c22}
+@media(max-width:630px){#steerPad{width:128px;height:54px}#steerThumb{width:38px;margin-left:-19px}}
+@media(max-width:370px){#steerPad{width:108px;padding:0 8px}#steerThumb{width:34px;margin-left:-17px}}
+@media(max-height:540px){#steerPad{width:136px;height:49px}#steerThumb{height:37px;width:40px;margin-left:-20px}}
+

@@ -1,5 +1,5 @@
 import {holdCamera} from './garage.js'
-import {missionPanel} from './missions.js'
+import {missionPanel,missionMarker} from './missions.js'
 import {displayGear,shiftGear,gears} from './drivetrain.js'
 import {navigatorMap} from './minimap.js'
 import {settleGrip} from './grip.js'
@@ -13,6 +13,7 @@ import {interior} from './interior.js'
 import {model,reset,advance,clamp,start,overlaps,wheelPose} from './physics.js'
 import {ground,stage} from './render.js'
 const $=id=>document.getElementById(id),canvas=$('road'),pad=$('floor'),scene=new T.Scene()
+const marker=missionMarker(scene)
 const drawMap=navigatorMap($('mini'),$('atlas'))
 const renderer=stage(canvas,scene),camera=new T.PerspectiveCamera(34,1,.025,500)
 const {max,min,abs,sin,cos,atan,round,tan}=Math
@@ -139,16 +140,18 @@ for(let {lamp,side} of headlights){
 }
 if(mode==='lane')lane.update(t)
 if(mode==='town')city.animate(0,t)
-for(let u of trucks){u.glass.visible=!(u===t&&camMode===2);u.root.visible=u===t||mode==='flat'&&Math.hypot(t.x-u.x,t.z-u.z)<155}
+marker.update(mode==='town'?job.activeTarget():null,performance.now())
 for(let u of trucks){
-let hide=camMode===2&&u===t
-if(!hide){for(let m of u.mirrors)m.tex.visible=false}
-if(!renderer.gpu){
-for(let w of u.wheels){w.low.visible=quick;w.wh.visible=!quick}
-u.base.visible=!hide
-for(let w of u.wheels)w.pivot.visible=!hide
-}}
-if(mode==='town'&&camMode===2)city.garageView(camera.position,t,true)
+ let hide=camMode===2&&u===t
+ u.glass.visible=!hide
+ u.root.visible=u===t||mode==='flat'&&Math.hypot(t.x-u.x,t.z-u.z)<155
+ if(!hide){for(let m of u.mirrors)m.tex.visible=false}
+ if(!renderer.gpu){
+  for(let w of u.wheels){w.low.visible=quick;w.wh.visible=!quick}
+  u.base.visible=!hide
+  for(let w of u.wheels)w.pivot.visible=!hide
+ }
+}
 if(camMode===2){
 camera.fov=aspect<1?94:clamp(91-8*aspect,72,87);camera.aspect=aspect;camera.updateProjectionMatrix()
 t.inside.updateWorldMatrix(true,false)
@@ -189,10 +192,12 @@ orient(p,d,a,elevation,wide?27:32)
 camera.position.y=max(camera.position.y,.21);camera.updateMatrixWorld()
 }
 if(mode==='town'&&camMode!==2){
- const k=holdCamera(point,camera.position)
- if(k<1){
+ const dist=camera.position.distanceTo(point)
+ const raw=holdCamera(point,camera.position)
+ if(raw<1){
+  const k=max(raw,min(1,2.6/max(dist,.01)))
   camera.position.lerpVectors(point,camera.position.clone(),k)
-  camera.fov=min(82,2*atan(tan(camera.fov*pi/360)*min(2.2,1/max(k,.05)))*180/pi)
+  camera.fov=min(68,2*atan(tan(camera.fov*pi/360)*min(1.65,1/max(k,.2)))*180/pi)
   camera.updateProjectionMatrix();camera.lookAt(point);camera.updateMatrixWorld()
  }
 }
@@ -201,7 +206,6 @@ let u=trucks[1-idx]
 let frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
 u.root.visible=u.root.visible&&frustum.intersectsSphere(new T.Sphere(center(u),u.L*.55))
 }
-if(mode==='town')city.garageView(camera.position,t,camMode===2)
 ground(pad,camera,trucks);renderer.draw(scene,camera,point,false);dirty=false}
 function notice(str){$('message').textContent=str;clearTimeout(flashTimer);flashTimer=setTimeout(()=>$('message').textContent='',2100)}
 function setMode(n){
@@ -258,6 +262,12 @@ if(mode!=='flat'){trip();return}
 trucks.forEach(t=>{resetPose(t)})
 setMode(0);wide=true;pan=-pi+.52;alt=.221;closePanel();dirty=true
 }
+const settingsKey='haul-settings'
+let prefs={}
+try{prefs=JSON.parse(localStorage.getItem(settingsKey))||{}}catch{}
+function saveSettings(){
+ try{localStorage.setItem(settingsKey,JSON.stringify({idx,minimal:document.body.classList.contains('minimal'),headlights:truck.headlights}))}catch{}
+}
 function select(i){
 if(idx!==i){
 if(truck.speed||truck.run)notice('Previous truck parked')
@@ -268,7 +278,7 @@ if(mode!=='flat')trip(false,true)
 }
 if(camMode===0&&!focus&&mode==='flat')setMode(0)
 $('eicher').classList.toggle('selected',!i);$('volvo').classList.toggle('selected',!!i)
-dirty=true;hud()
+saveSettings();dirty=true;hud()
 }
 function inspect(){
  if(focus){setMode(0);return}
@@ -277,7 +287,7 @@ function inspect(){
  $('inspect').setAttribute('aria-pressed','true');$('view').textContent='Front'
 }
 function lighting(signal){
- if(signal===0)truck.headlights=!truck.headlights
+ if(signal===0){truck.headlights=!truck.headlights;saveSettings()}
  else changeSignal(truck,signal)
  dirty=true
 }
@@ -292,7 +302,7 @@ function toggleHUD(){
  $('hideUI').title=label+' (H)'
  $('hideUI').setAttribute('aria-label',label);$('hideUI').setAttribute('aria-pressed',hide)
  if(hide)closePanel()
- dirty=true
+ saveSettings();dirty=true
 }
 function shift(delta){
  let msg=shiftGear(truck,delta)
@@ -337,7 +347,21 @@ if(turnTest){
 }
 if(camMode===0){pan=-1.94;alt=.148;zoom=1.12}
 hud()}
-function clear(){steerKeys={};manual={};document.querySelectorAll('.down').forEach(x=>x.classList.remove('down'))}
+let analogSteer=0,steerPtr=null
+const steerPad=$('steerPad'),steerThumb=$('steerThumb')
+function setAnalogSteer(v){
+ analogSteer=clamp(v,-1,1)
+ const maxShift=steerPad?(steerPad.clientWidth-steerThumb.offsetWidth)*.5-5:42
+ if(steerThumb)steerThumb.style.transform=`translateX(${(analogSteer*maxShift).toFixed(1)}px)`
+ if(steerPad){steerPad.setAttribute('aria-valuenow',Math.round(analogSteer*100));steerPad.classList.toggle('active',steerPtr!==null)}
+}
+if(steerPad){
+ const steerAt=e=>{const r=steerPad.getBoundingClientRect();return clamp((e.clientX-(r.left+r.width*.5))/max(1,r.width*.42),-1,1)}
+ steerPad.onpointerdown=e=>{e.preventDefault();steerPad.setPointerCapture(e.pointerId);steerPtr=e.pointerId;setAnalogSteer(steerAt(e));dirty=true}
+ steerPad.onpointermove=e=>{if(e.pointerId!==steerPtr)return;setAnalogSteer(steerAt(e));dirty=true}
+ steerPad.onlostpointercapture=steerPad.onpointerup=steerPad.onpointercancel=e=>{if(e.pointerId!==steerPtr&&steerPtr!==null)return;steerPtr=null;setAnalogSteer(0);dirty=true}
+}
+function clear(){steerKeys={};manual={};steerPtr=null;setAnalogSteer(0);document.querySelectorAll('.down').forEach(x=>x.classList.remove('down'))}
 addEventListener('blur',clear)
 document.addEventListener('visibilitychange',()=>{clear();time=performance.now();visible=!document.hidden;dirty=true})
 addEventListener('keydown',e=>{
@@ -370,10 +394,7 @@ let hit=ray.intersectObjects(trucks.map(t=>t.root)).find(h=>!h.object.userData.f
 if(hit){let o=hit.object;while(o.parent!==scene)o=o.parent;select(o===trucks[0].root?0:1)}
 }}
 canvas.onpointercancel=e=>pointers.delete(e.pointerId)
-canvas.addEventListener('wheel', e => {
-  e.preventDefault()
-  if (camMode !== 2) { zoom = clamp(zoom * Math.exp(e.deltaY * .001), camMode === 1 ? .75 : .245, 2.2); dirty = true }
-}, { passive: false })
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(camMode!==2){zoom=clamp(zoom*Math.exp(e.deltaY*.001),camMode===1?.75:.245,2.2);dirty=true}},{passive:false})
 canvas.ondblclick=()=>setMode(camMode)
 let audioKit
 function audio(){
@@ -400,7 +421,7 @@ prevButtons=btn
 if(!!g!==gameConnected){gameConnected=!!g;notice(g?'Gamepad connected':'Gamepad disconnected')}}
 function input(){
 let get=(k,k2)=>steerKeys[k]||steerKeys[k2]||manual[k]||0
-return {gas:max(get('KeyW','ArrowUp'),padInput.gas),brake:max(get('KeyS','ArrowDown'),get('Space'),padInput.brake),steer:(get('KeyD','ArrowRight')-get('KeyA','ArrowLeft'))||padInput.steer}}
+return {gas:max(get('KeyW','ArrowUp'),padInput.gas),brake:max(get('KeyS','ArrowDown'),get('Space'),padInput.brake),steer:(get('KeyD','ArrowRight')-get('KeyA','ArrowLeft'))||analogSteer||padInput.steer}}
 let ticks=[]
 let pol=(a,r)=>[109+Math.sin(a)*r,109-Math.cos(a)*r]
 for(let i=0;i<61;i++){
@@ -410,7 +431,7 @@ let p=document.createElementNS('http://www.w3.org/2000/svg','path')
 p.setAttribute('d','M'+pol(a,big?85:91)+' L'+pol(a,99));p.setAttribute('stroke-width',big?3.4:2.1)
 $('ticks').append(p);ticks.push(p)}
 function hud(){
-let t=truck;readings(t);drawMap(t,mode,city);job.draw(t,mode)
+let t=truck;readings(t);drawMap(t,mode,city,job.activeTarget());job.draw(t,mode)
  $('manualGear').textContent=displayGear(t)
  $('velocity').textContent=round(abs(t.speed)*3.6)
  $('revs').firstElementChild.style.width=min(100,t.rpm/(t.v?21:22.5))+'%'
@@ -483,7 +504,10 @@ trucks.forEach(pose);render();hud()}
 }
 sound();requestAnimationFrame(loop)
 }
-surface('town');render();hud();$('loading').hidden=true;requestAnimationFrame(loop)
+if(prefs.idx===1){idx=1;truck=trucks[1];$('eicher').classList.remove('selected');$('volvo').classList.add('selected')}
+if(prefs.headlights)truck.headlights=true
+if(prefs.minimal)toggleHUD()
+surface('town');$('loading').hidden=true;requestAnimationFrame(loop)
 if(window.AudioContext)prepareAudio()
 
 canvas.addEventListener('webglcontextrestored',()=>{dirty=true;resize()})

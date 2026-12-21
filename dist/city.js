@@ -131,11 +131,6 @@ function station(g){
  b(p,concrete,16,.32,-21,125,.64,12)
  b(p,blue,23,5.57,-21,87,.3,11)
  for(let i=0;i<9;i++)b(p,ink,i*10-17,3,-21,.29,5.55,.29)
- for(let z of [-361,-370]){
-  b(g,0x625d55,70,.05,z,540,.1,4.4)
-  for(let s of both)b(g,ink,70,.24,z+s*.81,540,.16,.13)
-  for(let x=-90;x<245;x+=1.4)b(g,0x403a31,x,.13,z,.27,.12,3)
- }
  // Station approach and plaza.
  b(g,0x8c918e,61,-.074,-266,104,.1,99)
  for(let d=224;d<300;d+=6)for(let x of [36,46])b(g,white,x,.003,-d,.15,.018,3.3)
@@ -148,6 +143,13 @@ function station(g){
  for(let x of [18,47,78,109,138]){
   board(g,'BARDHAMAN JN',x,2.54,-352,8,1.66,0,'#f5c440','#191e24')
   for(let sign of both)b(g,ink,x+sign*3.52,1.63,-352,.12,2,.12)
+ }
+}
+function tracks(g){
+ for(let z of [-361,-370]){
+  b(g,0x625d55,70,.05,z,540,.1,4.4)
+  for(let s of both)b(g,ink,70,.24,z+s*.81,540,.16,.13)
+  for(let x=-90;x<245;x+=2.2)b(g,0x403a31,x,.13,z,.3,.12,3)
  }
 }
 const cream=0xffebc5
@@ -214,7 +216,7 @@ function train(root){
 export function cityWorld(scene,gpu){
  let root=group(scene),blocks=[],cars=[],clock=0
  streets(root)
- const garageView=garage(root,{b,tube,batch,tree})
+ garage(root,{b,tube,batch,tree})
  function block(x,z,build,span=25){
   let g=group(root);build(g);batch(g);blocks.push({g,x,z,span})
  }
@@ -244,7 +246,8 @@ export function cityWorld(scene,gpu){
   for(let x=-7;x<=7;x+=2)b(g,white,x,.023,-107,.88,.03,3.5)
   tree(g,s*18,-108,7.5)
  }})
- block(60,-310,station,265)
+ block(55,-292,station,125)
+ block(70,-365,tracks,180)
  for(let x of [0,156])block(x,-366,g=>flyover(g,x),175)
  for(let i=0;i<52;i++){
   let s=i*total/52,p=pathAt(s)
@@ -290,7 +293,7 @@ export function cityWorld(scene,gpu){
   let bus=i%7===0
   let g=vehicle(bus,bus?blue:i%5===0?0x228a57:pick([white,yellow,0xf5ad32,blue,red,0xb8c3cb,0x708699]),!bus&&i%5===0)
   root.add(g)
-  cars.push({g,dir,of,s:wrap(47.8*i+52),speed:dir>0?9:10,long:bus?5:2.18})
+  cars.push({g,dir,of,s:wrap(47.8*i+52),speed:dir>0?9:10,curSpeed:dir>0?9:10,long:bus?4.9:i%5===0?1.42:2.18,wide:bus?1.23:i%5===0?.76:.92,yaw:0})
  }
  for(let i=0;i<4;i++){
   let o=vehicle(i===0,i?0x268352:blue,!!i);root.add(o);o.position.set(57+i*6,0,-291)
@@ -301,21 +304,28 @@ export function cityWorld(scene,gpu){
   let player=locate(t.x,t.z),giveWay=yieldPoint(t)
   for(let car of cars){
    let {g,dir,of}=car,gap=wrap((player.s-car.s)*dir)
-   let speed=car.speed
+   let target=car.speed
    // Give a departing truck a gap in the kerb lane. Cars past the line clear it.
    if(dir>0&&giveWay!==null){
     let yieldGap=wrap(giveWay-car.s)
-    if(yieldGap<18)speed*=max(0,(yieldGap-1)/17)
+    if(yieldGap<18)target*=max(0,(yieldGap-1)/17)
    }
-   if(abs(player.offset-of)<2.65&&gap<26)speed*=min(1,max(0,(gap-12)/12))
-   for(let u of cars)if(u!==car&&u.of===of&&wrap((u.s-car.s)*dir)<18)speed=0
-   car.s=wrap(car.s+speed*dir*dt)
+   if(abs(player.offset-of)<2.65&&gap<26)target*=min(1,max(0,(gap-12)/12))
+   for(let u of cars)if(u!==car&&u.of===of){
+    const d=wrap((u.s-car.s)*dir)
+    if(d<14){target=0;break}
+    if(d<24)target=min(target,car.speed*(d-14)/10)
+   }
+   const rate=target<car.curSpeed?9:4.5
+   car.curSpeed=dt>0?car.curSpeed+(target-car.curSpeed)*min(1,rate*dt):target
+   car.s=wrap(car.s+car.curSpeed*dir*dt)
    let a=pathAt(car.s,of),d=-a.z
+   car.yaw=a.yaw+(dir<0?pi:0)
    g.position.set(a.x,bridge(d),a.z)
-   g.rotation.set(dir*Math.atan((bridge(d+1)-bridge(d-1))*.5)*cos(a.yaw),a.yaw+(dir<0?pi:0),0,'YXZ')
+   g.rotation.set(dir*Math.atan((bridge(d+1)-bridge(d-1))*.5)*cos(a.yaw),car.yaw,0,'YXZ')
    g.visible=hypot(a.x-t.x,a.z-t.z)<(gpu?225:128)
   }
   for(let {g,x,z,span} of blocks)g.visible=hypot(t.x-x,t.z-z)<span+(gpu?205:115)
  }
- return {root,cars,animate,garageView}
+ return {root,cars,animate}
 }

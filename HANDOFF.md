@@ -4,7 +4,7 @@ This package contains the editable game, its locally bundled dependencies, and a
 
 ## Run and verify
 
-From the extracted folder run `python -m http.server 8080 --directory dist` and open http://localhost:8080/ in a WebGL 2 browser. Use a local server because the page imports ES modules. No package installation or build is needed. The three checks below use Node.js. They were run with Node 24.
+From the extracted folder run `python3 -m http.server 8080 --directory dist` (or `npm start`) and open http://localhost:8080/ in a WebGL 2 browser. Use a local server because the page imports ES modules. No package installation or build is needed. Run `npm test` to execute all five Node.js checks (`check.js`, `test-road.js`, `test-city.js`, `test-missions.js`, `test-camera.js`).
 
 - `node check.js` checks manual gear retention, neutral, downshift protection, top speed, braking and rebound, full-lock understeer, braking oversteer in both directions, reverse, indicators, lighting, and synthesis.
 - `node test-road.js` tests both trucks at 10, 20, 30 and 40 km/h. Its columns are truck, speed, maximum absolute suspension deflection in mm, maximum vertical cab displacement in mm and peak road-induced cab roll in degrees.
@@ -21,7 +21,7 @@ Use H or the eye icon for minimal mode. The city map follows the truck with nort
 ## Source map
 
 - dist/main.js orchestrates scene assembly, input, cameras, fixed simulation steps and UI. dist/drive.js routes environments, traffic interactions, auto drive and articulation.
-- dist/garage.js builds the garage and rural link, validates its driving area and defines the demo departure. The front of the bay points along local negative Z. The distance parameter follows the rear bogie, so changing the wheelbase, gate or road alignment requires a clearance check for both trucks. City traffic yields during departure. The cutaway hides walls or roof panels between the exterior camera and the truck.
+- dist/garage.js builds the garage and rural link, validates its driving area and defines the demo departure. The front of the bay points along local negative Z. The distance parameter follows the rear bogie, so changing the wheelbase, gate or road alignment requires a clearance check for both trucks. City traffic yields during departure. Roof and walls stay solid; `holdCamera()` keeps the outside camera from passing through them.
 - dist/market.js builds nine shops and seven static handcarts. All stalls are scenery. The kerb marks the driving limit. The former apron is closed to trucks. dist/garage.js computes the smooth approach using a length table. Keep the final tangent aligned with the city lane, and leave the merge clear when editing the loop.
 - dist/city.js builds shops, the arch, bridge, station, train, trees and vehicles. dist/course.js is the shared route centreline, elevation and suspension solver. dist/land.js builds road geometry and materials. dist/render.js contains GPU and software rendering.
 - dist/physics.js handles driveline, steering, braking, weight transfer and original cab response. Keep the 120 Hz physics step and the two suspension substeps. The former speed assist and automatic shifting have been removed. Preserve manual control even at high steering lock.

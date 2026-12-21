@@ -56,13 +56,20 @@ export function yieldPoint(t){
  return t.x<0&&t.z<125&&t.z>8&&Math.abs(t.x-centre(t.z))<5?total-54:null
 }
 
+export function garageDistance(x,z){
+ if(z<=0||z>Z+4||Math.abs(x-centre(z))>11)return null
+ const idx=Math.min(lengths.length-1,Math.max(0,Math.round((Z-z)/step)))
+ return Math.max(0,exitLength-lengths[idx])
+}
+
 // Fraction of the way from the truck to the camera that is clear of the building.
 function solid(p){
  const u=Math.abs(p.x-X),f=Z-p.z,y=p.y
  const side=u>5.45&&u<6.45&&f>-5.8&&f<11.2&&y<6.5
  const rear=u<6.45&&f>-5.8&&f<-5.05&&y<6.5
  const top=u<7&&f>-6.4&&f<11.3&&y>5.3&&y<6.7
- return side||rear||top
+ const fascia=u<6.5&&f>10.2&&f<11.3&&y>4.95&&y<6.7
+ return side||rear||top||fascia
 }
 export function holdCamera(from,to){
  const n=200,p={}
@@ -74,7 +81,7 @@ export function holdCamera(from,to){
 }
 export function garage(root,{b,tube,batch,tree}){
  const lot=group(root),bay=group(root,X,0,Z)
- const deck=group(bay),roof=group(bay),back=group(bay),walls=[]
+ const deck=group(bay),roof=group(bay),back=group(bay)
  const navy=0x1b3447,steel=0x577183,sheet=0x9fb1ba,cream=0xf6f5e9,amber=0xffb822,orange=0xef5b24,dark=0x212631
  const concrete=paving(320,672,(ctx,w,h)=>{
   let im=ctx.createImageData(w,h),pixels=im.data
@@ -162,7 +169,7 @@ export function garage(root,{b,tube,batch,tree}){
  board(roof,'BAY  01',-4.16,5.72,-10.96,2.24,1.08,pi,'#ffb822','#172e42')
  board(roof,'EXIT    ↑    GT ROAD',0,5.63,-10.38,6.6,.99,0)
  for(let sign of both){
-  let side=group(bay);walls.push({side,sign})
+  let side=group(bay)
   let x=sign*6.07
   b(side,sheet,x,3,-2.52,.16,6,16.12)
   b(side,navy,x,1,-2.52,.21,2,16.12)

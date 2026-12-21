@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>HAUL — Burdwan Drive</title><link rel="stylesheet" href="pad.css"></head>
+<title>HAUL — Burdwan Drive</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 32'%3E%3Cpath fill='%23f25821' d='M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z'/%3E%3C/svg%3E"><link rel="stylesheet" href="pad.css"></head>
 <body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol viewBox="0 0 24 24" id="cam"><path d="M4 6.5h3L9 4h6l2 2.5h3q2 0 2 2V18q0 2-2 2H4q-2 0-2-2V8.5q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
@@ -60,7 +60,7 @@
 <button id="higher" aria-label="Shift up" title="Shift up (K)">+<kbd>K</kbd></button>
 </section>
 <div id="slide" hidden></div>
-<section id="touch"><div><button data-code="KeyA" aria-label="Left">◀</button><button data-code="KeyD" aria-label="Right">▶</button></div><div><button id="direction">R</button><button data-code="KeyS" class="br">Brake</button><button data-code="KeyW" class="go">Drive</button></div></section>
+<section id="touch"><div id="steerWrap"><div id="steerPad" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span class="steerArrow">◀</span><i id="steerThumb"></i><span class="steerArrow">▶</span></div></div><div><button id="direction">R</button><button data-code="KeyS" class="br">Brake</button><button data-code="KeyW" class="go">Drive</button></div></section>
 <div id="turn" hidden><b id="radius"></b> radius <i></i><b id="sideG"></b> lateral</div>
 <div id="message"></div>
 <aside id="tests" hidden>
@@ -75,7 +75,7 @@
 <dl><dt>Start engine</dt><dd>E</dd><dt>Demo / stop</dt><dd>P</dd><dt>Change environment</dt><dd>T</dd><dt>Hide / show interface</dt><dd>H</dd><dt>Map overview</dt><dd>G</dd><dt>Shift down / up</dt><dd>J / K</dd><dt>Accelerate</dt><dd>W / ↑</dd><dt>Service brake</dt><dd>S / ↓ / Space</dd><dt>Steer</dt><dd>A D / ← →</dd><dt>Reverse / drive at rest</dt><dd>Q</dd><dt>Switch truck</dt><dd>1 / 2</dd><dt>Change camera</dt><dd>C</dd><dt>Look around / zoom</dt><dd>Drag / scroll</dd><dt>Reset both trucks</dt><dd>R</dd><dt>Inspect front bumper</dt><dd>F</dd><dt>Headlights</dt><dd>L</dd><dt>Left / right indicator</dt><dd>Z / V</dd><dt>Hazard lights</dt><dd>X</dd><dt>Drive tests</dt><dd>B</dd><dt>Engine sound</dt><dd>M</dd></dl>
 <p>Burdwan starts at the garage outside town. Follow the link road to the market on GT Road. Press Start engine, then hold Drive or W to pull out. Steer through the bends yourself. Use − and + to shift. The orange rev bar means you are near the top of the gear. Downshift from first for neutral. Stop before selecting reverse. Reset returns to the garage. Stay on the left. Choose a location to jump there. The separate demo follows the loop or approaches the station from its forecourt. Steering or pressing a pedal takes over.</p>
 <p>On Rough road, choose a speed for a repeatable 120 m automatic run. The graph tracks the cab height. Readings show the greatest spring travel, vertical cab movement and cab lean from level. Change trucks to compare runs. Brake and turn tests use the white pad.</p>
-<p>With a standard gamepad, start with D-pad right, steer with the left stick, accelerate with RT, brake with LT and use Y to change camera. Use X to shift down, A to shift up, B for reverse, Back to switch trucks and D-pad left to hide the interface. Use LB / RB for indicators and D-pad up / down for headlights and hazards. On touchscreens, pinch to zoom.</p>
+<p>With a standard gamepad, start with D-pad right, steer with the left stick, accelerate with RT, brake with LT and use Y to change camera. Use X to shift down, A to shift up, B for reverse, Back to switch trucks and D-pad left to hide the interface. Use LB / RB for indicators and D-pad up / down for headlights and hazards. On touchscreens, drag the bottom-left steering slider smoothly (it centers on release) and pinch to zoom. Follow the glowing 3D beacon and minimap marker during delivery jobs.</p>
 <p>Orbit follows the active truck. Tap the truck again to inspect it. Drag in the cockpit to look around. Brake test gives you a side view in Orbit. Select Cockpit first to feel the stop from the driver’s seat.</p>
 <p>Understeer means the front is sliding wide. Oversteer means the rear is swinging out. Brake before turning and use smaller steering inputs at high speed. Both trucks have manual gears with an automatic clutch. The turn test starts you in a suitable gear on the white pad.</p><p>Estimated dynamics for a 30.2 t Eicher and 23.8 t Volvo on a dry level surface. Distances start at brake input. Peak dip is the maximum cab pitch relative to level. These are simulation results.</p>
 </dialog>

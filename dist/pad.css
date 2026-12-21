@@ -174,6 +174,9 @@ canvas#atlas{position:static;width:100%;height:100%;pointer-events:none;border-r
 body:not([data-mode=town]) #mini,body:has(#tests:not([hidden])) #mini,.front #mini{display:none}
 #shifter{position:fixed;left:50%;bottom:var(--gap);transform:translateX(-50%);display:flex;align-items:center;border-radius:18px;background:#14212ef5;padding:6px;gap:6px;box-shadow:0 4px 15px #09121b32;color:white}
 #shifter button{height:46px;min-width:64px;background:#344554;color:#fff;font:700 25px Inter;gap:5px;border-radius:12px;touch-action:none}
+#shifter button#neutral{min-width:48px;font-size:17px;background:#263544}
+#shifter button#neutral.active{background:#f2a900;color:#14212e}
+#shifter button#neutral.active kbd{border-color:#14212e55;color:#14212e}
 #shifter button:active{background:#617588}
 #shifter button:disabled{opacity:.46}
 #shifter kbd{font-size:11px;min-width:19px;height:20px;border:1px solid #ffffff44;background:none;color:#fff}
@@ -199,6 +202,7 @@ body:not([data-mode=town]) #mini,body:has(#tests:not([hidden])) #mini,.front #mi
 @media(pointer:coarse),(max-width:720px){
  #shifter kbd{display:none}
  #shifter button{min-width:44px;height:46px}
+ #shifter button#neutral{min-width:38px;font-size:15px}
  #shifter{bottom:calc(var(--gap) + env(safe-area-inset-bottom));left:46%;gap:4px}
  #readout{min-width:88px;gap:3px 5px}#manualGear{font-size:15px}#velocity{font-size:23px}
  #slide{bottom:calc(80px + env(safe-area-inset-bottom))}
@@ -206,6 +210,7 @@ body:not([data-mode=town]) #mini,body:has(#tests:not([hidden])) #mini,.front #mi
 @media(max-width:660px) and (min-height:541px){
  #shifter{left:50%;bottom:calc(85px + env(safe-area-inset-bottom));padding:4px}
  #shifter button{min-width:47px;height:43px}
+ #shifter button#neutral{min-width:38px;font-size:14px}
  #slide{bottom:calc(143px + env(safe-area-inset-bottom))}
  .fleet,.cab .fleet{bottom:calc(148px + env(safe-area-inset-bottom));transform:none}
  #instruments{display:none}
@@ -226,6 +231,7 @@ body:not([data-mode=town]) #mini,body:has(#tests:not([hidden])) #mini,.front #mi
  #mini.overview{width:41vh}
  #shifter{bottom:calc(9px + env(safe-area-inset-bottom));padding:4px;gap:4px}
  #shifter button{min-width:43px;height:41px}
+ #shifter button#neutral{min-width:36px;font-size:14px}
  #shifter kbd{display:none}
  #slide{bottom:65px}
  .brand svg{display:none}

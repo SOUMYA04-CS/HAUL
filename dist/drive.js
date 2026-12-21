@@ -1,7 +1,7 @@
 import {settleGrip} from './grip.js'
 import {gearFor} from './drivetrain.js'
-import {exitPose,exitLength,guide,onApron,inDepot} from './garage.js'
-import {pathAt,total,locate,bridge,wrap,zones,ride} from './course.js'
+import {exitPose,exitLength,guide,onApron,onLinkRoad,linkHeight,inDepot} from './garage.js'
+import {pathAt,total,locate,bridge,wrap,zones,ride,linkRide} from './course.js'
 import {T,pi} from './parts.js'
 import {roughRoad} from './land.js'
 import {cityWorld} from './city.js'
@@ -30,6 +30,7 @@ export function spawn(t,auto=false){
   t.station=loc==='station'
   if(loc==='garage'){
    Object.assign(t,exitPose(0),{speed:0,ignition:'off',rpm:0,crank:0,guided:false,exitDistance:0,s:0,remaining:total})
+   linkRide(t,linkHeight)
    return
   }
   t.station?Object.assign(t,{x:41,z:-251,yaw:0}):Object.assign(t,pathAt(+loc,-2.38))
@@ -60,6 +61,8 @@ export function before(t,input){
 }
 export function move(t,old,dt){
  if(mode!=='town')return
+ if(onLinkRoad(t.x,t.z)&&!t.ride)linkRide(t,linkHeight)
+ else if(t.ride?.link&&t.z<-20&&t.ride.activity<.002)t.ride=null
  city.animate(dt,t)
  if(t.guided){
   if(!t.travel)return
@@ -91,15 +94,16 @@ export function move(t,old,dt){
    settleGrip(t);Object.assign(t,old,{speed:0,pedal:0,auto:0,guided:false});return 'Road edge · reverse or reset'
   }
  }
+ const ty=abs(locate(t.x,t.z).offset)<10?bridge(-t.z):0
  const tBox=[[-1.28,-t.rear],[1.28,-t.rear],[1.28,t.L-t.rear],[-1.28,t.L-t.rear]].map(([lx,lz])=>[t.x+lx*c+lz*s,t.z-lx*s+lz*c])
  for(let car of city.cars){
   let p=car.g.position
-  if(Math.hypot(p.x-t.x,p.z-t.z)>t.L+car.long+2)continue
+  if(abs(p.y-ty)>2.5||Math.hypot(p.x-t.x,p.z-t.z)>t.L+car.long+2)continue
   let cc=cos(car.yaw),cs=sin(car.yaw),cw=car.wide||1,cl=car.long||2.2
   const cBox=[[-cw,-cl],[cw,-cl],[cw,cl],[-cw,cl]].map(([lx,lz])=>[p.x+lx*cc+lz*cs,p.z-lx*cs+lz*cc])
   let hit=true
   for(let ang of [yaw,car.yaw])for(let k of [ang,ang+pi/2]){
-   const ax=cos(k),az=sin(k)
+   const ax=cos(k),az=-sin(k)
    let aMin=Infinity,aMax=-Infinity,bMin=Infinity,bMax=-Infinity
    for(let [px,pz] of tBox){const v=px*ax+pz*az;if(v<aMin)aMin=v;if(v>aMax)aMax=v}
    for(let [px,pz] of cBox){const v=px*ax+pz*az;if(v<bMin)bMin=v;if(v>bMax)bMax=v}
@@ -146,9 +150,9 @@ export function readings(t){
   $('fill').style.width=t.crank*100+'%'
   return
  }
- $('tour').textContent=running?'■ Stop':q?'▶ Auto run':'▶ Demo'
+ $('tour').textContent=running?'■ Stop':q&&!q.link?'▶ Auto run':'▶ Demo'
  $('tour').classList.toggle('active',running)
- if(q){
+ if(q&&!q.link){
   let d=q.progress
   $('where').textContent=q.done?'Run complete':abs(t.x)>5.5?'Off course':zones[d<27?0:d<51?1:d<72?2:d<99?3:4]
   $('metres').textContent=round(max(0,min(120,d)))+' / 120 m'

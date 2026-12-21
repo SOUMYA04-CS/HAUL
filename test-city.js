@@ -4,8 +4,8 @@ import {T} from './dist/parts.js'
 import {mode,choose,spawn,ignite,demoExit,before,move,city,lane} from './dist/drive.js'
 import {model,advance} from './dist/physics.js'
 import {shiftGear} from './dist/drivetrain.js'
-import {exitPose,exitLength,onApron} from './dist/garage.js'
-import {locate,bridge} from './dist/course.js'
+import {exitPose,exitLength,onApron,linkHeight} from './dist/garage.js'
+import {locate,bridge,pathAt} from './dist/course.js'
 const ctx={fillRect(){},strokeRect(){},fillText(){},putImageData(){},createImageData(w,h){return {data:new Uint8ClampedArray(4*w*h)}}}
 let nodes={},node=id=>nodes[id]||=( {classList:{toggle(){}},setAttribute(){},dataset:{} } )
 globalThis.document={createElement:()=>({getContext:()=>ctx}),getElementById:node,body:node('body')}
@@ -25,13 +25,26 @@ scene.traverse(o=>{
  tris+=(g.index||g.attributes.position).count/3
 })
 console.log('triangles',tris)
+// Verify rough link road heightfield has real potholes and boulders and fades flush at both ends.
+let minH=0,maxH=0
+for(let z=1;z<158;z+=.5){
+ const p=exitPose(190-z)
+ for(let u=-3.2;u<=3.2;u+=.4){
+  const h=linkHeight(p.x+u,z)
+  if(h<minH)minH=h;if(h>maxH)maxH=h
+ }
+}
+assert(minH<-.08&&maxH>.14,'Rough link road missing potholes/boulders: '+[minH,maxH])
+assert.equal(linkHeight(-25.5,158),0)
+assert.equal(linkHeight(-2.38,0),0)
+console.log('Rough link road terrain ok',minH.toFixed(3),maxH.toFixed(3))
 // No residual driving corridor into the old garage plot. Sweep the full
 // truck width along the new route to catch poorly placed roadside props.
 for(let z=-2;z>-83;z-=4)assert(!onApron(-25.5,z))
 assert(exitLength>190&&exitLength<195)
 let props=[],worldPoint=new T.Vector3()
 city.root.traverse(o=>{
- if(!o.isMesh||city.cars.some(car=>car.g===o.parent))return
+ if(!o.isMesh||o.userData.floor||city.cars.some(car=>car.g===o.parent))return
  let pos=o.geometry.attributes.position
  for(let i=0;i<pos.count;i++){
   const {x,y,z}=worldPoint.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld)
@@ -82,7 +95,8 @@ for(let v of [false,true]){
   for(let i=0;i<38*120&&t.z>0;i++)drive()
   assert(!t.guided&&Math.abs(t.x+2.38)<(auto?.001:1.2)&&t.z<=0&&t.z>-.14&&Math.abs(t.yaw)<.12)
   assert(t.speed>7&&t.speed<11)
-  console.log(v?'Volvo':'Eicher',auto?'auto':'manual','garage merge',t.z.toFixed(2),(t.speed*3.6).toFixed(2),'km/h')
+  assert(t.ride&&t.ride.link&&t.ride.travel>.05&&t.ride.peak>.03,'Expected rough-road suspension motion')
+  console.log(v?'Volvo':'Eicher',auto?'auto':'manual','garage merge',t.z.toFixed(2),(t.speed*3.6).toFixed(2),'km/h travel mm',Math.round(t.ride.travel*1000))
   for(let i=0;i<1500;i++)drive()
   assert(t.z< -100)
  }
@@ -92,6 +106,21 @@ for(let v of [false,true]){
  assert(demoExit(t))
  before(t,{...idle,steer:.2})
  assert(!t.guided)
+}
+// Regression test: angled truck passing an oncoming vehicle across the divider must not falsely collide.
+{
+ const t=model(false),car=city.cars[0]
+ const saved={s:car.s,of:car.of,dir:car.dir,wide:car.wide,long:car.long,speed:car.speed,curSpeed:car.curSpeed}
+ const cp=pathAt(1000,2.27) // NH 19 oncoming lane (x ≈ 153.73, z ≈ -285.04, heading +Z / yaw = 0)
+ Object.assign(car,{s:1000,of:2.27,dir:-1,wide:.76,long:1.42,speed:0,curSpeed:0})
+ Object.assign(t,{x:cp.x+3.8,z:cp.z-2,yaw:-Math.PI+.3,travel:.1,speed:5})
+ const clear=move(t,{x:cp.x+3.8,z:cp.z-1.9,yaw:-Math.PI+.3},0)
+ assert.equal(clear,undefined,'False positive traffic contact on angled pass: '+clear)
+ Object.assign(t,{x:cp.x,z:cp.z,yaw:-Math.PI+.3,travel:.1,speed:5})
+ const hit=move(t,{x:cp.x,z:cp.z+.1,yaw:-Math.PI+.3},0)
+ assert(hit&&hit.includes('Traffic contact'),'Expected real traffic contact')
+ Object.assign(car,saved)
+ console.log('SAT angled traffic collision regression passed')
 }
 for(let v of [false,true]){
  for(let location of ['2','45','station','269','777']){

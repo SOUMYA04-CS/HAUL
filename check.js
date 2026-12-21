@@ -1,6 +1,6 @@
 import {model,advance,start} from './dist/physics.js'
-import {gears,shiftGear,displayGear} from './dist/drivetrain.js'
-import {wheelPose} from './dist/physics.js'
+import {gears,shiftGear,neutralGear,gearFor,displayGear} from './dist/drivetrain.js'
+import {wheelPose,overlaps} from './dist/physics.js'
 import assert from 'node:assert/strict'
 for(let v of [false,true]){
 let prev=0
@@ -39,8 +39,17 @@ assert(sprint>0&&sprint<18&&t.speed*3.6>(v?130:120))
 console.log(v?'Volvo':'Eicher','terminal km/h',(t.speed*3.6).toFixed(1),'to 60 s',sprint.toFixed(1))
 assert(shiftGear(t,-1).includes('Too fast'))
 assert.equal(t.gear,gears(v).length)
-run(10,0,1,0);assert(!t.speed&&t.gear===gears(v).length)
+// Dedicated neutral gear works while rolling and auto-matches speed on re-engagement.
+assert.equal(neutralGear(t),'')
+assert.equal(displayGear(t),'N')
+const highCoast=t.speed;run(1,1,0,0);assert(t.speed<highCoast)
+assert.equal(shiftGear(t,1),'')
+assert.equal(t.gear,gearFor(v,t.speed*3.6))
+run(10,0,1,0);assert(!t.speed&&t.gear>0)
 t.dir=-1;t.gear=1;run(4,1,0,0);assert(t.speed<0);run(6,0,1,0);assert(!t.speed)
+assert.equal(neutralGear(t),'');assert.equal(displayGear(t),'N')
+assert.equal(neutralGear(t),'');assert.equal(displayGear(t),'R')
+t.dir=1;t.gear=1
 for(let dir of [-1,1]){
  t=model(v);run(3,1,0,dir)
  assert(t.angle*dir>.5&&t.yaw*dir<0&&!t.slip)
@@ -97,3 +106,10 @@ for(const side of [-1,1]){
  changeSignal(t,2);t.headlights=false;syncLights(t,t.phase+100);assert.equal(t.flags,0)
 }
 console.log('PCM length, headlights, indicators, auto-cancel and hazards passed')
+{
+ const a={...model(false),x:0,z:0,yaw:.35},b={...model(true),x:3.6,z:0,yaw:0}
+ assert.equal(overlaps(a,b),false,'Angled trucks with clear side gap must not overlap')
+ const c={...model(true),x:1.0,z:0,yaw:0}
+ assert.equal(overlaps(a,c),true,'Overlapping trucks must collide')
+ console.log('SAT overlaps() regression passed')
+}

@@ -51,6 +51,10 @@ export function onApron(x,z){
  if(z>Z-29)return u<8.3
  return u<3.4
 }
+const linkEnd=Z-32
+export function onLinkRoad(x,z){
+ return z>0&&z<=linkEnd+4&&Math.abs(x-centre(z))<5.6
+}
 export function inDepot(t){return t.z>Z-29&&t.z<Z+7&&Math.abs(t.x-X)<11}
 export function yieldPoint(t){
  return t.x<0&&t.z<125&&t.z>8&&Math.abs(t.x-centre(t.z))<5?total-54:null
@@ -60,6 +64,69 @@ export function garageDistance(x,z){
  if(z<=0||z>Z+4||Math.abs(x-centre(z))>11)return null
  const idx=Math.min(lengths.length-1,Math.max(0,Math.round((Z-z)/step)))
  return Math.max(0,exitLength-lengths[idx])
+}
+
+// Rough rural link road (z = 158 down to z = 0) using the same pothole,
+// boulder, washboard and offset-hump shaping style as the Rough road test track.
+const {sin,cos,abs,max,min,PI,hypot,floor}=Math
+const smooth=x=>(x=min(1,max(0,x)),x*x*(3-2*x))
+const linkFeatures=[
+ // Zone 1 (d=8..42): potholes across left and right wheel tracks
+ [-1.1,10,.9,1.1,-.13],[1.05,13.5,.75,.95,-.095],[2.3,11.5,.5,.58,-.082],
+ [.95,18,1.05,1.2,-.155],[-1.95,16.5,.55,.8,-.09],[-.9,21.5,.6,.9,-.1],
+ [.05,24,.5,.62,-.07],[-1.25,27.5,1.15,.9,-.14],[1.2,28,.8,.95,-.108],
+ [-.45,32,.95,1.15,-.085],[1.1,34.5,.95,1.25,-.135],[-2.1,36,.62,.82,-.122],
+ [-1.1,39.5,.68,.82,-.096],[.9,41,.72,.88,-.115],
+ // Zone 2 (d=44..78): boulders & rocky mounds
+ [-1.05,45.5,.62,.72,.13],[2.2,46.5,.66,.84,.2],[.9,49.5,.76,.68,.15],
+ [-.15,52,.45,.76,.098],[-1.15,54.5,.96,.94,.182],[1.15,57,.56,.74,.138],
+ [1.05,60.5,.86,.94,.192],[-1.12,62.5,.74,.68,.12],[-2.35,64,.58,.62,.175],
+ [-1.0,67.5,.55,.76,.14],[1.08,70,.6,.64,.11],[.1,72.5,.76,.88,.12],
+ [1.1,75.5,.8,.92,.172],[-1.08,77.2,.62,.88,.134],
+ // Zone 4 extra potholes near the merge (d=118..146)
+ [-1.1,126,.85,.95,-.12],[1.15,132,.9,1.05,-.138],[-.2,139,.65,.78,-.095],[.95,144,.7,.85,-.088]
+]
+let lSeed=417
+const lRnd=()=>((lSeed=Math.imul(lSeed,1664525)+1013904223>>>0)/4294967296)
+for(let i=0;i<118;i++){
+ let w=.22+lRnd()*.5
+ linkFeatures.push([(lRnd()>.5?1:-1)*(3.65+lRnd()*.75),6+lRnd()*144,w,w*1.28,Math.min(.28,w*(.24+.32*lRnd()))])
+}
+for(let i=0;i<56;i++)linkFeatures.push([lRnd()*5.8-2.9,44+lRnd()*33,.13+.25*lRnd(),.13+.26*lRnd(),.032+.055*lRnd()])
+const linkBins=Array.from({length:164},(_,i)=>linkFeatures.filter(a=>abs(i-3-a[1])<3))
+function rawLinkHeight(u,d){
+ if(d<=0||d>=linkEnd||abs(u)>=4.92)return 0
+ let h=.005*(sin(3*u+d*4.5)+.45*cos(u*10.7-d*5.9))*smooth(d/4)*smooth((linkEnd-d)/8)
+ // Zone 3 (d=80..112): washboard corrugations
+ if(d>80&&d<112){
+  let w=d-80
+  h+=(.035+.008*sin(w*1.4))*sin(w*3.4+.038*w*w+.22*sin(u*1.7))*smooth(w*.7)*smooth((32-w)*.7)
+ }
+ // Zone 4 (d=112..145): offset speed humps
+ if(d>112&&d<145)for(let i=0;i<6;i++){
+  let k=(d-115-i*4.6)/1.85
+  if(abs(k)<1)h+=(i<3?.138:.172)*(.5+.5*cos(PI*k))*smooth((u*(i%2?1:-1)+.73)/1.4)*smooth(3.55-abs(u))
+ }
+ for(let [cu,cd,w,l,y] of linkBins[floor(d)+3]||[]){
+  let a=(u-cu)/w,b=(d-cd)/l
+  if(abs(a)>1.3||abs(b)>1.3)continue
+  let j=sin(a*5+b*3+cu)*.057+.034*sin(b*10-a*3+cd)
+  if(y<0){let r=hypot(a,b)+j;h+=y*smooth((1-r)*3.6)*(.82+.18*smooth(1-r))+.014*smooth((.116-abs(r-1.01))/.092)}
+  else h=max(h,y*max(0,min(1-.21*abs(a+.42*b)+.077*b+j,(1-max(abs(a),abs(b)*.89,abs(.77*a+.68*b),abs(.66*a-.83*b))-j)*1.76)))
+ }
+ return h*smooth((4.92-abs(u))*1.8)*smooth(d/5)*smooth((linkEnd-d)/9)
+}
+const linkCols=51,linkRows=633,linkGrid=new Float32Array(linkCols*linkRows)
+for(let j=0;j<linkRows;j++)for(let i=0;i<linkCols;i++)linkGrid[j*linkCols+i]=rawLinkHeight((i-25)*.2,j*.25)
+function linkGridAt(u,d){
+ if(abs(u)>=4.92||d<=0||d>=linkEnd)return 0
+ let fu=u*5+25,fd=d*4,i=min(linkCols-2,max(0,floor(fu))),j=min(linkRows-2,max(0,floor(fd)))
+ let a=fu-i,b=fd-j,k=j*linkCols+i
+ return a+b<1?linkGrid[k]*(1-a-b)+linkGrid[k+1]*a+linkGrid[k+linkCols]*b:linkGrid[k+linkCols+1]*(a+b-1)+linkGrid[k+1]*(1-b)+linkGrid[k+linkCols]*(1-a)
+}
+export function linkHeight(x,z){
+ if(z<=0||z>=linkEnd)return 0
+ return linkGridAt(x-centre(z),linkEnd-z)
 }
 
 // Fraction of the way from the truck to the camera that is clear of the building.
@@ -106,22 +173,36 @@ export function garage(root,{b,tube,batch,tree}){
   }
  }
  b(lot,steel,X,.78,Z+10,20,1.56,.2)
- // A single, two-way access road. Keep the final length under the main
- // carriageway to avoid coplanar faces and preserve its through markings.
- const asphalt=paving(256,640,(ctx,w,h)=>{
-  let im=ctx.createImageData(w,h),px=im.data
-  for(let i=0;i<px.length;i+=4){
-   let k=i/4%w,c=(k<16||k>240?143:88)+18*Math.random()
-   px[i]=c;px[i+1]=c+3;px[i+2]=c+4;px[i+3]=255
-  }
-  ctx.putImageData(im,0,0)
-  ctx.fillStyle='#efede1'
-  for(let x of [19,234])ctx.fillRect(x,0,3,h)
- })
- for(let k=0;k<8;k++)pavement(root,asphalt,12,24,(i,j)=>{
-  const z=(8-k-j/24)*(Z-32)/8
-  return [centre(z)+(i-6)*.82,-.018,z]
- })
+ // Rough rural access road (z = 158 down to z = 0) with potholes, boulders,
+ // washboard corrugations and offset humps matching the physics heightfield.
+ const segs=8,segLen=linkEnd/segs
+ for(let k=0;k<segs;k++){
+  const d0=k*segLen
+  const roughMat=paving(256,320,(ctx,w,h)=>{
+   let im=ctx.createImageData(w,h),px=im.data
+   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    let u=(i/(w-1)-.5)*9.84,a=abs(u),d=d0+(1-j/(h-1))*segLen
+    let y=linkGridAt(u,d),noise=Math.random()-.5
+    let slope=(linkGridAt(u+.06,d)-linkGridAt(u-.06,d)-linkGridAt(u,d+.06)+linkGridAt(u,d-.06))*6
+    let dust=min(1,max(0,(a-2.1)*.9+.12*sin(d*3.8+u*10)+noise*.12))
+    let col=92+52*dust+noise*34+sin(13*u+3*d)*3+6*cos(6*u-d)+5*sin(29*u+d)
+    if(y<-.018)col=44+noise*46+abs(y)*92
+    else if(y>.02)col=138+noise*44+sin(21*u+d*11)*6
+    let scale=min(1.48,max(.34,1+slope))
+    let rgb=[col+7+18*dust,col+1,col-5-16*dust]
+    if(abs(a-3.3)<.07&&noise>-.35)rgb=[228,176,62]
+    let p=4*(j*w+i)
+    for(let ch=0;ch<3;ch++)px[p+ch]=min(255,max(0,(rgb[ch]+noise*18)*scale))
+    px[p+3]=255
+   }
+   ctx.putImageData(im,0,0)
+  })
+  pavement(root,roughMat,32,48,(i,j)=>{
+   const d=d0+j/48*segLen,z=linkEnd-d,u=(i/32-.5)*9.84
+   const sink=z<2?-.018*(2-z)/2:0
+   return [centre(z)+u,linkGridAt(u,d)+sink,z]
+  })
+ }
  for(let side of both){
   for(let j=0;j<11;j++){
    let z=150-j*11,x=centre(z)+side*5.36
@@ -140,13 +221,14 @@ export function garage(root,{b,tube,batch,tree}){
    tree(lot,x+side*(j*9-18),z+11,5+j%3)
   }
  }
- function sign(x,z,caption){
-  board(lot,caption,x,2.6,z,4.9,1.21,0,'#146159')
+ function sign(x,z,caption,bg='#146159',fg='#fff'){
+  board(lot,caption,x,2.6,z,4.9,1.21,0,bg,fg)
   for(let u of [-1.96,1.96])tube(lot,navy,x+u,1.14,z,.068,2.28)
  }
  sign(X-8.1,Z-38,'↑   GT ROAD')
+ sign(X+8.1,Z-36,'ROUGH ROAD','#f2b705','#171e26')
  sign(centre(55)-8.2,55,'↑   GT MARKET')
- for(let d of [15,23,31,45,78,118,154]){
+ for(let d of [15,23,31]){
   let {x,z,yaw}=exitPose(d),arrow=group(lot,x,.022,z)
   arrow.rotation.y=yaw
   b(arrow,cream,0,0,.45,.24,.018,2.69)

@@ -1,6 +1,6 @@
 import {holdCamera} from './garage.js'
 import {missionPanel,missionMarker} from './missions.js'
-import {displayGear,shiftGear,gears} from './drivetrain.js'
+import {displayGear,shiftGear,neutralGear,gears} from './drivetrain.js'
 import {navigatorMap} from './minimap.js'
 import {settleGrip} from './grip.js'
 import {choose,mode,city,lane,spawn,ignite,demoExit,before,move,place,readings} from './drive.js'
@@ -311,14 +311,22 @@ function shift(delta){
  if(truck.ride){truck.ride.auto=0;truck.ride.stop=false}
  dirty=true;hud()
 }
-const actions={KeyH:toggleHUD,KeyG:()=>{if(mode==='town')$('mini').click()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyE:startEngine,KeyP:toggleAuto,KeyT:()=>surface(mode==='town'?'lane':mode==='lane'?'flat':'town'),KeyF:inspect,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),KeyB:()=>togglePanel()}
+function toggleNeutral(){
+ let msg=neutralGear(truck)
+ if(msg){notice(msg);return}
+ truck.auto=0;truck.guided=false;truck.stop=false;truck.run=null
+ if(truck.ride){truck.ride.auto=0;truck.ride.stop=false}
+ notice(truck.gear?'Gear '+displayGear(truck):'Neutral selected')
+ dirty=true;hud()
+}
+const actions={KeyH:toggleHUD,KeyG:()=>{if(mode==='town')$('mini').click()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyE:startEngine,KeyP:toggleAuto,KeyT:()=>surface(mode==='town'?'lane':mode==='lane'?'flat':'town'),KeyF:inspect,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),KeyB:()=>togglePanel()}
 function help(){if(!$('guide').open){clear();$('guide').showModal()}}
 $('info').onclick=help
 $('guide').querySelector('.close').onclick=()=>$('guide').close()
 $('guide').onclick=e=>{if(e.target===$('guide')&&e.clientX<$('guide').getBoundingClientRect().left)$('guide').close()}
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{notice('Fullscreen unavailable in this browser')}}
 if(!document.fullscreenEnabled)$('full').hidden=true
-for(let [id,key] of Object.entries({hideUI:'KeyH',lower:'KeyJ',higher:'KeyK',inspect:'KeyF',lamps:'KeyL',left:'KeyZ',right:'KeyV',hazard:'KeyX',camera:'KeyC',restart:'KeyR',sound:'KeyM',direction:'KeyQ',eicher:'Digit1',volvo:'Digit2',test:'KeyB'}))$(id).onclick=actions[key]
+for(let [id,key] of Object.entries({hideUI:'KeyH',lower:'KeyJ',neutral:'KeyN',higher:'KeyK',inspect:'KeyF',lamps:'KeyL',left:'KeyZ',right:'KeyV',hazard:'KeyX',camera:'KeyC',restart:'KeyR',sound:'KeyM',direction:'KeyQ',eicher:'Digit1',volvo:'Digit2',test:'KeyB'}))$(id).onclick=actions[key]
 document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>b.blur()))
 function closePanel(){dirty=true;$('tests').hidden=true;$('test').classList.remove('open')}
 function togglePanel(){if(document.body.classList.contains('minimal'))toggleHUD();dirty=true;if(!$('tests').hidden)closePanel();else{$('tests').hidden=false;$('test').classList.add('open');hud()}}
@@ -439,6 +447,10 @@ let t=truck;readings(t);drawMap(t,mode,city,job.activeTarget());job.draw(t,mode)
  $('slide').hidden=!t.slip
  $('slide').textContent=t.slip
  $('lower').disabled=$('higher').disabled=t.ignition!=='running'||t.dir<0
+ $('neutral').disabled=t.ignition!=='running'
+ const inNeutral=t.ignition==='running'&&!t.gear
+ $('neutral').classList.toggle('active',inNeutral)
+ $('neutral').setAttribute('aria-pressed',inNeutral)
 $('speed').textContent=round(abs(t.speed)*3.6);$('gear').textContent=displayGear(t)
 $('direction').textContent=t.dir<0?'M1':'R'
 $('throttleBar').style.width=t.pedal*100+'%';$('brakeBar').style.width=t.brake*100+'%'

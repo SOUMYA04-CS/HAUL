@@ -85,7 +85,7 @@ export function overlaps(a,b){
 const corners=t=>[[-1.28,-t.rear],[1.28,-t.rear],[1.28,t.L-t.rear],[-1.28,t.L-t.rear]].map(([x,z])=>[t.x+x*cos(t.yaw)+z*sin(t.yaw),t.z-x*sin(t.yaw)+z*cos(t.yaw)])
 let u=corners(a),v=corners(b)
 for(let angle of [a.yaw,b.yaw])for(let k of [angle,angle+Math.PI/2]){
-let f=([x,z])=>x*cos(k)+z*sin(k),p=u.map(f),q=v.map(f)
+let f=([x,z])=>x*cos(k)-z*sin(k),p=u.map(f),q=v.map(f)
 if(max(...p)<min(...q)||max(...q)<min(...p))return false}
 return true
 }

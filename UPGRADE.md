@@ -32,3 +32,14 @@ Tests: `npm test` (runs `check.js`, `test-road.js`, `test-city.js`, `test-missio
 7. **Tooling & tests** (`package.json`, `test-missions.js`, `test-camera.js`, `README.md`):
    - Added `npm start` and `npm test` scripts.
    - Expanded `test-missions.js` and `test-camera.js` to cover the new behavior.
+8. **False traffic-contact fix** (`dist/drive.js`, `dist/physics.js`, `check.js`, `test-city.js`):
+   - Fixed the separating-axis (SAT) projection sign from `(cos k, +sin k)` to `(cos k, -sin k)` to match Three.js `rotation.y`, eliminating phantom sideways hits when angled trucks pass oncoming vehicles across the divider.
+   - Added a vertical separation guard (`abs(p.y - ty) > 2.5`) computed via `bridge(-t.z)` so cars beneath a flyover cannot collide with trucks above (and headless Node tests keep working).
+9. **Dedicated Neutral gear (`N`)** (`dist/drivetrain.js`, `dist/index.html`, `dist/pad.css`, `dist/main.js`, `check.js`):
+   - Added a dedicated `N` button on the shifter and `N` keyboard shortcut (`KeyN`), working from both forward gears and Reverse (`R`).
+   - Shifting up (`K` / `+`) or toggling `N` back while rolling forward auto-matches the appropriate gear (`gearFor`) instead of rejecting with `"Too fast for M1"`.
+10. **Rough garage link road** (`dist/garage.js`, `dist/course.js`, `dist/drive.js`, `test-city.js`):
+    - Replaced the smooth rural link road (`z = 158` to `z = 0`) with a sculpted, dusty rough road using the same potholes, boulders, washboard corrugations, and offset humps as the `Rough road` test track (with a `ROUGH ROAD` sign at the garage exit).
+    - Reused the axle/cab suspension solver (`linkRide()`) in world space so wheels, chassis, cab motion, grip, and rumble audio respond directly to the exact same `linkHeight()` grid rendered on screen.
+    - Aligned rough-road texture V orientation with Three.js `flipY = true` so painted potholes and boulders match the 3D mesh pixel-for-pixel.
+

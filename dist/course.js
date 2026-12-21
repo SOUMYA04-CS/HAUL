@@ -75,6 +75,12 @@ export function ride(t,km=0){
  if(km)t.gear=gearFor(t.v,km)
  return t.ride={w,cg,auto:km,y:0,p:0,r:0,vy:0,vp:0,vr:0,cab:0,tilt:0,lean:0,eye:0,vcab:0,vtilt:0,vlean:0,veye:0,travel:0,peak:0,roll:0,progress:0,trace:[],tick:0,activity:0}
 }
+// Attaches the same axle/cab suspension solver to a world-space rough road without resetting truck pose.
+export function linkRide(t,heightAt){
+ let cg=t.rear-t.load*t.wheelbase,w=[]
+ for(let [i,z] of t.axes.entries())for(let side of [-1,1])w.push({i,z,side,a:cg-z,b:side*(i<2?1.062:.904),weight:i<2?t.load/4:(1-t.load)/(t.axes.length-2)/2,y:0,v:0,road:0})
+ return t.ride={w,cg,link:true,heightAt,auto:0,y:0,p:0,r:0,vy:0,vp:0,vr:0,cab:0,tilt:0,lean:0,eye:0,vcab:0,vtilt:0,vlean:0,veye:0,travel:0,peak:0,roll:0,progress:0,trace:[],tick:0,activity:0}
+}
 function mount(q,key,target,speed,k,d,h){
  let v='v'+key
  q[v]+=h*(k*k*(target-q[key])+2*k*d*(speed-q[v]))
@@ -88,8 +94,8 @@ export function suspend(t,dt){
   let road=-1
   for(let i=-3;i<=3;i++){
    let a=.122*i,u=x-a*s,b=d+c*a,g=t.R-Math.sqrt(t.R*t.R-a*a)
-   road=max(road,height(u,b)-g)
-   if(w.i>=2)road=max(road,height(u-c*w.side*.316,b-s*w.side*.316)-g)
+   road=max(road,(q.heightAt?q.heightAt(u,-b):height(u,b))-g)
+   if(w.i>=2)road=max(road,(q.heightAt?q.heightAt(u-c*w.side*.316,-(b-s*w.side*.316)):height(u-c*w.side*.316,b-s*w.side*.316))-g)
   }
   w.road=road
  }
@@ -115,7 +121,7 @@ export function suspend(t,dt){
  if(!q.done){
   q.peak=max(q.peak,abs(q.cab));q.roll=max(q.roll,abs(q.lean))
   if(++q.tick%4===0){q.trace.push(q.cab);if(q.trace.length>120)q.trace.shift()}
-  if(q.progress>=120){q.done=true;if(q.auto){q.stop=true;q.auto=0}}
+  if(!q.link&&q.progress>=120){q.done=true;if(q.auto){q.stop=true;q.auto=0}}
  }
  if(q.stop&&!t.speed)q.stop=false
 }

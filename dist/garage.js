@@ -47,9 +47,9 @@ function local(x,z){return {u:x-X,f:Z-z}}
 export function onApron(x,z){
  if(z<=0||z>Z+4)return false
  const u=Math.abs(x-centre(z))
- if(z>Z-12.5)return u<3.72
+ if(z>Z-12.5)return u<4.6
  if(z>Z-29)return u<8.3
- return u<3.4
+ return u<4.75
 }
 const linkEnd=Z-32
 export function onLinkRoad(x,z){
@@ -213,6 +213,7 @@ export function garage(root,{b,tube,batch,tree}){
   }
   // Low field boundaries and standing crops beyond the approach road.
   for(let j=0;j<5;j++){
+   if(side>0&&j===0)continue // keeps clear of the south curved city loop road
    let z=85+j*26,x=X+side*(side>0?48:41)
    let width=side>0?62:53
    b(lot,[0x95ae50,0xb0ba62,0xadc35b,0x94b563,0xbac463][j],x,-.14,z,width,.23,25.7)

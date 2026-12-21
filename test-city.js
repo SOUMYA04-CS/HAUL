@@ -60,6 +60,20 @@ for(let distance=0;distance<exitLength+86;distance+=.5){
   assert(Math.abs(across)>1.52||along< -8.46||along>3.33,'Obstacle on assisted route at '+[p.x,p.z])
  }
 }
+// Verify no farm field, crop ridge, brown bund, or curved kerb cuts inside the city loop carriageway.
+let roadIntrusions=0
+city.root.traverse(o=>{
+ if(!o.isMesh||o.userData.floor||city.cars.some(car=>car.g===o.parent))return
+ let pos=o.geometry.attributes.position
+ for(let i=0;i<pos.count;i++){
+  const {x,y,z}=worldPoint.fromBufferAttribute(pos,i).applyMatrix4(o.matrixWorld)
+  if(y<.01||y>.5||z<-2||z>95)continue
+  const loc=locate(x,z)
+  if(loc.s>1285&&Math.abs(loc.offset)<8.6)roadIntrusions++
+ }
+})
+assert.equal(roadIntrusions,0,'Found '+roadIntrusions+' mesh vertices intruding into curved city loop road')
+console.log('City curve kerb and farm-field clearance passed')
 console.log('Link road and market clearance passed')
 let idle={gas:0,brake:0,steer:0},dt=1/120
 node('destination').value='garage'
@@ -121,6 +135,14 @@ for(let v of [false,true]){
  assert(hit&&hit.includes('Traffic contact'),'Expected real traffic contact')
  Object.assign(car,saved)
  console.log('SAT angled traffic collision regression passed')
+}
+// Verify right wheels can ride over the link-road yellow line (u = 2.0 m) without false Road edge stop.
+{
+ const t=model(false),p=exitPose(90) // midway down the rough S-curve
+ Object.assign(t,{x:p.x+2.0*Math.cos(p.yaw),z:p.z-2.0*Math.sin(p.yaw),yaw:p.yaw,travel:.05,speed:3})
+ const res=move(t,{x:t.x,z:t.z+.05,yaw:p.yaw},0)
+ assert.equal(res,undefined,'False Road edge stop while still on rough link road: '+res)
+ console.log('Rough link road edge width check passed')
 }
 for(let v of [false,true]){
  for(let location of ['2','45','station','269','777']){

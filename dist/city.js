@@ -267,10 +267,20 @@ export function cityWorld(scene,gpu){
      if(abs(-f.z-365)<18||f.x>8&&f.x<110&&f.z< -183&&f.z> -350)continue
      tree(g,f.x,f.z,5+rnd()*6)
     }
+    const stepS=total/52/6
+    for(let j=0;j<6;j++){
+     const sK=s+(j-2.5)*stepS
+     if(sK<209||sK>total-50||side<0&&sK>total-68)continue
+     const kp=pathAt(sK,side*8.91),dK=-kp.z
+     if(dK>218&&dK<516||side===1&&dK>170&&dK<399)continue
+     const curved=sK>520&&sK<765.05||sK>1285.05
+     const kLen=(curved?stepS*(78-side*8.91)/78:stepS)+.12
+     const seg=b(g,j%2?white:ink,kp.x,.16,kp.z,.22,.35,kLen)
+     seg.rotation.y=kp.yaw
+    }
     if(d>218&&d<516||side<0&&s>total-68)continue
-    let a=group(g,p.x,0,p.z);a.rotation.y=p.yaw
-    for(let j=0;j<6;j++)b(a,j%2?white:ink,side*8.91,.16,12.5-j*5,.22,.35,5.16)
     if(s>700&&s<1360&&i%3===0){
+     let a=group(g,p.x,0,p.z);a.rotation.y=p.yaw
      b(a,pick([0xd1ccac,0x9cbecc,0xc88453]),side*36,4,0,21,8,26)
      b(a,blue,side*36,8,0,22,.56,26.8)
      b(a,glass,side*25.4,5.3,0,.18,1.73,22)

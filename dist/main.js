@@ -1,5 +1,6 @@
 import {holdCamera} from './garage.js'
 import {missionPanel,missionMarker} from './missions.js'
+import {createTracks} from './tracks.js'
 import {displayGear,shiftGear,neutralGear,gears} from './drivetrain.js'
 import {navigatorMap} from './minimap.js'
 import {settleGrip} from './grip.js'
@@ -13,7 +14,7 @@ import {interior} from './interior.js'
 import {model,reset,advance,clamp,start,overlaps,wheelPose} from './physics.js'
 import {ground,stage} from './render.js'
 const $=id=>document.getElementById(id),canvas=$('road'),pad=$('floor'),scene=new T.Scene()
-const marker=missionMarker(scene)
+const marker=missionMarker(scene),tyreTracks=createTracks(scene)
 const drawMap=navigatorMap($('mini'),$('atlas'))
 const renderer=stage(canvas,scene),camera=new T.PerspectiveCamera(34,1,.025,500)
 const {max,min,abs,sin,cos,atan,round,tan}=Math
@@ -216,20 +217,21 @@ if(n===1){pan=mode==='town'?.191:mode==='lane'?.46:.156;alt=mode==='town'?.302:.
 $('view').textContent=['Orbit','Chase near','Cockpit'][n];document.body.classList.toggle('cab',n===2);dirty=true
 }
 function resetPose(t){
- Object.assign(t,reset(t.v));t.result=null;t.auto=0;t.stop=false;for(let m of t.mirrors)m.cache=null
+ Object.assign(t,reset(t.v));t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0;for(let m of t.mirrors)m.cache=null
  for(let w of t.wheels){w.phase=0;w.heading=0}
  pose(t)
 }
 const job=missionPanel()
 function trip(auto=false,keep=false){
  job.cancel('Job cancelled: truck moved')
+ tyreTracks.clear()
  trucks.forEach(resetPose);spawn(truck,auto)
  if(truck.ignition==='off'&&(!keep||camMode!==2))setMode(0)
  else if(!keep||wide||focus)setMode(mode==='town'?1:0)
  wide=false;dirty=true;closePanel();pose(truck);hud()
 }
 function surface(n){
- choose(n,scene,renderer.gpu);resetBoth();hud()
+ tyreTracks.clear();choose(n,scene,renderer.gpu);resetBoth();hud()
 }
 function startEngine(){
  if(!ignite(truck))return
@@ -490,6 +492,7 @@ control=before(t,control)
 advance(t,control,dt)
 let warning=move(t,{x,z,yaw},dt)
 if(warning){notice(warning);job.hit()}
+tyreTracks.update(t,mode)
 if(mode==='town')job.update(t,dt);else job.cancel('Job cancelled: left Burdwan')
 if(mode==='town'&&$('destination').value==='garage'&&!t.guided&&t.z<=0)$('destination').value='45'
 advance(other,{gas:0,brake:0,steer:0},dt)

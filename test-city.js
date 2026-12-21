@@ -6,6 +6,7 @@ import {model,advance} from './dist/physics.js'
 import {shiftGear} from './dist/drivetrain.js'
 import {exitPose,exitLength,onApron,linkHeight} from './dist/garage.js'
 import {locate,bridge,pathAt} from './dist/course.js'
+import {updateMud,isOnOffroadDirt} from './dist/tracks.js'
 const ctx={fillRect(){},strokeRect(){},fillText(){},putImageData(){},createImageData(w,h){return {data:new Uint8ClampedArray(4*w*h)}}}
 let nodes={},node=id=>nodes[id]||=( {classList:{toggle(){}},setAttribute(){},dataset:{} } )
 globalThis.document={createElement:()=>({getContext:()=>ctx}),getElementById:node,body:node('body')}
@@ -189,6 +190,22 @@ for(let v of [false,true]){
  assert(oncoming.s>88,'Oncoming car passed through truck: s='+oncoming.s)
  Object.assign(car,savedC);Object.assign(oncoming,savedO)
  console.log('Traffic yields cleanly to parked/angled truck')
+}
+// Verify mud pickup on the offroad dirt road and gradual fading onto clean tarmac.
+{
+ const t={mud:0}
+ assert.equal(isOnOffroadDirt(-20,100),true)
+ assert.equal(isOnOffroadDirt(-2.38,0),false)
+ assert.equal(isOnOffroadDirt(-25.5,170),false)
+ updateMud(t,5,true,false)
+ assert(t.mud>.35,'Expected tyres to collect dirt on offroad track')
+ updateMud(t,3,true,true)
+ assert.equal(t.mud,1,'Expected muddy puddle to coat tyres quickly')
+ updateMud(t,20,false,false)
+ assert(t.mud>.4&&t.mud<.7,'Expected mud marks to fade gradually on clean tarmac')
+ updateMud(t,30,false,false)
+ assert.equal(t.mud,0,'Expected tyres to wear clean after ~45 m')
+ console.log('Offroad mud pickup and track fade passed')
 }
 for(let v of [false,true]){
  for(let location of ['2','45','station','269','777']){

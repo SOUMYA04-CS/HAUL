@@ -174,8 +174,8 @@ export function garage(root,{b,tube,batch,tree}){
   }
  }
  b(lot,steel,X,.78,Z+10,20,1.56,.2)
- // Rough rural access road (z = 158 down to z = 0) with potholes, boulders,
- // washboard corrugations and offset humps matching the physics heightfield.
+ // Natural dirt offroad access road (z = 158 down to z = 0) with muddy potholes,
+ // earthy sandstone boulders, worn wheel ruts, washboard and offset humps.
  const segs=8,segLen=linkEnd/segs
  for(let k=0;k<segs;k++){
   const d0=k*segLen
@@ -183,18 +183,47 @@ export function garage(root,{b,tube,batch,tree}){
    let im=ctx.createImageData(w,h),px=im.data
    for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     let u=(i/(w-1)-.5)*9.84,a=abs(u),d=d0+(1-j/(h-1))*segLen
-    let y=linkGridAt(u,d),noise=Math.random()-.5
-    let slope=(linkGridAt(u+.06,d)-linkGridAt(u-.06,d)-linkGridAt(u,d+.06)+linkGridAt(u,d-.06))*6
-    let dust=min(1,max(0,(a-2.1)*.9+.12*sin(d*3.8+u*10)+noise*.12))
-    let col=92+52*dust+noise*34+sin(13*u+3*d)*3+6*cos(6*u-d)+5*sin(29*u+d)
-    if(y<-.018)col=44+noise*46+abs(y)*92
-    else if(y>.02)col=138+noise*44+sin(21*u+d*11)*6
-    let scale=min(1.48,max(.34,1+slope))
-    let rgb=[col+7+18*dust,col+1,col-5-16*dust]
-    if(abs(a-3.3)<.07&&noise>-.35)rgb=[228,176,62]
+    let y=linkGridAt(u,d),n1=Math.random()-.5
+    let slope=(linkGridAt(u+.06,d)-linkGridAt(u-.06,d)-linkGridAt(u,d+.06)+linkGridAt(u,d-.06))*6.5
+    // Organic patchy soil variation + darker packed wheel ruts around u ≈ ±1.05 m.
+    let patch=sin(u*1.1+d*.19)*.5+sin(d*.43-u*1.7)*.3+cos(u*2.8+d*.81)*.2
+    let rut=Math.exp(-(((abs(u)-1.06)/.62)**2))*(.65+.35*sin(d*.55+u*2))
+    let edgeNoise=sin(d*.38+u*.9)*.28+cos(d*.85)*.16
+    let grass=Math.min(1,Math.max(0,(a-3.7+edgeNoise)/.95))
+    let r=146+patch*16-rut*24+n1*22,g=114+patch*12-rut*19+n1*18,b=76+patch*9-rut*14+n1*14
+    // Dry ochre dusty shoulders along the edges.
+    let dust=Math.min(1,Math.max(0,(a-2.35+edgeNoise*.6)/1.35))
+    r+=dust*24;g+=dust*20;b+=dust*12
+    // Muddy dirt potholes with damp dark rims and wet puddle centers.
+    if(y<-.01){
+     let depth=Math.min(1,abs(y)/.12)
+     let wet=Math.min(1,Math.max(0,(abs(y)-.055)/.065))
+     r=r*(1-depth*.62)+46*depth*.62-wet*8
+     g=g*(1-depth*.64)+34*depth*.64-wet*6
+     b=b*(1-depth*.66)+22*depth*.66+wet*6
+    }else if(y>.022){
+     // Weathered sandstone boulders and packed dirt mounds with darker base rings.
+     let rock=Math.min(1,(y-.022)/.12)
+     let speckle=sin(u*19+d*15)*.5+n1*.8
+     r=r*(1-rock*.58)+(148+speckle*18)*rock*.58
+     g=g*(1-rock*.58)+(134+speckle*15)*rock*.58
+     b=b*(1-rock*.58)+(112+speckle*13)*rock*.58
+    }
+    // Soft grassy dirt verge blending smoothly into the countryside.
+    if(grass>0){
+     let gr=116+n1*16+patch*10,gg=132+n1*18+patch*12,gb=70+n1*10
+     r=r*(1-grass)+gr*grass;g=g*(1-grass)+gg*grass;b=b*(1-grass)+gb*grass
+    }
+    // Fade to dusty highway-shoulder earth where the offroad merges into GT Road.
+    let wx=centre(linkEnd-d)+u,gtFade=1-smooth((hypot(wx-78,linkEnd-d)-87.4)/11)
+    if(gtFade>0){
+     r=r*(1-gtFade*.45)+168*gtFade*.45
+     g=g*(1-gtFade*.45)+142*gtFade*.45
+     b=b*(1-gtFade*.45)+104*gtFade*.45
+    }
+    let scale=min(1.42,max(.36,1+slope))
     let p=4*(j*w+i)
-    for(let ch=0;ch<3;ch++)px[p+ch]=min(255,max(0,(rgb[ch]+noise*18)*scale))
-    px[p+3]=255
+    px[p]=min(255,max(0,r*scale));px[p+1]=min(255,max(0,g*scale));px[p+2]=min(255,max(0,b*scale));px[p+3]=255
    }
    ctx.putImageData(im,0,0)
   })
@@ -206,6 +235,47 @@ export function garage(root,{b,tube,batch,tree}){
   })
   patch.userData.roughLink=true
  }
+ // Dusty feathered transition spilling from the offroad track onto GT Road's edge & left lane.
+ const dustMerge=paving(256,384,(ctx,w,h)=>{
+  let im=ctx.createImageData(w,h),px=im.data
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+   let u=i/(w-1),v=1-j/(h-1) // v=0 at south offroad mouth, v=1 tapering north onto clean GT Road
+   let n=sin(u*19+v*13)*.12+cos(u*37-v*29)*.08+(Math.random()-.5)*.14
+   // Heavy dust spill hugging the offroad mouth (left side u < .35) plus fading tyre plumes.
+   let mouth=Math.exp(-(((u-.16)/.30)**2))*Math.exp(-(((v-.22)/.32)**2))*.92
+   let trackL=Math.exp(-(((u-.28-v*.08)/.075)**2))*(1-v*.92)*.56
+   let trackR=Math.exp(-(((u-.49-v*.06)/.075)**2))*(1-v*.92)*.48
+   let haze=Math.exp(-(((v-.16)/.45)**2))*(1-u*.75)*.26
+   let alpha=Math.min(.88,Math.max(0,(mouth+trackL+trackR+haze+n)*(1-smooth((v-.82)/.18))*smooth(v/.06)*smooth(u/.05)*smooth((1-u)/.12)))
+   let p=4*(j*w+i)
+   px[p]=166+(Math.random()-.5)*14;px[p+1]=136+(Math.random()-.5)*12;px[p+2]=96+(Math.random()-.5)*10;px[p+3]=alpha*255
+  }
+  ctx.putImageData(im,0,0)
+ })
+ dustMerge.transparent=true;dustMerge.depthWrite=false
+ const dustSheet=pavement(root,dustMerge,12,24,(i,j)=>{
+  // Follows the south curve into the GT Road straight (z = 40 down to z = -22).
+  const v=j/24,z=40-v*62,u=i/12
+  const leftX=z>0?78-Math.sqrt(Math.max(0,87*87-z*z)):-9
+  return [leftX+u*9.2,.011,z]
+ })
+ dustSheet.renderOrder=1;dustSheet.userData.floor=true
+ // Subtle dust feathers at the Bay 01 concrete exit where dirt starts.
+ const apronDust=paving(256,128,(ctx,w,h)=>{
+  let im=ctx.createImageData(w,h),px=im.data
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+   let u=i/(w-1),v=1-j/(h-1) // v=0 at z=158 dirt edge, v=1 at z=166 clean concrete
+   let n=(Math.random()-.5)*.14+sin(u*21+v*9)*.08
+   let track=Math.exp(-(((u-.38)/.09)**2))+Math.exp(-(((u-.62)/.09)**2))
+   let alpha=Math.min(.78,Math.max(0,((1-v)*.75+track*(1-v)*.35+n)*smooth(u/.08)*smooth((1-u)/.08)))
+   let p=4*(j*w+i)
+   px[p]=158+(Math.random()-.5)*12;px[p+1]=128+(Math.random()-.5)*10;px[p+2]=90+(Math.random()-.5)*8;px[p+3]=alpha*255
+  }
+  ctx.putImageData(im,0,0)
+ })
+ apronDust.transparent=true;apronDust.depthWrite=false
+ const exitDust=pavement(root,apronDust,12,8,(i,j)=>[X+(i/12-.5)*9.8,.011,linkEnd+j/8*8])
+ exitDust.renderOrder=1;exitDust.userData.floor=true
  for(let side of both){
   for(let j=0;j<11;j++){
    let z=150-j*11,x=centre(z)+side*5.36
@@ -230,7 +300,7 @@ export function garage(root,{b,tube,batch,tree}){
   for(let u of [-1.96,1.96])tube(lot,navy,x+u,1.14,z,.068,2.28)
  }
  sign(X-8.1,Z-38,'↑   GT ROAD')
- sign(X+8.1,Z-36,'ROUGH ROAD','#f2b705','#171e26')
+ sign(X+8.1,Z-36,'OFFROAD · DIRT','#f2b705','#171e26')
  sign(centre(55)-8.2,55,'↑   GT MARKET')
  for(let d of [15,23,31]){
   let {x,z,yaw}=exitPose(d),arrow=group(lot,x,.022,z)

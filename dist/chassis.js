@@ -10,25 +10,54 @@ let profile=[[.27,-.129],[.301,-.136],[.35,-.148],[R-.075,-.154],[R-.026,-.146],
 let g=new T.LatheGeometry(profile.map(i=>new T.Vector2(...i)),48);g.rotateZ(-pi/2);mesh(b,g,rubber,0,0,0)
 for(let k of [-.082,0,.082])tor(b,deep,k,0,0,R-.002,.007,'x',48)
 for(let a=0;a<56;a++){let t=tau*a/56;let o=box(b,tread,0,R*Math.cos(t),R*Math.sin(t),.265,.006,.010);o.rotation.x=t}
-if(j){cyl(b,iron,0,0,0,.28,.26,'x');continue}
+if(j){cyl(b,iron,0,0,0,.272,.26,'x',32);cyl(b,deep,0,0,0,.252,.266,'x',32);continue}
 for(let k of [.32,.338,R-.045,R-.061])tor(b,wall,.147,0,0,k,.005)
-cyl(b,steel,0,0,0,.288,.226,'x',40)
-tor(b,chrome,.137,0,0,.278,.013)
-tor(b,rim,.117,0,0,.25,.023)
-cyl(b,rim,.113,0,0,.236,.04,'x',40,.254)
-for(let i=0;i<10;i++){
-let a=i*tau/10,c=Math.cos(a),s=Math.sin(a)
-cyl(b,iron,.136,c*.199,s*.199,.033,.008,'x',12)
-cyl(b,deep,.141,c*.199,s*.199,.027,.004,'x',12)
-cyl(b,steel,.14,s*.125,c*.125,.021,.032,'x',8)
-cyl(b,chrome,.161,s*.125,c*.125,.015,.025,'x',6)
+if(dual){
+ // Rear dual drive wheel: deep inward-concave steel rim barrel + recessed dark planetary axle hub.
+ const dish=[[.286,.126],[.281,.132],[.259,.116],[.244,-.045],[.232,-.084],[.155,-.089],[.106,-.082],[.106,-.115],[.286,-.115],[.286,.126]]
+ const dg=new T.LatheGeometry(dish.map(([r,x])=>new T.Vector2(r,x)),40);dg.rotateZ(-pi/2)
+ mesh(b,dg,rim,0,0,0)
+ tor(b,chrome,.127,0,0,.282,.011,'x',40)
+ tor(b,steel,.102,0,0,.256,.012,'x',40)
+ tor(b,deep,-.052,0,0,.240,.011,'x',40)
+ for(let i=0;i<10;i++){
+  let a=i*tau/10,c=Math.cos(a),s=Math.sin(a)
+  cyl(b,deep,-.076,c*.194,s*.194,.029,.014,'x',10)
+  cyl(b,steel,-.074,s*.128,c*.128,.017,.024,'x',6)
+  cyl(b,iron,-.059,s*.128,c*.128,.012,.014,'x',6)
+ }
+ // Recessed dark reduction hub deep inside the barrel (stays well behind the +0.126 rim lip).
+ cyl(b,iron,-.026,0,0,.103,.116,'x',32)
+ cyl(b,black,.032,0,0,.083,.024,'x',24)
+ cyl(b,hub,.045,0,0,.066,.012,'x',24)
+ for(let i=0;i<8;i++){
+  let a=i*tau/8
+  cyl(b,steel,.042,Math.cos(a)*.069,Math.sin(a)*.069,.008,.014,'x',6)
+ }
+}else{
+ // Front steer wheel: outward-domed silver rim dish + prominent black hub cap + 10 bright chrome lug nuts.
+ const dish=[[.286,.122],[.281,.132],[.263,.126],[.232,.148],[.175,.157],[.106,.149],[.106,-.04],[.286,-.04],[.286,.122]]
+ const dg=new T.LatheGeometry(dish.map(([r,x])=>new T.Vector2(r,x)),40);dg.rotateZ(-pi/2)
+ mesh(b,dg,rim,0,0,0)
+ tor(b,chrome,.127,0,0,.28,.012,'x',40)
+ tor(b,steel,.146,0,0,.242,.009,'x',40)
+ for(let i=0;i<10;i++){
+  let a=i*tau/10,c=Math.cos(a),s=Math.sin(a)
+  cyl(b,deep,.147,c*.206,s*.206,.024,.012,'x',10)
+  cyl(b,iron,.158,s*.132,c*.132,.02,.024,'x',8)
+  cyl(b,chrome,.174,s*.132,c*.132,.014,.024,'x',6)
+ }
+ cyl(b,black,.166,0,0,.097,.052,'x',28)
+ cyl(b,iron,.195,0,0,.083,.014,'x',24)
+ cyl(b,black,.205,0,0,.056,.014,'x',20)
+ for(let i=0;i<6;i++){
+  let a=i*tau/6
+  cyl(b,chrome,.202,Math.cos(a)*.069,Math.sin(a)*.069,.007,.012,'x',6)
+ }
 }
-cyl(b,steel,.145,0,0,.101,.08,'x',32)
-cyl(b,dual?hub:chrome,.185,0,0,.079,.021,'x',24)
-cyl(b,iron,.198,0,0,.045,.009,'x',24)
 }
 sets[key]=bake(p);return p.clone()}
-// Motion LOD for software graphics, with rotating wheel faces.
+// Motion LOD for software graphics, with distinct convex steer vs deep-dish dual wheel faces.
 function simple(v,dual){
 let key='motion'+v+dual;if(sets[key])return sets[key].clone()
 const p=group(),R=v?.553:.52
@@ -37,10 +66,19 @@ let face=canvas(160,160,(c,w,h)=>{
 c.translate(80,80)
 function circle(x,y,r,m){c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=m;c.fill()}
 circle(0,0,80,'#24272b');circle(0,0,74,'#15191c');circle(0,0,72,'#212328')
-circle(0,0,47,'#cfd5dc');circle(0,0,44,'#4e565e');circle(0,0,39,'#969da2')
-for(let i=0;i<10;i++){
-c.rotate(tau/10);circle(30,0,5.2,'#13171c');circle(20,0,3.2,'#3b424c');circle(20,0,2,'#dee2e5')}
-circle(0,0,16,'#666b6e');circle(0,0,13,dual?'#383d41':'#d4d6dc');circle(0,0,7,'#44484c')
+if(dual){
+ const g=c.createRadialGradient(0,0,10,0,0,47)
+ g.addColorStop(0,'#1e2329');g.addColorStop(.52,'#343c44');g.addColorStop(.78,'#6a747e');g.addColorStop(1,'#cfd5dc')
+ circle(0,0,47,g);circle(0,0,44,'#4e565e');circle(0,0,40,g)
+ for(let i=0;i<10;i++){c.rotate(tau/10);circle(29,0,4.5,'#0e1216');circle(19,0,2.3,'#5c656f')}
+ circle(0,0,16,'#22272e');circle(0,0,12,'#353c45');circle(0,0,6,'#181c22')
+}else{
+ const g=c.createRadialGradient(0,0,8,0,0,47)
+ g.addColorStop(0,'#dce2e8');g.addColorStop(.68,'#bac2ca');g.addColorStop(1,'#879099')
+ circle(0,0,47,'#dfe5ec');circle(0,0,44,g)
+ for(let i=0;i<10;i++){c.rotate(tau/10);circle(32,0,4,'#13171c');circle(21,0,3.2,'#2b323a');circle(21,0,2.1,'#e8edf2')}
+ circle(0,0,16,'#181c22');circle(0,0,12,'#2e353d');circle(0,0,6,'#11151a')
+}
 })
 decal(p,face,.148,0,0,R*2,R*2,pi/2)
 sets[key]=bake(p);return p.clone()

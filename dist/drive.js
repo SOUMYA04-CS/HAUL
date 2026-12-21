@@ -1,3 +1,4 @@
+import {contact} from './contact.js'
 import {settleGrip} from './grip.js'
 import {gearFor} from './drivetrain.js'
 import {exitPose,exitLength,guide,onApron,onLinkRoad,linkHeight,inDepot} from './garage.js'
@@ -63,9 +64,9 @@ export function move(t,old,dt){
  if(mode!=='town')return
  if(onLinkRoad(t.x,t.z)&&!t.ride)linkRide(t,linkHeight)
  else if(t.ride?.link&&t.z<-20&&t.ride.activity<.002)t.ride=null
- city.animate(dt,t)
+ if(!dt)city.animate(0,t)
  if(t.guided){
-  if(!t.travel)return
+  if(!t.travel){city.animate(dt,t);return}
   old.exitDistance=t.exitDistance
   guide(t,t.travel)
   t.yawRate=t.curve*t.speed;t.sideSpeed=t.yawRate*t.load*t.wheelbase;t.slip=""
@@ -81,38 +82,19 @@ export function move(t,old,dt){
    t.yawRate=t.curve*t.speed;t.sideSpeed=t.yawRate*t.load*t.wheelbase;t.slip=""
    if(t.remaining<=0){t.stop=true;t.auto=0}
   }
-  return
  }
- if(!t.travel)return
- let yaw=t.yaw,c=cos(yaw),s=sin(yaw)
- for(let dz of [-t.rear,t.L-t.rear])for(let side of [-1.28,1.28]){
-  let x=t.x+side*c+dz*s,z=t.z-side*s+dz*c,offset=locate(x,z).offset
-  let approach=x>=0&&x<92&&(-z>186&&-z<217||x>=12&&-z>213&&-z<301)
-  const island=abs(z+276)<3.2&&[17,33,49,65,81].some(px=>abs(x-px)<5.5)
-  const parked=abs(z+291)<5.9&&x>54&&x<78
-  if(abs(offset)>8.72&&!approach&&!onApron(x,z)||island||parked){
-   settleGrip(t);Object.assign(t,old,{speed:0,pedal:0,auto:0,guided:false});return 'Road edge · reverse or reset'
+ let warning
+ if(t.travel){
+  warning=contact(t,old,city)
+  if(warning){
+   settleGrip(t)
+   t.trip=Math.max(0,t.trip-abs(t.travel));t.wheel+=t.travel/t.R
+   Object.assign(t,old,{speed:0,travel:0,pedal:0,auto:0,guided:false,record:null})
   }
  }
- const ty=abs(locate(t.x,t.z).offset)<10?bridge(-t.z):0
- const tBox=[[-1.28,-t.rear],[1.28,-t.rear],[1.28,t.L-t.rear],[-1.28,t.L-t.rear]].map(([lx,lz])=>[t.x+lx*c+lz*s,t.z-lx*s+lz*c])
- for(let car of city.cars){
-  let p=car.g.position
-  if(abs(p.y-ty)>2.5||Math.hypot(p.x-t.x,p.z-t.z)>t.L+car.long+2)continue
-  let cc=cos(car.yaw),cs=sin(car.yaw),cw=car.wide||1,cl=car.long||2.2
-  const cBox=[[-cw,-cl],[cw,-cl],[cw,cl],[-cw,cl]].map(([lx,lz])=>[p.x+lx*cc+lz*cs,p.z-lx*cs+lz*cc])
-  let hit=true
-  for(let ang of [yaw,car.yaw])for(let k of [ang,ang+pi/2]){
-   const ax=cos(k),az=-sin(k)
-   let aMin=Infinity,aMax=-Infinity,bMin=Infinity,bMax=-Infinity
-   for(let [px,pz] of tBox){const v=px*ax+pz*az;if(v<aMin)aMin=v;if(v>aMax)aMax=v}
-   for(let [px,pz] of cBox){const v=px*ax+pz*az;if(v<bMin)bMin=v;if(v>bMax)bMax=v}
-   if(aMax<bMin||bMax<aMin){hit=false;break}
-  }
-  if(hit){
-   settleGrip(t);Object.assign(t,old,{speed:0,pedal:0,auto:0,guided:false});return 'Traffic contact · reverse or reset'
-  }
- }
+ // Only move traffic against the final, accepted player pose.
+ if(dt)city.animate(dt,t)
+ if(warning)return warning+' · reverse or steer away'
 }
 export function place(t){
  let q=t.ride,f=t.frame,c=t.cab
@@ -167,8 +149,8 @@ export function readings(t){
    $('fill').style.width=t.exitDistance/exitLength*100+'%'
    return
   }
-  let a=locate(t.x,t.z),s=a.s,station=abs(a.offset)>10
-  $('where').textContent=station?'Bardhaman Jn':s<85?'GT Market':s<143?'Curzon Gate':s<218?'Station Road':s<515?'Rail flyover':s<753?'NH 19 link':s<1320?'NH 19':'City approach'
+  let a=locate(t.x,t.z),s=a.s,station=t.x>=8&&t.x<=114&&t.z< -186&&t.z> -316&&abs(a.offset)>9
+  $('where').textContent=station?'Bardhaman Jn':abs(a.offset)>9?'Off road':s<85?'GT Market':s<143?'Curzon Gate':s<218?'Station Road':s<515?'Rail flyover':s<753?'NH 19 link':s<1320?'NH 19':'City approach'
   $('metres').textContent=station?max(0,round(300+t.z))+' m':(s/1000).toFixed(2)+' km'
   $('fill').style.width=(station?max(0,min(100,(-t.z-251)*2)):s/total*100)+'%'
  }

@@ -1,3 +1,5 @@
+import {fleet,makeCar} from './fleet.js'
+import {body,truckBody,intersects,scenery} from './contact.js'
 import {market} from './market.js'
 import {garage,yieldPoint,onApron} from './garage.js'
 import {T,group,mesh,box,cyl,line,tor,bake,mat,decal,pi,both,V} from './parts.js'
@@ -157,8 +159,8 @@ function flyover(g,x){
  for(let d=238;d<501;d+=19){
   if(abs(d-366)<15)continue
   let y=bridge(d)
-  b(g,concrete,x,y*.5-.51,-d,4.4,y,2)
-  b(g,concrete,x,y-1.29,-d,15.5,.88,2.2)
+  b(g,concrete,x,y*.5-.51,-d,4.4,y,2).userData.support=true
+  b(g,concrete,x,y-1.29,-d,15.5,.88,2.2).userData.support=true
  }
  for(let s of both)for(let d of [328,404]){
   let xx=x+s*9.6
@@ -169,9 +171,9 @@ function flyover(g,x){
  }
  for(let d=218;d<516;d+=2){
   let y=bridge(d+1),ang=Math.atan((bridge(d+2)-bridge(d))*.5)
-  b(g,0x777e84,x,y-.576,-d-1,18.41,1.06,2.045).rotation.x=ang
+  const deck=b(g,0x777e84,x,y-.576,-d-1,18.41,1.06,2.045);deck.rotation.x=ang;deck.userData.deck=true
   for(let s of both){
-   b(g,d%4?ink:yellow,x+s*8.95,y+.4,-d-1,.45,.81,2.045).rotation.x=ang
+   const rail=b(g,d%4?ink:yellow,x+s*8.95,y+.4,-d-1,.45,.81,2.045);rail.rotation.x=ang;rail.userData.rail=true
    b(g,concrete,x+s*8.95,y+.86,-d-1,.52,.13,2.045).rotation.x=ang
   }
  }
@@ -216,9 +218,11 @@ function train(root){
 export function cityWorld(scene,gpu){
  let root=group(scene),blocks=[],cars=[],clock=0
  streets(root)
- garage(root,{b,tube,batch,tree})
+ const solids=scenery(),parked=[]
+ function staticBatch(g){solids.capture(g);return batch(g)}
+ garage(root,{b,tube,batch:staticBatch,tree})
  function block(x,z,build,span=25){
-  let g=group(root);build(g);batch(g);blocks.push({g,x,z,span})
+  let g=group(root);build(g);staticBatch(g);blocks.push({g,x,z,span})
  }
  market({block,b,tube,rod,paint,tree})
  for(let i=0;i<17;i++){
@@ -297,18 +301,77 @@ export function cityWorld(scene,gpu){
    board(a,caption,-3.66,7.55,.21,9.3,1.87)
   })
  }
- let railway=train(root)
+ let railway=train(root);railway.position.set(101,0,-361)
+ let modelIndex=0
+ const templates=new Map()
+ function passenger(spec,color){
+  const key=spec[0]+color
+  if(!templates.has(key))templates.set(key,makeCar(spec,paint,batch,color))
+  const g=templates.get(key).clone()
+  // A lightweight shell replaces fine trim at a distance.
+  const detail=g.children[0],far=group()
+  const [,l,w,h]=spec
+  b(far,color,0,h*.397,0,w,h*.46,l)
+  b(far,glass,0,h*.779,l*.072,w*.896,h*.336,l*.575)
+  b(far,color,0,h*.956,l*.072,w*.903,h*.082,l*.575)
+  for(const s of both){
+   b(far,red,s*w*.36,h*.51,l*.5,.24,.114,.037)
+   b(far,cream,s*w*.36,h*.51,-l*.5,.24,.114,.037)
+   b(far,ink,0,h*.121,l*.31*s,w,.24,.44)
+  }
+  batch(far)
+  const shell=far.children[0];g.add(shell);shell.visible=false
+  return {g,detail,shell,long:l/2+(spec[10]==='jeep'?.25:.105),wide:w/2+.10,height:h+.04}
+ }
  for(let i=0;i<32;i++){
   let dir=i%2===0?1:-1,of=dir>0?-6.14:i%4===1?2.27:6.14
-  let bus=i%7===0
-  let g=vehicle(bus,bus?blue:i%5===0?0x228a57:pick([white,yellow,0xf5ad32,blue,red,0xb8c3cb,0x708699]),!bus&&i%5===0)
-  root.add(g)
-  cars.push({g,dir,of,s:wrap(47.8*i+52),speed:dir>0?9:10,curSpeed:dir>0?9:10,long:bus?4.9:i%5===0?1.42:2.18,wide:bus?1.23:i%5===0?.76:.92,yaw:0})
+  const bus=i%7===0,auto=!bus&&i%5===0
+  let car
+  if(bus||auto){
+   car={g:vehicle(bus,bus?blue:0x228a57,auto),long:bus?4.98:1.5,wide:bus?1.31:.84,height:bus?3.18:1.85}
+   car.g.name=bus?'Burdwan bus':'Auto rickshaw'
+  }else{
+   const spec=fleet[modelIndex%fleet.length]
+   car=passenger(spec,modelIndex<8?spec[9]:pick([white,0x8f9ca6,0xd9dbd2,spec[9],0x293241]))
+   modelIndex++
+  }
+  root.add(car.g)
+  Object.assign(car,{dir,of,s:wrap(47.8*i+52),speed:dir>0?9:10,curSpeed:dir>0?9:10})
+  placeCar(car,car.s)
+  cars.push(car)
  }
  for(let i=0;i<4;i++){
-  let o=vehicle(i===0,i?0x268352:blue,!!i);root.add(o);o.position.set(57+i*6,0,-291)
+  const car=passenger(fleet[1+i*2],fleet[1+i*2][9]),x=57+i*6
+  root.add(car.g);car.g.position.set(x,0,-291)
+  parked.push(body(x,-291,0,car.wide,car.long,0,car.height))
+ }
+ function carPose(car,s){
+  const a=pathAt(s,car.of),yaw=a.yaw+(car.dir<0?pi:0)
+  return {a,yaw,box:body(a.x,a.z,yaw,car.wide,car.long,bridge(-a.z),car.height)}
+ }
+ function placeCar(car,s,pose=carPose(car,s)){
+  const {a,yaw,box}=pose,d=-a.z
+  car.s=s;car.yaw=yaw;car.box=box
+  car.g.position.set(a.x,box.y,a.z)
+  car.g.rotation.set(car.dir*Math.atan((bridge(d+1)-bridge(d-1))*.5)*cos(a.yaw),yaw,0,'YXZ')
+ }
+ function refresh(t){
+  for(const car of cars){
+   const distance=hypot(car.box.x-t.x,car.box.z-t.z)
+   car.g.visible=distance<(gpu?225:128)
+   if(car.detail){
+    car.detail.visible=distance<(gpu?65:36)
+    car.shell.visible=!car.detail.visible
+   }
+  }
+  for(let {g,x,z,span} of blocks)g.visible=hypot(t.x-x,t.z-z)<span+(gpu?205:115)
  }
  function animate(dt,t){
+  if(!dt){
+   for(const car of cars)placeCar(car,car.s)
+   refresh(t);return
+  }
+  const playerBox=t.L?truckBody(t):null
   clock+=dt
   railway.position.set((clock*15+255)%576-154,0,-361)
   let player=locate(t.x,t.z),giveWay=yieldPoint(t)
@@ -359,14 +422,12 @@ export function cityWorld(scene,gpu){
    }
    const rate=target<car.curSpeed?9:4.5
    car.curSpeed=halt?0:dt>0?car.curSpeed+(target-car.curSpeed)*min(1,rate*dt):target
-   car.s=wrap(car.s+car.curSpeed*dir*dt)
-   let a=pathAt(car.s,of),d=-a.z
-   car.yaw=a.yaw+(dir<0?pi:0)
-   g.position.set(a.x,bridge(d),a.z)
-   g.rotation.set(dir*Math.atan((bridge(d+1)-bridge(d-1))*.5)*cos(a.yaw),car.yaw,0,'YXZ')
-   g.visible=hypot(a.x-t.x,a.z-t.z)<(gpu?225:128)
+   if(car.curSpeed>0){
+    const next=wrap(car.s+car.curSpeed*dir*dt),candidate=carPose(car,next)
+    if((playerBox&&intersects(playerBox,candidate.box))||cars.some(u=>u!==car&&u.of===of&&intersects(u.box,candidate.box)))car.curSpeed=0
+    else placeCar(car,next,candidate)
+   }
   }
-  for(let {g,x,z,span} of blocks)g.visible=hypot(t.x-x,t.z-z)<span+(gpu?205:115)
  }
- return {root,cars,animate}
+ return {root,cars,animate,solids,parked,refresh,placeCar}
 }

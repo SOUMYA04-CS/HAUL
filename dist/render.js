@@ -97,7 +97,7 @@ if(!m.visible||m.opacity===0)continue
 model.multiplyMatrices(camera.matrixWorldInverse,o.matrixWorld)
 if(!geo.boundingSphere)geo.computeBoundingSphere()
 let s=geo.boundingSphere,e=model.elements,b=s.center,d=-(b.x*e[2]+b.y*e[6]+b.z*e[10]+e[14]),r=s.radius*model.getMaxScaleOnAxis()
-if(d+r<.03||d>155)continue
+if(d+r<.03||d>155&&o.frustumCulled)continue
 let xf=e[0]*b.x+e[4]*b.y+e[8]*b.z+e[12],yf=e[1]*b.x+e[5]*b.y+e[9]*b.z+e[13]
 if(Math.abs(xf)>(d+r)*W/(2*f)+r||Math.abs(yf)>(d+r)*H/(2*f)+r)continue
 let tex=null,tw=0,th=0
@@ -138,7 +138,7 @@ if(street){
 }
 v[j+5]=D;if(tex){v[j+6]=uv[i/3*2];v[j+7]=uv[i/3*2+1]}
 }
-let len=idx?idx.length:count,op=m.opacity
+let len=Math.min(idx?idx.length:count,geo.drawRange.count),op=m.opacity
 for(let i=0;i<len;i+=3){
 let a=8*(idx?idx[i]:i),b=8*(idx?idx[i+1]:i+1),c=8*(idx?idx[i+2]:i+2),original=a
 if(v[a+5]<.025&&v[b+5]<.025&&v[c+5]<.025)continue

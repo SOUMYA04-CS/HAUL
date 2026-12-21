@@ -1,3 +1,4 @@
+import {createSkids} from './skid.js'
 import {holdCamera} from './garage.js'
 import {missionPanel,missionMarker} from './missions.js'
 import {createTracks} from './tracks.js'
@@ -14,7 +15,7 @@ import {interior} from './interior.js'
 import {model,reset,advance,clamp,start,overlaps,wheelPose} from './physics.js'
 import {ground,stage} from './render.js'
 const $=id=>document.getElementById(id),canvas=$('road'),pad=$('floor'),scene=new T.Scene()
-const marker=missionMarker(scene),tyreTracks=createTracks(scene)
+const marker=missionMarker(scene),tyreTracks=createTracks(scene),skids=createSkids(scene)
 const drawMap=navigatorMap($('mini'),$('atlas'))
 const renderer=stage(canvas,scene),camera=new T.PerspectiveCamera(34,1,.025,500)
 const {max,min,abs,sin,cos,atan,round,tan}=Math
@@ -140,7 +141,7 @@ for(let {lamp,side} of headlights){
  lamp.target.position.copy(V(side*1.87,0,-t.rear-9).applyMatrix4(t.root.matrix))
 }
 if(mode==='lane')lane.update(t)
-if(mode==='town')city.animate(0,t)
+if(mode==='town')city.refresh(t)
 marker.update(mode==='town'?job.activeTarget():null,performance.now())
 for(let u of trucks){
  let hide=camMode===2&&u===t
@@ -224,14 +225,14 @@ function resetPose(t){
 const job=missionPanel()
 function trip(auto=false,keep=false){
  job.cancel('Job cancelled: truck moved')
- tyreTracks.clear()
+ tyreTracks.clear();skids.clear()
  trucks.forEach(resetPose);spawn(truck,auto)
  if(truck.ignition==='off'&&(!keep||camMode!==2))setMode(0)
  else if(!keep||wide||focus)setMode(mode==='town'?1:0)
  wide=false;dirty=true;closePanel();pose(truck);hud()
 }
 function surface(n){
- tyreTracks.clear();choose(n,scene,renderer.gpu);resetBoth();hud()
+ tyreTracks.clear();skids.clear();choose(n,scene,renderer.gpu);resetBoth();hud()
 }
 function startEngine(){
  if(!ignite(truck))return
@@ -258,6 +259,7 @@ $('destination').onchange=()=>{$('destination').blur();trip()}
 $('pace').onchange=()=>{$('pace').blur();if(truck.ride?.auto)trip(true,true)}
 $('tour').onclick=toggleAuto
 function resetBoth(){
+skids.clear()
 if(mode==='town')$('destination').value='garage'
 for(let t of trucks){changeSignal(t,0);syncLights(t,performance.now())}
 if(mode!=='flat'){trip();return}
@@ -344,6 +346,7 @@ $('bendMode').onclick=()=>testType(true)
 let runButtons=[...document.querySelectorAll('#runs button')]
 for(let btn of runButtons)btn.onclick=()=>{
 let km=Number(btn.textContent)
+skids.clear();tyreTracks.clear()
 if(mode!=='flat')choose('flat',scene,renderer.gpu)
 trucks.forEach(t=>{resetPose(t)})
 if(focus)setMode(0)
@@ -499,7 +502,8 @@ advance(other,{gas:0,brake:0,steer:0},dt)
 for(let u of trucks){for(let w of u.wheels)wheelPose(u,w);selfCancel(u)}
 if(t.result&&old!==t.result){history.unshift({...t.result,name:t.v?'Volvo':'Eicher'});history.length=min(3,history.length)}
 if(mode==='flat'&&(x!==t.x||z!==t.z)&&overlaps(t,other)){
-settleGrip(t);Object.assign(t,{x,z,yaw,speed:0,run:null,record:null,pedal:0});notice('Truck contact · Q to shift or R to reset')}
+settleGrip(t);Object.assign(t,{x,z,yaw,speed:0,travel:0,run:null,record:null,pedal:0});notice('Truck contact · Q to shift or R to reset')}
+skids.update(t,mode)
 }
 function loop(now){
 let delta=clamp((now-time)/1000,0,renderer.gpu?.12:.285);time=now

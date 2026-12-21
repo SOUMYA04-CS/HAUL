@@ -239,6 +239,51 @@ for(let v of [false,true]){
   console.log(v?'Volvo':'Eicher',location,'stop',t.x.toFixed(1),t.z.toFixed(1),'closest traffic centres',minGap.toFixed(2))
  }
 }
+// Collisions use rendered obstacles, including the garage, stationary cars
+// and bridge rails. Empty grass beside the merge has no stop line.
+{
+ const {contact,truckBody,intersects,body}=await import('./dist/contact.js')
+ const {fleet}=await import('./dist/fleet.js')
+ for(const [name] of fleet)assert(city.cars.some(car=>car.g.name===name),name)
+ for(const car of city.cars.filter(c=>c.detail)){
+  assert(car.detail.geometry.attributes.position.count>500)
+  city.refresh(car.g.position)
+  assert(car.detail.visible&&!car.shell.visible)
+  city.refresh({x:car.box.x+90,z:car.box.z})
+  assert(!car.detail.visible&&car.shell.visible)
+ }
+ const t=model(false),world={...city,cars:[]}
+ const probe=(x,z,yaw=0)=>{Object.assign(t,{x,z,yaw});return contact(t,t,world)}
+ assert.equal(probe(-12,25,.45),undefined,'Empty shoulder at merge')
+ assert.equal(probe(-5,16,-.61),undefined,'Angled merge')
+ assert.match(probe(-25.5,193),/Obstacle/,'Back of garage')
+ assert.match(probe(57,-285),/Parked/,'Parked at station')
+ assert.equal(probe(60,-285),undefined,'Gap between parked cars')
+ assert.equal(probe(-2.38,-361),undefined,'Clear flyover')
+ assert.match(probe(-7.8,-366),/rail/)
+ assert(!intersects(body(0,0,0,1,2,8),body(0,0,0,2,2,0)))
+ // Sweep through a thin obstacle with no endpoint overlap.
+ Object.assign(t,{x:-25.5,z:205,yaw:0})
+ assert.match(contact(t,{x:-25.5,z:190,yaw:0},world),/Obstacle/)
+ const car=city.cars[2],s=car.s
+ city.placeCar(car,81)
+ for(const v of [true,false]){
+  const u=model(v)
+  // The demo must stop at a real vehicle, even in the reserved lane.
+  const lane=car.of
+  car.of=-2.38;city.placeCar(car,81)
+  Object.assign(u,pathAt(80,-2.38),{s:80,speed:10,travel:.08,auto:36,remaining:50})
+  assert.match(move(u,pathAt(68,-2.38),0),/Traffic/)
+  assert.equal(u.auto,0);assert.equal(u.travel,0);assert.equal(u.speed,0)
+  assert(!intersects(truckBody(u),car.box))
+  u.z+=.04;u.travel=-.04
+  assert.equal(move(u,pathAt(68,-2.38),0),undefined)
+  car.of=lane
+ }
+ city.placeCar(car,s)
+ console.log('Fleet, open shoulder, garage wall, station, flyover, sweep, demo and reverse passed')
+}
+
 choose('lane',scene,false)
 let m=model(false)
 node('pace').value=20
@@ -285,4 +330,33 @@ for(let v of [false,true]){
  }
  assert(q.done)
  console.log('Rig passed for',v?'Volvo':'Eicher')
+}
+
+// A rolling straight truck leaves no rubber. High slip and heavy braking
+// leave separate tyre paths, even on the elevated roadway.
+{
+ const {createSkids,skidStrength}=await import('./dist/skid.js')
+ const group=new T.Group(),skids=createSkids(group,160)
+ for(const v of [false,true]){
+  skids.clear()
+  const t=model(v)
+  Object.assign(t,{speed:22,x:-2.38,z:-360,gear:8})
+  for(let i=0;i<60;i++){advance(t,idle,dt);skids.update(t,'town')}
+  assert.equal(skids.count,0)
+  for(let i=0;i<125;i++){advance(t,{...idle,steer:1},dt);skids.update(t,'town')}
+  assert(skids.count>10)
+  const mesh=group.children[0]
+  assert(mesh.geometry.attributes.position.getY(0)>7)
+  skids.clear()
+  assert(!mesh.visible)
+  const u=model(v)
+  Object.assign(u,{speed:22,gear:8})
+  for(let i=0;i<290;i++){advance(u,{...idle,brake:1},dt);skids.update(u,'flat')}
+  assert(skids.count>0&&skids.count<=160)
+  const count=skids.count
+  u.speed=0;u.travel=0
+  assert.equal(skidStrength(u,false),0)
+  skids.update(u,'flat');assert.equal(skids.count,count)
+ }
+ console.log('Front slip, rear brake scrub, bridge elevation and skid buffer passed')
 }

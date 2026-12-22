@@ -6,16 +6,19 @@ import {suspend} from './course.js'
 // share vertical load via a pitch DOF. Cab mounts respond independently.
 export const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
 const {abs,min,max,cos,sin,tan,atan,sign,exp}=Math
+const tare=v=>v?13800:14200
 export function model(v){
 let axes=v?[1.48,3.49,6.04,7.48]:[1.48,3.56,7.02,8.46,9.90],rear=v?6.76:8.46
 return {v,axes,L:v?8.91:11.79,R:v?.553:.52,rear,wheelbase:rear-(axes[0]+axes[1])/2,
-tareMass:v?13800:14200,liftThreshold:10000,liftMax:.098,
+tareMass:tare(v),liftThreshold:10000,liftMax:.098,
 power:v?559000:455000,traction:v?85200:77400,
 brakeForce:v?148000:174000,response:v?.122:.174,delay:v?.08:.128,
 cg:v?1.49:1.62,load:v?.43:.39,
 ...reset(v)}
 }
-export function reset(v,setup={}){return {ignition:'running',crank:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,payload:setup.payload??(v?10000:16000),mass:setup.mass??(v?23800:30200),...instruments(v),
+export function reset(v,setup={}){
+const payload=setup.payload??(v?10000:0)
+return {ignition:'running',crank:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'
@@ -74,7 +77,8 @@ t.pedal+=(throttle-t.pedal)*(1-exp(-dt/.118))
 t.applied=brake>.01?t.applied+dt:0
 t.brake+=((t.applied>t.delay?brake:0)-t.brake)*(1-exp(-dt/t.response))
 let drive=t.fuel?powertrain(t,km,dt):0
-const braking=t.brake*t.brakeForce
+// The same brake hardware can exceed road grip with an empty Eicher.
+const braking=t.brake*(v?t.brakeForce:min(t.brakeForce,mass*9.81*(t.ride?.61:.68)))
 const {drift,loss}=grip(t,drive,braking,dt),ay=t.ay
 let resistance=a>.0001?mass*(9.81*.0075+loss+(t.gear?1-t.pedal:0)*min(.21,a*.1))+4.25*a*a:0
 if(a>.01||drive>0)resistance+=mass*9.81*t.grade*dir
@@ -137,9 +141,14 @@ export function toggleLiftAxle(t){
  t.liftGoal=t.liftGoal?0:1
 }
 export function advanceLiftAxle(t,dt){
- if(t.v||t.ignition!=='running'||t.lift===t.liftGoal)return
- const step=1.35*dt
- t.lift=t.liftGoal?min(1,t.lift+step):max(0,t.lift-step)
+ if(t.v||t.ignition!=='running')return
+ // Dedicated suspension reservoir, separate from brake air. The small
+ // lift actuator takes less air than refilling both support bellows.
+ t.liftAir=min(8.5,t.liftAir+dt*(.105+.08*t.rev))
+ if(t.lift===t.liftGoal)return
+ const old=t.lift,step=1.35*dt*min(1,t.liftAir/5)
+ t.lift=t.liftGoal?min(1,old+step):max(0,old-step)
+ t.liftAir=max(0,t.liftAir-abs(t.lift-old)*(t.liftGoal?.48:1.15))
 }
 
 // Ackermann wheel pointing and wheel-specific rolling distances.
@@ -148,7 +157,11 @@ const rack=tan(t.angle)/t.wheelbase
 const along=1-w.s*1.062*rack
 const across=w.i<2?(t.rear-w.z)*rack:0
 w.heading=-atan(across/along)
-// Lifted pusher axle clears the road so it does not spin with travel.
-if(!t.v&&w.i===2&&t.lift>0)return
+// Raised twins freewheel only after a brush on their own side.
+if(!t.v&&w.i===2&&t.lift>0){
+ const turn=t.ride?.w[2*w.i+(w.s>0?1:0)].brushTurn||0
+ w.phase=((w.phase||0)-turn)%(2*Math.PI)
+ return
+}
 w.phase=((w.phase||0)-t.travel*Math.hypot(along,across)/t.R)%(2*Math.PI)
 }

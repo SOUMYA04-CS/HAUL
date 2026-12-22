@@ -128,7 +128,7 @@ export function place(t){
  t.updateLiftAxle?.()
  for(let [i,w] of t.wheels.entries()){
   if(!t.v&&w.i===2&&t.lift>0){
-   w.guard.position.y=w.pivot.rotation.z=0
+   w.guard.position.y=.018*t.lift;w.pivot.rotation.z=0
    w.pivot.position.y=t.R+t.lift*t.liftMax
    if(w.beam){w.beam.position.y=w.pivot.position.y;w.beam.rotation.z=0}
    continue

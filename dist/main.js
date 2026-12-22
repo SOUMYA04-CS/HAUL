@@ -520,6 +520,7 @@ $('direction').textContent=t.dir<0?'M1':'R'
   if(!t.v){
    $('cargo').disabled=!!t.speed
    $('cargo').value=t.payload
+   $('liftAir').textContent=t.liftAir.toFixed(1)+' bar'
    $('cargoValue').textContent=t.payload/1000+' t'
    $('cargoHint').textContent=t.speed?'Stop to adjust cargo':'Lower axle at '+t.liftThreshold/1000+' t or more'
   }
@@ -590,7 +591,7 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt)
  skids.update(t,mode)
  }
 function idleReadout(t){
- return [fuelText(t),temperature(t),t.air.toFixed(1),t.tyreScreen.material.map.version].join()
+ return [fuelText(t),temperature(t),t.air.toFixed(1),t.liftAir.toFixed(1),t.tyreScreen.material.map.version].join()
 }
 function loop(now){
  let delta=clamp((now-time)/1000,0,renderer.gpu?.12:.285);time=now

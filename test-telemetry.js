@@ -16,6 +16,12 @@ for(const v of [false,true]){
  t.ignition='running'
  for(let i=0;i<120;i++)advance(t,{...gas,gas:0},dt)
  assert(Math.abs(30-t.fuel-t.idleBurn)<1e-7)
+ if(!v){
+  assert.equal(t.payload,0);assert.equal(t.mass,t.tareMass)
+  const light=fuelRate(t,60/3.6,0)
+  setLoad(t,16000)
+  assert(fuelRate(t,60/3.6,0)>light)
+ }
  const speed=60/3.6,start=t.fuel,cold=t.tyres[0][0].bar
  t.pedal=.2;t.rev=.6;t.rpm=1400
  for(let i=0;i<7200;i++)updateInstruments(t,dt,speed,0)
@@ -33,6 +39,44 @@ for(const v of [false,true]){
  assert.equal(t.speed,0);assert.equal(t.fuel,0)
  console.log(v?'Volvo':'Eicher','idle, 1 km cruise, acceleration, hill, dry tank, pressure and temperature passed')
 }
+{
+ const t=model(false),brakeTank=t.air,full=t.liftAir
+ toggleLiftAxle(t)
+ assert(!axleOverloaded(t))
+ for(let i=0;i<120;i++)advanceLiftAxle(t,dt)
+ assert.equal(t.lift,1)
+ const up=t.liftAir
+ assert(up<full)
+ toggleLiftAxle(t)
+ for(let i=0;i<120;i++)advanceLiftAxle(t,dt)
+ assert.equal(t.lift,0)
+ assert(t.liftAir<up)
+ assert.equal(t.air,brakeTank)
+ for(let i=0;i<2400;i++)advanceLiftAxle(t,dt)
+ assert.equal(t.liftAir,full)
+}
+// Only one inner dual hits the rock. The other side must stay still.
+// Try a hole, a low bump and a rock either side of the clearance.
+for(const dir of [-1,1])for(const cm of [-15,5,9.7,10,18]){
+ const t=model(false)
+ t.x=t.z=0
+ toggleLiftAxle(t)
+ for(let i=0;i<120;i++)advanceLiftAxle(t,dt)
+ let h=cm/100
+ const q=linkRide(t,(x,z)=>Math.abs(z+1.44)<.4&&Math.abs(x-.746)<.05?h:0)
+ const right={i:2,s:1,z:t.axes[2],phase:0},left={...right,s:-1}
+ t.travel=dir*dt*6
+ for(let i=0;i<10;i++){suspend(t,dt);wheelPose(t,right);wheelPose(t,left)}
+ assert.equal(left.phase,0)
+ if(h>t.liftMax){
+  assert(right.phase*dir<0&&Math.abs(right.phase)<.32*10*Math.abs(t.travel)/t.R)
+ }else assert.equal(right.phase,0)
+ assert.equal(q.peak,0)
+ h=0
+ for(let i=0;i<120;i++){suspend(t,dt);wheelPose(t,right)}
+ assert.equal(q.w[5].brushSpeed,0)
+}
+console.log('Empty startup, reservoir draw and recharge, per-side brush spin and decay passed')
 // Isolate the pusher so there is no input from the other four axles.
 for(const cm of [-15,5,30]){
  const t=model(false)
@@ -60,6 +104,7 @@ for(const cm of [-15,5,30]){
 for(const dir of [-1,1]){
  const t=model(false)
  t.dir=dir
+ setLoad(t,16000)
  t.ignition='off'
  toggleLiftAxle(t);assert.equal(t.liftGoal,0)
  t.ignition='running'
@@ -88,6 +133,6 @@ for(const dir of [-1,1]){
  setLoad(t,0);assert.equal(t.payload,10000)
  Object.assign(t,reset(false))
  assert.equal(t.lift,0);assert.equal(t.liftGoal,0)
- assert.equal(t.mass,t.tareMass+t.payload);assert(t.payload>=t.liftThreshold)
+ assert.equal(t.mass,t.tareMass+t.payload);assert.equal(t.payload,0)
 }
 console.log('Manual lift, isolated pothole and rocks, load transfer, overload lock and release passed')

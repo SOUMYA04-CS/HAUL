@@ -217,6 +217,28 @@ function mount(q,key,target,speed,k,d,h){
  q[v]+=h*(k*k*(target-q[key])+2*k*d*(speed-q[v]))
  q[key]+=h*q[v]
 }
+// A brush can turn a raised tyre without extending the suspension or
+// supporting chassis weight. Integrate a short, damped spin on each side.
+function brush(t,q,w,outer,inner,dt){
+ // Test both tyre tracks against the pitched, rolled frame, including
+ // the tread arc sampled below. A depression alone cannot drive a wheel.
+ const bottom=t.lift*t.liftMax+q.y+w.a*q.p+(t.L*.512-w.z)*t.pitch
+ const slope=w.side*(q.r+t.roll*.72)
+ const overlap=max(outer-max(0,bottom+1.062*slope),inner-max(0,bottom+.746*slope))
+ const hit=overlap>0&&t.travel!==0
+ const rate=hit?22:9
+ const target=hit?t.travel/(dt*t.R)*min(.32,.09+4*overlap):0
+ w.brushSpeed=target+((w.brushSpeed||0)-target)*Math.exp(-rate*dt)
+ if(abs(w.brushSpeed)<.01)w.brushSpeed=0
+ w.brushTurn=w.brushSpeed*dt
+}
+// Polytropic air spring with a levelled ride height. The effective gas
+// volume includes the end chambers. The bump stops limit deep compression.
+function airForce(t,gap,rel){
+ const k=69+22*t.payload/24000
+ const height=.32,gamma=1.3
+ return k*height/gamma*((height/max(.16,height-gap))**gamma-1)+5.85*rel
+}
 export function suspend(t,dt){
  let q=t.ride,c=cos(t.yaw),s=sin(t.yaw),arm=q.cg-1.24,v=t.v
  q.progress=-t.z+t.rear*c
@@ -224,15 +246,20 @@ export function suspend(t,dt){
  // rear axles carry load, even over rocks taller than the lift stroke.
  const raised=!v&&t.lift>0
  for(let w of q.w){
-  if(raised&&w.i===2){w.road=w.support=0;continue}
   let l=t.rear-w.z,x=t.x+w.side*1.062*c-s*l,d=-t.z+w.side*1.062*s+c*l
-  let road=-1
+  let road=-1,inner=-1
   for(let i=-3;i<=3;i++){
    let a=.122*i,u=x-a*s,b=d+c*a,g=t.R-Math.sqrt(t.R*t.R-a*a)
    road=max(road,(q.heightAt?q.heightAt(u,-b):height(u,b))-g)
-   if(w.i>=2)road=max(road,(q.heightAt?q.heightAt(u-c*w.side*.316,-(b-s*w.side*.316)):height(u-c*w.side*.316,b-s*w.side*.316))-g)
+   if(w.i>=2)inner=max(inner,(q.heightAt?q.heightAt(u-c*w.side*.316,-(b-s*w.side*.316)):height(u-c*w.side*.316,b-s*w.side*.316))-g)
   }
-  w.road=road
+  w.road=max(road,inner)
+  if(raised&&w.i===2){
+   w.support=0
+   brush(t,q,w,road,inner,dt)
+   continue
+  }
+  if(!v&&w.i===2)w.brushSpeed=w.brushTurn=0
   w.support=raised&&w.i>2?w.weight*1.5:w.weight
  }
  let h=dt*.5,energy=0
@@ -241,7 +268,8 @@ export function suspend(t,dt){
   for(let w of q.w){
    if(!w.support)continue
    let gap=w.y-q.y-w.a*q.p-w.b*q.r,rel=w.v-q.vy-w.a*q.vp-w.b*q.vr,mu=w.i<2?.084:.115
-   let f=(v?121:90)*gap+(v?8.6:6.22)*rel+640*max(0,gap-.091)+420*min(0,gap+.127)
+   let f=!v&&w.i===2?airForce(t,gap,rel):(v?121:90)*gap+(v?8.6:6.22)*rel
+   f+=640*max(0,gap-.091)+420*min(0,gap+.127)
    let n=max(-9.81*(1+mu),(v?510:430)*(w.road-w.y)-3.4*w.v)
    w.v+=h*(n-f)/mu;w.y+=h*w.v
    if(w.y<w.road-.045){w.y=w.road-.045;w.v=max(0,w.v)}

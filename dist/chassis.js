@@ -89,6 +89,64 @@ let m=canvas(128,128,(c,W,H)=>{let l=c.createRadialGradient(64,64,1,64,64,64);l.
 return m}
 let tireSh=shadow(1,1,.84),shadowBody=shadow(1,1,.64),softer=shadow(1,1,.26)
 function shade(g,m,x,z,w,h){let o=decal(g,m,x,.009,z,w,h);o.rotation.x=-pi/2;o.renderOrder=-1;o.userData.floor=true;return o}
+// Suspension reservoir on the right frame rail, with retaining straps,
+// rounded end caps, drain, supply line and a cross-feed to the far bag.
+function airTank(p,z){
+ const tank=group(p,.93,.796,z),alloy=mat(0x778595,.36,.55)
+ const hose=mat(0x227aa2,.54),brass=mat(0xd29541,.37,.54)
+ cyl(tank,alloy,0,0,0,.169,.58,'z',32)
+ for(const s of both){
+  mesh(tank,new T.SphereGeometry(1,24,12),alloy,0,0,s*.29).scale.set(.169,.169,.088)
+  tor(tank,steel,0,0,s*.284,.169,.005,'z')
+  cyl(tank,black,0,0,s*.193,.177,.055,'z',32)
+  cyl(tank,rim,0,0,s*.193,.18,.031,'z',32)
+  box(tank,iron,-.224,0,s*.193,.18,.11,.064)
+  cyl(tank,brass,0,0,s*.38,.026,.046,'z',6)
+ }
+ cyl(tank,brass,0,-.182,0,.019,.039,'y',6)
+ tor(tank,steel,0,-.22,0,.024,.004)
+ label(tank,'AIR',.171,0,0,.19,.068,pi/2,'#edf4f9','#293a48')
+ path(tank,hose,[[0,0,.4],[0,0,.43],[0,.19,.46],[0,.245,.5],[0,.245,.61]],.012)
+ path(tank,hose,[[0,.245,.61],[-1.86,.245,.61]],.013)
+ for(const x of [0,-1.86]){
+  cyl(tank,brass,x,.218,.61,.021,.066,'y',6)
+  cyl(tank,hose,x,.193,.61,.012,.04)
+ }
+}
+// The upper plate is bolted to the frame. Scale a two-lobe rubber profile
+// between plates and move the lower saddle with the axle on this side.
+function airSpring(p,s,z){
+ const x=s*.93,top=.955,full=.197,offset=.88
+ const seat=group(p.parent,x,top,z-offset)
+ box(p,iron,s*.785,top+.044,z-offset,.56,.052,.28,.012)
+ cyl(p,steel,x,top+.014,z-offset,.15,.028,'y',24)
+ for(const j of both)cyl(p,rim,s*1.065,top+.045,z-offset+.088*j,.017,.024,'x',6)
+ const profile=[[.103,-1],[.127,-.96],[.143,-.84],[.147,-.74],[.143,-.63],[.13,-.56],[.113,-.51],[.113,-.49],[.13,-.44],[.143,-.37],[.147,-.26],[.143,-.16],[.127,-.04],[.103,0]]
+ const bag=group(seat)
+ bag.name='Pusher bellows '+(s<0?'left':'right')
+ mesh(bag,new T.LatheGeometry(profile.map(a=>new T.Vector2(...a)),32),wall,0,0,0)
+ cyl(bag,steel,0,-.5,0,.12,.055,'y',24)
+ bake(bag)
+ const saddle=group(seat)
+ cyl(saddle,steel,0,-.012,0,.145,.024,'y',24)
+ box(saddle,iron,-s*.19,-.062,0,.56,.081,.18,.012)
+ cyl(saddle,rim,s*.092,-.061,0,.027,.016,'x',6)
+ bake(saddle)
+ // Inboard trailing arm clears the inner twin tyre.
+ const arm=group(seat,-s*.42,0,0)
+ box(arm,iron,0,-.085,offset/2,.098,.102,offset,.014).rotation.x=Math.atan(.17/offset)
+ cyl(arm,steel,0,-.17,offset,.095,.112,'x',18)
+ bake(arm)
+ return {update(t){
+  const q=t.ride,w=q?.w[s<0?4:5]
+  const axle=t.lift>0?t.lift*t.liftMax:(w?w.y-q.y-w.a*q.p-w.b*q.r:0)
+  const stroke=Math.min(full-.055,Math.max(-.105,axle))
+  const bulge=1+.095*stroke/t.liftMax
+  bag.scale.set(bulge,full-stroke,bulge)
+  saddle.position.y=stroke-full
+  arm.position.y=saddle.position.y-.062
+ }}
+}
 export function chassis(t,p){
 const {v,L,axes,R,origin:root,paint}=t
 t.wheels=[]
@@ -108,15 +166,12 @@ let guard=group(mount,s*.963,0,z)
 t.wheels.push({pivot,spin,i,z,s,low,wh,guard,beam:s<0?beam:null})
 const sh=shade(root,tireSh,s*(dual?.907:1.06),z,dual?1.18:.66,1.22)
 if(isLift)liftParts.shadows.push(sh)
-for(let j=0;j<4;j++)box(beam,iron,s*.598,.665-R+j*.028,0,.135,.022,.88-j*.135)
 if(isLift){
- // Pneumatic lift-axle air bellows sitting between the axle bracket and chassis rail.
- const bag=cyl(mount,black,s*.598,.83,z-.24,.105,.236,'y',18)
- cyl(mount,steel,s*.598,.96,z-.24,.118,.024,'y',18)
- cyl(beam,steel,s*.598,.70-R,-.24,.118,.024,'y',18)
- liftParts.bellows.push(bag)
+ liftParts.bellows.push(airSpring(p,s,z))
+}else{
+ for(let j=0;j<4;j++)box(beam,iron,s*.598,.665-R+j*.028,0,.135,.022,.88-j*.135)
+ line(p,steel,[s*.65,.58,z],[s*.65,1,z+.26],.043)
 }
-line(p,steel,[s*.65,.58,z],[s*.65,1,z+.26],.043)
 if(i>0){
 if(!t.fmx){
 let m=dual?rubber:iron
@@ -129,16 +184,17 @@ bake(guard)
 }
 }bake(beam)}
 if(liftParts){
+ airTank(p,axes[2]-1.49)
  for(const sh of liftParts.shadows)sh.material=sh.material.clone()
  // The body and wheel origin share rest coordinates. In the raised
  // position the entire rig inherits frame pitch, roll and heave.
  const body=p.parent
  t.updateLiftAxle=()=>{
-  const l=t.lift,dy=l*t.liftMax,sc=1-l*.22
+  const l=t.lift,sc=1-l*.22
   const parent=l>0?body:root
   if(liftParts.rig.parent!==parent)parent.add(liftParts.rig)
   for(const sh of liftParts.shadows){sh.scale.set(1.18*sc,1.22*sc,1);sh.material.opacity=Math.max(.28,1-l*.62)}
-  for(const bag of liftParts.bellows){bag.scale.y=.236-dy;bag.position.y=.83+dy*.5}
+  for(const spring of liftParts.bellows)spring.update(t)
  }
  t.updateLiftAxle()
 }
@@ -149,13 +205,20 @@ box(p,deep,s*.56,.932,L/2,.06,.162,L-.5)
 box(p,steel,s*.58,1.112,L/2,.07,.051,L-.62)
 }
 let mid=(axes[1]+axes[2])*.5,w=axes[2]-axes[1]-1.38
+const railMid=mid,railLength=w+.18
+if(!v){
+ const space=s>0?1.22:.46
+ mid-=space/2;w-=space
+}
 box(p,s===1?iron:steel,s*.881,.78,mid,.578,.633,w,.095)
 for(let k of [-.32,.32])box(p,black,s*.891,.786,mid+w*k,.591,.65,.077,.02)
 cyl(p,black,s*1.147,.934,mid-w*.23,.067,.079,'x')
 for(let z of [mid-.32*w,mid+.32*w]){
 box(p,steel,s*1.187,.705,z,.059,.79,.088)
 for(let y of [.45,.83])cyl(p,black,s*1.234,y,z,.016,.04,'x',6)}
-for(let y of [.451,.839])box(p,rim,s*1.214,y,mid,.051,.083,w+.18,.012)
+box(p,rim,s*1.214,.839,mid,.051,.083,w+.18,.012)
+box(p,rim,s*1.214,.451,railMid,.051,.083,railLength,.012)
+if(!v)line(p,steel,[s*.54,.89,axes[2]-.67],[s*1.2,.451,axes[2]-.67],.052,.063)
 if(!t.fmx){
 box(p,black,s*.89,.882,2.52,.59,.546,.468,.04)
 for(let y of [.79,.875,.96])box(p,iron,s*1.19,y,2.52,.012,.022,.39)

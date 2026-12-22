@@ -336,3 +336,5 @@ body:has(#tests:not([hidden])) #job{display:none}
 #cargoHint{color:#b6cbd6}
 #cargo{grid-column:1/-1;width:100%;height:26px;margin:0;accent-color:#52d9bf;touch-action:none}
 #cargoPanel #overload:not([hidden]){grid-column:1/-1;position:static;transform:none;justify-content:space-between;gap:5px;padding:6px 8px;font-size:13px;margin:0 0 4px}
+.airReadout{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;margin:0 0 5px;color:#b6cbd6;font-size:12px}
+#liftAir{color:#74e5ce;font-variant-numeric:tabular-nums}

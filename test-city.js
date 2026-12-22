@@ -6,7 +6,7 @@ import {mode,choose,spawn,ignite,demoExit,before,move,city,lane} from './dist/dr
 import {model,advance,toggleLiftAxle,setLoad} from './dist/physics.js'
 import {shiftGear,neutralGear,gears} from './dist/drivetrain.js'
 import {exitPose,exitLength,onApron,linkHeight} from './dist/garage.js'
-import {locate,bridge,pathAt,total,wrap} from './dist/course.js'
+import {locate,bridge,pathAt,total,wrap,CYCLE} from './dist/course.js'
 import {updateMud,isOnOffroadDirt} from './dist/tracks.js'
 const ctx={fillRect(){},strokeRect(){},fillText(){},putImageData(){},createImageData(w,h){return {data:new Uint8ClampedArray(4*w*h)}}}
 let nodes={},node=id=>nodes[id]||=( {classList:{toggle(){}},setAttribute(){},dataset:{} } )
@@ -131,6 +131,18 @@ for(let v of [false,true]){
   assert(t.ride&&t.ride.link&&t.ride.travel>.05&&t.ride.peak>.03,'Expected rough-road suspension motion')
   console.log(v?'Volvo':'Eicher',auto?'auto':'manual','garage merge',t.z.toFixed(2),(t.speed*3.6).toFixed(2),'km/h travel mm',Math.round(t.ride.travel*1000))
   for(let i=0;i<1500;i++)drive()
+  // Empty and laden trucks can reach the first signal on different phases.
+  // The demo must reach the junction on time, then move on after green.
+  if(auto&&t.z>=-100){
+   const signal=city.signals.find(l=>l.sig.type==='traffic')
+   const gap=signal.sig.s-t.s-t.rear
+   assert(gap>0&&gap<9&&t.auto,'Demo stalled before the first signal')
+   for(let i=0;i<CYCLE/dt&&t.z>=-100;i++){
+    const red=signal.phase==='red'
+    drive()
+    if(red)assert(t.s+t.rear<signal.sig.s)
+   }
+  }
   assert(t.z< -100)
  }
  let t=model(v)
@@ -661,9 +673,11 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  lever.reset()
  console.log('Steering clearance and',slots.size,'lever positions passed')
  if(!v){
+  const bags=['left','right'].map(side=>body.getObjectByName('Pusher bellows '+side))
+  const extended=bags[0].scale.y
   setLoad(t,8000);toggleLiftAxle(t)
   const raised=ride(t,30)
-  let peak=0
+  let peak=0,brush=0
   for(let i=0;i<1800;i++){
    advance(t,idle,dt)
    t.frame.rotation.set(0,0,0);t.cab.rotation.set(0,0,0);t.cab.position.y=1.38
@@ -675,13 +689,17 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
     assert.equal(w.pivot.position.y,t.R+t.liftMax)
     assert.equal(w.pivot.rotation.z,0)
     assert.equal(raised.w[j].support,0)
+    assert(bags[j-4].scale.y<extended*.55)
+    if(raised.progress-t.axes[2]<27)assert.equal(raised.w[j].brushTurn,0)
+    else brush+=Math.abs(raised.w[j].brushTurn)
    }
    peak=Math.max(peak,Math.abs(raised.w[6].y))
   }
-  assert(peak>.04)
+  assert(peak>.04&&brush>0)
   toggleLiftAxle(t)
   for(let i=0;i<120;i++)advance(t,idle,dt)
   place(t)
+  assert(bags.every(b=>Math.abs(b.scale.y-extended)<.001))
   assert.equal(t.wheels[4].pivot.parent.parent,t.origin)
   assert.equal(t.wheels[4].pivot.position.y,t.R+raised.w[4].y)
   t.speed=0;setLoad(t,16000)

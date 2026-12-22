@@ -147,6 +147,8 @@ export function buildEicherInterior(t,cab){
  const consoleCenter=group(cab,-.033,2.184,.81);consoleCenter.rotation.y=.245
  const switchDefs=[
   {key:'fan',x:-.168,label:'FAN',col:0x38bdf8,action:'fan'},
+  {key:'exh',x:-.112,label:'EXH',col:0xfbbf24,action:'exhaust'},
+  {key:'diff',x:-.056,label:'DIFF',col:0xf97316,action:'diff'},
   {key:'hazard',x:0,label:'▲',col:0xff3b2f,action:'hazard'},
   {key:'axle',x:.112,label:'AXLE',col:0xf59e0b,action:'axle'},
   {key:'dome',x:.168,label:'☼',col:0xfde68a,action:'dome'}
@@ -221,17 +223,17 @@ export function updateEicherInterior(t,dt,now){
   t.steeringSlide.position.set(0,r*.833,r*.553)
  }
  // Pedals (clutch, brake, accelerator)
- t.eicherPedals.clutch.rotation.x=(t.clutch||0)*.28
- t.eicherPedals.brake.rotation.x=(t.brake||0)*.26
+ t.eicherPedals.clutch.rotation.x=(t.clutchPedal??t.clutch??0)*.28
+ t.eicherPedals.brake.rotation.x=(t.brakeDemand??t.brake??0)*.26
  t.eicherPedals.pedal.rotation.x=(t.pedal||0)*.28
 
- // Handbrake lever animation
- const hbGoal=t.handbrake?1:0
+ // Handbrake lever animation (manual park or emergency spring brake)
+ const hbGoal=t.handbrake||t.springBrake?1:0
  t.handbrakeAnim+=(hbGoal-(t.handbrakeAnim||0))*Math.min(1,dt*14)
  if(t.handbrakePivot)t.handbrakePivot.rotation.x=t.handbrakeAnim*.56
 
  // Ignition key animation
- const keyGoal=t.ignition==='starting'?1.35:t.ignition==='running'?.9:t.acc?.45:0
+ const keyGoal=t.ignition==='starting'?1.35:t.ignition==='running'?.9:t.ignition==='stalled'||t.acc?.45:0
  t.keyAnim+=(keyGoal-(t.keyAnim||0))*Math.min(1,dt*16)
  if(t.ignitionKey)t.ignitionKey.rotation.x=t.keyAnim
 
@@ -240,7 +242,7 @@ export function updateEicherInterior(t,dt,now){
  if(t.signalStalk)t.signalStalk.rotation.z=(t.signal===2?0:(t.signal||0))*.14
 
  // Dashboard switches & indicator lights
- const powered=t.ignition==='running'||t.acc
+ const powered=t.ignition==='running'||t.ignition==='stalled'||t.acc
  if(t.dashSwitches){
   const setLit=(key,on,intensity=1.2)=>{
    const sw=t.dashSwitches[key];if(!sw)return
@@ -248,6 +250,8 @@ export function updateEicherInterior(t,dt,now){
    sw.mat.emissiveIntensity=on?intensity:0
   }
   setLit('fan',powered&&(t.fanSpeed||0)>0)
+  setLit('exh',powered&&!!t.exhaustBrake)
+  setLit('diff',powered&&!!t.diffLock)
   setLit('hazard',t.signal===2&&(t.flags&1),1.5)
   setLit('dome',!!t.domeLight,1.3)
   setLit('axle',powered&&(t.lift||0)>.5)

@@ -1,15 +1,87 @@
+import {getSpec,sampleTorqueCurve} from './specs.js'
+
+const {abs,min,max,exp}=Math
+
 // Redline road speeds (km/h) in each forward gear. Gameplay tuning.
 export const gears=v=>v?volvo:eicher
 const eicher=[14,22,33,46,61,77,94,110,124],volvo=[13,19,26,34,43,53,64,76,89,103,118,134]
 export const gearFor=(v,km)=>gears(v).findIndex(limit=>km<=limit*.94)+1||gears(v).length
-export const displayGear=t=>t.ignition!=='running'?'P':!t.gear?'N':t.dir<0?'R':'M'+t.gear
+export const displayGear=t=>t.ignition==='off'||t.ignition==='starting'?'P':!t.gear?'N':t.dir<0?'R':'M'+t.gear
+
+export function initDrivetrain(v){
+ const spec=getSpec(v)
+ return {
+  manualClutch:false,
+  clutchInput:0,
+  clutchPedal:0,
+  clutch:0,
+  clutchEngagement:1,
+  clutchSlip:0,
+  clutchTemp:32,
+  clutchWear:0,
+  stalled:false,
+  stallTimer:0,
+  stallCount:0,
+  grind:0,
+  gearboxWear:0,
+  gearPopped:false,
+  boost:0,
+  engineLoad:0,
+  lugging:0,
+  engineWear:0,
+  engineBrake:0,
+  engineBrakeGear:0,
+  exhaustBrake:false,
+  diffLock:false,
+  engineBrakeForce:0,
+  rpm:spec.idleRpm
+ }
+}
+
+// Smooth S-curve clutch biting point mapping: pedal=1 (pressed) -> 0 (disengaged), pedal=0 (released) -> 1 (coupled).
+export function clutchBite(pedal,spec){
+ if(pedal>=spec.clutchBiteStart)return 0
+ if(pedal<=spec.clutchBiteEnd)return 1
+ const u=(spec.clutchBiteStart-pedal)/(spec.clutchBiteStart-spec.clutchBiteEnd)
+ return u*u*(3-2*u)
+}
+
+function canShiftCheck(t,targetGear,targetDir){
+ const spec=getSpec(t.v),km=abs(t.speed)*3.6,limits=gears(t.v)
+ if(targetDir!==t.dir&&abs(t.speed)>spec.reverseEngageMaxMs){
+  if(abs(t.speed)>1.4){
+   t.grind=.38
+   t.gearboxWear=min(1,(t.gearboxWear||0)+.014)
+  }
+  return 'Stop before selecting reverse'
+ }
+ if(t.manualClutch&&km>1.5&&targetGear>0){
+  const limit=targetDir<0?spec.reverseMaxSpeed:limits[targetGear-1]
+  const syncRpm=(km/limit)*spec.redlineRpm
+  const rpmGap=abs((t.rpm||0)-syncRpm)
+  if((t.clutchPedal||0)<.45&&rpmGap>340){
+   t.grind=.42
+   t.gearboxWear=min(1,(t.gearboxWear||0)+.016)
+   return 'Grind! Press clutch or rev-match'
+  }
+  if((t.clutchPedal||0)<.45&&rpmGap>150){
+   t.grind=.18
+   t.gearboxWear=min(1,(t.gearboxWear||0)+.004)
+  }
+ }
+ return ''
+}
+
 export function shiftGear(t,delta){
- if(t.ignition!=='running')return 'Start the engine first'
+ if(t.ignition!=='running'&&t.ignition!=='stalled')return 'Start the engine first'
  if(t.dir<0)return 'Select forward first'
- const km=Math.abs(t.speed)*3.6,limits=gears(t.v)
+ const km=abs(t.speed)*3.6,limits=gears(t.v)
  // Re-engaging upward from neutral while moving picks a matching gear automatically.
  if(!t.gear&&delta>0&&km>1){
-  t.gear=gearFor(t.v,km);t.shift=t.v?.19:.24
+  const match=gearFor(t.v,km)
+  const err=canShiftCheck(t,match,1)
+  if(err)return err
+  t.gear=match;t.shift=(t.v?.19:.24)*(1+(t.gearboxWear||0)*.65)
   return ''
  }
  let next=t.gear+delta
@@ -17,44 +89,189 @@ export function shiftGear(t,delta){
  if(next>limits.length)return 'Top gear'
  if(next&&km>limits[next-1]*1.035){
   if(delta<0){
+   // Preserve forceful downshift engine braking when clutch is used or in auto-clutch
+   if(t.manualClutch&&(t.clutchPedal||0)<.45&&abs(t.rpm-(km/limits[next-1])*getSpec(t.v).redlineRpm)>500){
+    t.grind=.42;t.gearboxWear=min(1,(t.gearboxWear||0)+.016)
+    return 'Grind! Press clutch or rev-match'
+   }
    t.engineBrake=1.8
    t.engineBrakeGear=next
+   if(km>limits[next-1]*1.22)t.gearboxWear=min(1,(t.gearboxWear||0)+.008)
    return 'Too fast for M'+next+' · Engine braking'
   }
   return 'Too fast for M'+next
  }
+ const err=canShiftCheck(t,next,1)
+ if(err)return err
  t.engineBrake=0
- t.gear=next;t.shift=t.v?.19:.24
+ t.gear=next;t.shift=(t.v?.19:.24)*(1+(t.gearboxWear||0)*.65)
  return ''
 }
+
 export function neutralGear(t){
- if(t.ignition!=='running')return 'Start the engine first'
- const km=Math.abs(t.speed)*3.6
+ if(t.ignition!=='running'&&t.ignition!=='stalled')return 'Start the engine first'
+ const km=abs(t.speed)*3.6
  if(!t.gear){
   if(t.dir<0){
    if(km>.07)return 'Stop before selecting reverse'
+   const err=canShiftCheck(t,1,-1)
+   if(err)return err
    t.gear=1
   }else{
-   t.gear=km>1?gearFor(t.v,km):1
+   const match=km>1?gearFor(t.v,km):1
+   const err=canShiftCheck(t,match,1)
+   if(err)return err
+   t.gear=match
   }
-  t.shift=t.v?.19:.24
+  t.shift=(t.v?.19:.24)*(1+(t.gearboxWear||0)*.65)
   return ''
  }
- t.gear=0;t.shift=t.v?.14:.18
+ t.gear=0;t.shift=(t.v?.14:.18)*(1+(t.gearboxWear||0)*.5)
  return ''
 }
-export function powertrain(t,km,dt){
- const idle=t.v?585:695,red=t.v?2100:2250
- const limit=!t.gear?0:t.dir<0?14:gears(t.v)[t.gear-1]
- t.shift=Math.max(0,t.shift-dt)
+
+export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
+ const spec=getSpec(t.v),limits=gears(t.v)
+ const idle=spec.idleRpm,red=spec.redlineRpm
+ const limit=!t.gear?0:t.dir<0?spec.reverseMaxSpeed:limits[t.gear-1]
+ t.shift=max(0,(t.shift||0)-dt)
+ t.grind=max(0,(t.grind||0)-dt)
+ t.gearPopped=false
+
  const frac=limit?km/limit:0
  t.rev=frac
- const connected=limit&&t.shift===0
- const target=connected?Math.max(idle+t.pedal*300,frac*red):idle+t.pedal*(red-idle)*(t.shift?.28:1)
- t.rpm+=(Math.min(red*1.04,target)-t.rpm)*(1-Math.exp(-dt*9))
- if(!connected)return 0
- const torque=Math.min(1,.32+frac*1.65)
- const launch=t.gear<3||t.dir<0?1:torque
- const pull=Math.min(t.traction,t.power*.9/Math.max(1,limit/3.6*.66,km/3.6))
- return t.pedal*pull*launch*Math.max(0,Math.min(1,(limit-km)/1.45))
+
+ // Progressive clutch pedal position (manual input overrides auto-clutch assist)
+ let pedalGoal=0
+ if(manualClutchInput>.02){
+  pedalGoal=min(1,max(0,manualClutchInput))
+ }else if(t.manualClutch&&!rolling&&!t.auto&&!t.ride?.auto){
+  pedalGoal=0
+ }else{
+  if(t.shift>0)pedalGoal=min(1,t.shift/.12)
+  else if(t.gear&&km<5.5&&!rolling)pedalGoal=(1-km/5.5)*.64*(1-t.pedal*.55)
+  else pedalGoal=0
+ }
+ t.clutchPedal=(t.clutchPedal??0)+(pedalGoal-(t.clutchPedal??0))*(1-exp(-dt*22))
+ t.clutch=t.clutchPedal
+ const engagement=clutchBite(t.clutchPedal,spec)
+ t.clutchEngagement=engagement
+
+ const coupled=t.gear>0&&t.shift<=0?engagement:0
+ const syncRpm=limit?frac*red:0
+
+ // Stalled / empty / off while coasting: RPM drops toward 0, momentum kept, engine drag disconnects when clutch pressed
+ if(t.ignition!=='running'){
+  t.boost=max(0,(t.boost||0)-spec.turboSpoolDown*dt)
+  t.engineLoad=0
+  t.lugging=0
+  t.clutchSlip=0
+  t.clutchTemp=max(32,(t.clutchTemp??32)-((t.clutchTemp??32)-32)*.032*dt)
+  t.rpm=(t.rpm||0)*exp(-dt*4.2)
+  if(t.rpm<5)t.rpm=0
+  t.engineBrakeForce=coupled>0&&km>1?coupled*spec.engineBrakeCoeff*12000*(1+(limits.length-t.gear)*.15)*min(1,km/12):0
+  return 0
+ }
+
+ // Turbo boost & turbo lag
+ const dmgFactor=max(.55,1-(t.engineWear||0)*.42)
+ const rpmSpool=max(.08,min(1,((t.rpm||idle)-idle*.75)/(red*.68-idle*.75)))
+ const boostTarget=t.pedal*spec.turboMaxBoost*rpmSpool*dmgFactor
+ const boostRate=boostTarget>(t.boost||0)?spec.turboSpoolUp:spec.turboSpoolDown
+ t.boost=(t.boost||0)+(boostTarget-(t.boost||0))*(1-exp(-dt*boostRate))
+ const boostFrac=max(0,min(1,(t.boost||0)/spec.turboMaxBoost))
+
+ // Soft rev limiter above redline
+ const overLimit=max(0,((t.rpm||idle)-red)/(.06*red))
+ const fuelCut=max(0,1-overLimit)
+ const effectivePedal=t.pedal*fuelCut
+
+ // Engine load calculation (cargo weight, gradient, gear ratio, acceleration demand)
+ const weightRatio=t.mass/(t.v?23800:30200)
+ const gradeLoad=max(0,(t.grade||0)*t.dir*4.2)
+ const gearLoad=t.gear?(.35+.65*t.gear/limits.length):.1
+ t.engineLoad=max(0,min(1,effectivePedal*(.42*weightRatio+.28*gearLoad+.30)+gradeLoad*effectivePedal))
+
+ // Independent engine RPM when clutch disengaged vs coupled RPM when engaged
+ const freeTarget=idle+effectivePedal*(red-idle)*(t.shift>0?.32:1)
+ const lockedTarget=coupled>0?max(syncRpm,idle*.65+effectivePedal*240*coupled):freeTarget
+ const slipBlend=coupled*(.35+.65*coupled)
+ const targetRpm=freeTarget*(1-slipBlend)+lockedTarget*slipBlend
+ const rpmRate=coupled>.7?13:9.5
+ t.rpm+=(min(spec.overRevRpm*1.05,targetRpm)-(t.rpm||idle))*(1-exp(-dt*rpmRate))
+
+ // Over-rev mechanical wear & heat
+ if(t.rpm>spec.overRevRpm){
+  const excess=(t.rpm-spec.overRevRpm)/300
+  t.engineWear=min(1,(t.engineWear||0)+excess*.008*dt)
+  t.temp=min(125,(t.temp||32)+excess*3.5*dt)
+ }
+
+ // Engine lugging in unsuitable high gear
+ const canLug=t.gear>1&&t.shift<=0&&coupled>.65&&t.pedal>.42&&t.rpm<spec.luggingRpm&&!rolling
+ t.lugging=canLug?max(0,min(1,(spec.luggingRpm-t.rpm)/(spec.luggingRpm-spec.stallRpm)))*t.pedal:0
+ if(t.lugging>.88&&(t.gearboxWear||0)>.75){
+  t.gear=0;t.gearPopped=true
+ }
+
+ // Engine stalling check (does NOT zero vehicle speed!)
+ const manualActive=t.manualClutch||manualClutchInput>.02
+ if(!rolling&&manualActive&&t.gear>0&&t.shift<=0&&coupled>.45&&t.rpm<spec.stallRpm){
+  t.stallTimer=(t.stallTimer||0)+dt
+  if(t.rpm<spec.stallRpm*.74||t.stallTimer>.22){
+   t.ignition='stalled'
+   t.stalled=true
+   t.stallCount=(t.stallCount||0)+1
+   t.stallTimer=0
+   t.pedal=0
+   t.auto=0
+   t.engineBrakeForce=0
+   return 0
+  }
+ }else{
+  t.stallTimer=0
+ }
+
+ // Clutch slipping, thermal buildup & wear
+ const slipRpm=coupled>0?abs((t.rpm||0)-syncRpm):0
+ const thermalGrip=max(.55,1-max(0,((t.clutchTemp??32)-230)/160)*.45)
+ const clutchWearGrip=max(.55,1-(t.clutchWear||0)*.42)
+ const clutchCap=spec.clutchCapacity*coupled*thermalGrip*clutchWearGrip
+ const slipFrac=coupled>0&&coupled<1?min(1,slipRpm/650*(1.1-coupled*.5)):0
+ t.clutchSlip=slipFrac
+ const slipHeat=coupled>0?slipRpm*coupled*(.004+.012*effectivePedal):0
+ t.clutchTemp=max(32,min(420,(t.clutchTemp??32)+slipHeat*dt-((t.clutchTemp??32)-32)*.032*dt))
+ if(slipRpm>120&&coupled>.05&&effectivePedal>.1){
+  const hotMult=t.clutchTemp>240?3.2:1
+  t.clutchWear=min(1,(t.clutchWear||0)+slipRpm*effectivePedal*coupled*1.1e-7*hotMult*dt)
+ }
+
+ if(coupled<=.01){
+  t.engineBrakeForce=0
+  return 0
+ }
+
+ // RPM-dependent torque curve + turbo boost + lugging penalty + gearbox efficiency
+ const curveTorque=sampleTorqueCurve(spec,t.rpm)
+ const boostMult=.74+.26*boostFrac
+ const lugPenalty=1-.38*t.lugging
+ const gearEff=max(.78,1-(t.gearboxWear||0)*.18)
+ const clutchTransfer=min(1,clutchCap/max(400,spec.maxTorque*.68))
+
+ const pull=min(t.traction,t.power*.9/max(1,limit/3.6*.66,km/3.6))
+ const torqueShape=t.gear<3||t.dir<0?max(.62,curveTorque):curveTorque
+ const drive=effectivePedal*pull*torqueShape*boostMult*dmgFactor*lugPenalty*gearEff*clutchTransfer*max(0,min(1,(limit-km)/1.45))
+
+ // Realistic engine braking & exhaust braking (disconnected when clutch pressed)
+ let eb=0
+ if(t.pedal<.04&&km>1&&!rolling){
+  const revFrac=max(0,min(1.1,(t.rpm-idle*.7)/(red-idle*.7)))
+  const ratioMult=1+(limits.length-t.gear)*.16
+  eb=coupled*spec.engineBrakeCoeff*15500*revFrac*ratioMult
+  if(t.exhaustBrake&&t.rpm>idle*1.1){
+   eb+=coupled*spec.exhaustBrakeForce*revFrac*(1+(limits.length-t.gear)*.10)
+  }
+ }
+ t.engineBrakeForce=eb
+ return drive
 }

@@ -1,3 +1,5 @@
+import {initBrakes} from './brakes.js'
+
 // Gameplay estimates, not tyre inflation guidance. Rows run front to back.
 // Looking forward, a dual row reads left outer, left inner, right inner, right outer.
 const ambient=32
@@ -7,11 +9,11 @@ export function instruments(v){
   return Array.from({length:axle<2?2:4},()=>({cold,bar:cold,temp:ambient,punctured:false}))
  })
  return {fuel:30,fuelCap:v?315:350,kmpl:v?2.75:4,idleBurn:(v?3.5:2.5)/3600,
-  temp:ambient,overheating:false,air:v?8.4:8.2,airLow:false,compCharging:true,tyres,sensorTime:0,
+  temp:ambient,overheating:false,...initBrakes(v),tyres,sensorTime:0,
   // Dual 12 V Exide batteries in series (24 V system) + alternator
   bat1:12.6,bat2:12.6,battery:25.2,batCharge:100,altAmps:0,loadAmps:0,alternator:false,
-  // Engine oil pressure (bar) & wear monitors (% life remaining)
-  oilBar:0,oilLow:false,tyreWear:100,brakeWear:100}
+  // Engine oil pressure (bar) & tyre life remaining (%)
+  oilBar:0,oilLow:false,tyreWear:100}
 }
 
 // Litres per second. The cruise baseline already includes engine overhead.
@@ -20,7 +22,7 @@ export function fuelRate(t,speed,acceleration){
  if(t.ignition!=='running'||t.fuel<=0)return 0
  const rev=Math.max(0,t.rpm/(t.v?2100:2250))
  const idle=t.idleBurn*(1+Math.max(0,rev-.32)*1.65)
- if(!t.gear||t.shift>0)return idle
+ if(!t.gear||t.shift>0||(t.clutchEngagement??1)<.05)return idle
  if(t.pedal<.015&&rev>.48&&speed>2&&!t.auto&&!t.ride?.auto)return 0
  const load=t.mass/(t.v?23800:30200)
  const drag=.78+.22*(speed/16.67)**2
@@ -34,15 +36,11 @@ export function updateInstruments(t,dt,speed,ax){
  const burn=fuelRate(t,speed,ax)*dt
  t.fuel=Math.max(0,Math.min(t.fuelCap,t.fuel-burn))
  const load=t.mass/(t.v?23800:30200)
- const target=running?88+16*t.pedal+(t.v?0:2)+Math.max(0,load-1)*8-Math.min(6,speed*.25):ambient
+ const lugHeat=(t.lugging||0)*12+(t.engineWear||0)*18
+ const target=running?88+16*(t.engineLoad??t.pedal)+(t.v?0:2)+Math.max(0,load-1)*8+lugHeat-Math.min(6,speed*.25):ambient
  t.temp+=(target-t.temp)*dt*(running?(t.temp<80?.018:.012):.008)
  t.overheating=t.temp>=104
- // Air compressor governor cycle (cut-in below 7.6 bar, cut-out above 9.2 bar)
- if(t.air>=9.2)t.compCharging=false
- else if(t.air<=7.6)t.compCharging=true
- const charge=running&&t.compCharging!==false?(.24+.28*t.rev)*Math.max(0,9.4-t.air)/3:-.003
- t.air=Math.max(0,Math.min(10,t.air+(charge-t.brake*.95)*dt))
- t.airLow=t.air<5.2
+ // Dual-circuit brake air pressure is managed by dist/brakes.js.
  // Engine oil pressure (0 bar off, ~1.9–2.4 bar idle, ~5.2 bar high RPM, thins when hot)
  const rpmFrac=Math.max(0,Math.min(1,(t.rpm||0)/(t.v?2100:2250)))
  const heatThin=t.temp>98?Math.max(.72,1-(t.temp-98)*.025):1
@@ -62,11 +60,10 @@ export function updateInstruments(t,dt,speed,ax){
  const chargeBoost=running?1.4:-(loadAmps*.028)
  const cell=Math.max(9.8,Math.min(14.2,restCell+chargeBoost))
  t.bat1=cell;t.bat2=Math.max(9.8,cell-.05);t.battery=t.bat1+t.bat2
- // Gradual tyre & brake pad wear (% life remaining)
+ // Gradual tyre wear (% life remaining; brake pad wear is handled in dist/brakes.js)
  if(speed>.2){
   const slip=Math.abs(t.frontSlip||0)+Math.abs(t.rearSlip||0)
   t.tyreWear=Math.max(0,(t.tyreWear??100)-speed*dt*(.00018*(.6+.4*load)+slip*.004))
-  if((t.brake||0)>.05)t.brakeWear=Math.max(0,(t.brakeWear??100)-speed*dt*t.brake*.0012)
  }
  // Thermal response is slow. Update individual tyres at 4 Hz rather than 120.
  t.sensorTime+=dt
@@ -110,7 +107,10 @@ export function chargeBatteries(t){
  t.batCharge=100;t.bat1=12.7;t.bat2=12.65;t.battery=t.bat1+t.bat2
 }
 export function serviceTruck(t){
- t.tyreWear=100;t.brakeWear=100;t.temp=Math.min(t.temp,86);t.overheating=false
+ t.tyreWear=100;t.brakeWear=100;t.brakeTemp=ambient;t.brakeFade=1;t.brakeFailure=false
+ t.clutchWear=0;t.clutchTemp=ambient;t.gearboxWear=0;t.engineWear=0;t.airLeak=0
+ t.airPrimary=t.airSecondary=t.air=t.v?8.4:8.2;t.airLow=t.lowAirWarning=false
+ t.temp=Math.min(t.temp,86);t.overheating=false
  repairTyres(t)
  chargeBatteries(t)
 }

@@ -47,8 +47,13 @@ export function demoExit(t){
  return true
 }
 export function ignite(t){
- if(t.ignition!=='off')return false
- t.acc=true;t.ignition='starting'
+ if(t.ignition!=='off'&&t.ignition!=='stalled')return false
+ if(t.ignition==='stalled'&&t.manualClutch&&t.gear>0&&(t.clutchPedal??t.clutch??0)<.55){
+  t.startBlocked='Press clutch or select Neutral to restart'
+  return false
+ }
+ t.startBlocked=''
+ t.acc=true;t.stalled=false;t.ignition='starting';t.crank=0
  return true
 }
 // Slow the demo for the same lights as the AI cars. Track the cab nose,
@@ -66,8 +71,8 @@ function demoSpeed(t){
  return cruise
 }
 export function before(t,input){
- if(t.ignition==='empty')return {...input,gas:0}
- if(t.ignition!=='running')return {gas:0,steer:0,brake:0}
+ if(t.ignition==='off'&&abs(t.speed)<.01)return {gas:0,steer:0,brake:0,clutch:input.clutch||0}
+ if(t.ignition!=='running')return {...input,gas:0}
 
  if(input.gas>.09||input.brake>.06||abs(input.steer)>.05){
   if(t.ride){t.ride.stop=false;t.ride.auto=0}
@@ -159,9 +164,9 @@ export function readings(t){
  }
  $('tour').title=off?'Start engine (E)':'Start or stop demo (P)'
  if(off){
-  $('tour').textContent=t.ignition==='off'?'Start engine':'Starting…'
-  $('where').textContent='Garage'
-  $('metres').textContent=t.ignition==='off'?'Engine off':'Starting…'
+  $('tour').textContent=t.ignition==='off'?'Start engine':t.ignition==='stalled'?'Restart engine':'Starting…'
+  $('where').textContent=t.ignition==='stalled'?'Engine stalled':'Garage'
+  $('metres').textContent=t.ignition==='off'?'Engine off':t.ignition==='stalled'?'Press E / ] to start':'Starting…'
   $('fill').style.width=t.crank*100+'%'
   return
  }

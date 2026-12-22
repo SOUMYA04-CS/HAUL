@@ -68,7 +68,7 @@ function display(t){
   const fuel=fuelText(t),temp=temperature(t)
   const powered=v||t.ignition!=='off'||!!t.acc
   const bulbCheck=!v&&t.ignition==='starting'
-  const key=[speed,Math.round(rpm/25),gear,brake>.1,t.flags,fuel,temp,t.ignition,!!t.acc,!!t.handbrake,t.wiperMode||0,t.washer>0,(t.lift||0)>.5,Math.floor((t.trip||0)/100),Math.round((t.air??8.2)*10)].join()
+  const key=[speed,Math.round(rpm/25),gear,brake>.1,t.flags,fuel,temp,t.ignition,!!t.acc,!!t.handbrake,!!t.springBrake,!!t.exhaustBrake,!!t.diffLock,!!t.lowAirWarning,(t.lugging||0)>.3,(t.brakeTemp||32)>255,(t.clutchTemp||32)>220,t.wiperMode||0,t.washer>0,(t.lift||0)>.5,Math.floor((t.trip||0)/100),Math.round((t.air??8.2)*10),Math.round((t.boost||0)*10)].join()
   if(old===key)return
   old=key
   c.fillStyle=v?'#041420':'#11161c';c.fillRect(0,0,1024,350)
@@ -80,12 +80,15 @@ function display(t){
     c.fillRect(48+i*8,247,6,i%4?-20:-32)
    }
    text('MANUAL',868,179,27,accent)
+   text('AIR '+(t.air??8.4).toFixed(1)+' bar',165,296,22,(t.lowAirWarning||t.airLow)?'#ff5748':'#87d5fb')
+   text('BOOST '+(t.boost||0).toFixed(1)+' bar',858,296,22,'#84edc8')
   }else{
    dial(165,powered?rpm:0,3000,'×100 RPM',30);dial(859,powered?speed:0,140,'km/h',140)
   }
   text(v?'FMX':'EICHER',512,25,27,powered?accent:'#434c54')
   if(powered){
-   text(speed,468,78,80);text('km/h',581,90,23,accent)
+   text(t.ignition==='stalled'?'STALL':speed,468,78,t.ignition==='stalled'?44:80,t.ignition==='stalled'?'#ff5748':'#eff8ff')
+   if(t.ignition!=='stalled')text('km/h',581,90,23,accent)
    text(gear,v?866:667,v?115:76,v?70:42,'#84edc8')
    const fuelCol=t.fuel<10?'#ff7355':accent
    const fuelFrac=Math.max(0,Math.min(1,t.fuel/(t.fuelCap||1)))
@@ -122,27 +125,37 @@ function display(t){
   }else{
    text('OFF',512,115,38,'#4f5963')
   }
-  if(!v&&powered){
-   const odoKm=14826+Math.floor((t.trip||0)/1000)
-   const tripKm=((t.trip||0)/1000).toFixed(1)
-   text('ODO '+String(odoKm).padStart(6,'0')+' km   ·   TRIP '+tripKm+' km',512,184,18,'#ffd78c')
+  if(powered){
    const warn=(wx,wy,lbl,on,col='#ff5748')=>{
     c.fillStyle=on?col:'#202830'
     c.font='bold 14px Arial';c.textAlign='center';c.textBaseline='middle'
     c.fillText(lbl,wx,wy)
    }
-   const lowRpm=t.ignition!=='running'||rpm<300
-   warn(362,210,'BAT',bulbCheck||(!t.alternator&&(t.batCharge??100)<85)||(t.battery??25.2)<23.2)
-   warn(422,210,'OIL',bulbCheck||lowRpm||!!t.oilLow)
-   warn(482,210,'ENG',bulbCheck||!!t.overheating||(t.temp??32)>103,'#ff9f1c')
-   warn(542,210,'ABS',bulbCheck,'#ff9f1c')
-   warn(602,210,'(P)',bulbCheck||!!t.handbrake)
-   warn(662,210,'WIP',bulbCheck||(t.wiperMode||0)>0||t.washer>0,'#38bdf8')
-   warn(378,234,'FUEL',bulbCheck||(t.fuel??30)<20,'#ff9f1c')
-   warn(445,234,'TEMP',bulbCheck||!!t.overheating||(t.temp??32)>100)
-   warn(512,234,'AIR!',bulbCheck||(t.air??8.2)<5.5)
-   warn(582,234,'AXLE↑',bulbCheck||(t.lift||0)>.5,'#fbbf24')
-   warn(648,234,'FAN',bulbCheck||(t.fanSpeed||0)>0,'#38bdf8')
+   if(!v){
+    const odoKm=14826+Math.floor((t.trip||0)/1000)
+    const tripKm=((t.trip||0)/1000).toFixed(1)
+    text('ODO '+String(odoKm).padStart(6,'0')+' km   ·   TRIP '+tripKm+' km',512,184,18,'#ffd78c')
+    const lowRpm=t.ignition!=='running'||rpm<300
+    warn(348,210,'BAT',bulbCheck||(!t.alternator&&(t.batCharge??100)<85)||(t.battery??25.2)<23.2)
+    warn(402,210,'OIL',bulbCheck||lowRpm||!!t.oilLow)
+    warn(456,210,'ENG',bulbCheck||!!t.overheating||(t.temp??32)>103||(t.lugging||0)>.35||(t.engineWear||0)>.4,'#ff9f1c')
+    warn(512,210,'EXH',bulbCheck||!!t.exhaustBrake,'#fbbf24')
+    warn(568,210,'DIFF',bulbCheck||!!t.diffLock,'#fbbf24')
+    warn(624,210,'(P)',bulbCheck||!!t.handbrake||!!t.springBrake)
+    warn(676,210,'WIP',bulbCheck||(t.wiperMode||0)>0||t.washer>0,'#38bdf8')
+    warn(356,234,'FUEL',bulbCheck||(t.fuel??30)<20,'#ff9f1c')
+    warn(416,234,'TEMP',bulbCheck||!!t.overheating||(t.temp??32)>100)
+    warn(476,234,'AIR!',bulbCheck||!!t.lowAirWarning||!!t.airLow)
+    warn(536,234,'BRK!',bulbCheck||(t.brakeTemp||32)>255||(t.brakeWear??100)<25,'#ff9f1c')
+    warn(598,234,'AXLE↑',bulbCheck||(t.lift||0)>.5,'#fbbf24')
+    warn(662,234,'CLT!',bulbCheck||(t.clutchTemp||32)>220,'#ff9f1c')
+   }else{
+    warn(370,224,'(P)',!!t.handbrake||!!t.springBrake)
+    warn(438,224,'EXH',!!t.exhaustBrake,'#fbbf24')
+    warn(512,224,'DIFF',!!t.diffLock,'#fbbf24')
+    warn(586,224,'AIR!',!!t.lowAirWarning||!!t.airLow)
+    warn(654,224,'BRK!',(t.brakeTemp||32)>300||(t.brakeWear??100)<25,'#ff9f1c')
+   }
   }
   for(const s of both){
    c.save();c.translate(512+s*132,26);c.scale(s,1)

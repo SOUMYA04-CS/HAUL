@@ -116,10 +116,10 @@ export function createEngine(){
   let s=ac.createBufferSource(),amp=ac.createGain(),f=ac.createBiquadFilter(),time=ac.currentTime
   s.buffer=randomBuffer
   f.type='bandpass'
-  f.frequency.value={on:1360,off:970,air:2380,purge:3150,gear:273,clunk:165}[type]||1000
-  f.Q.value=click?4.4:type==='purge'?1.35:type==='air'?.75:type==='clunk'?2.4:.8
-  let len=click?.056:type==='air'?.58:type==='purge'?.36:type==='clunk'?.11:.14
-  let vol=click?.36:type==='air'?.32:type==='purge'?.38:type==='clunk'?.22:.24
+  f.frequency.value={on:1360,off:970,air:2380,purge:3150,gear:273,clunk:165,grind:540}[type]||1000
+  f.Q.value=click?4.4:type==='purge'?1.35:type==='air'?.75:type==='clunk'?2.4:type==='grind'?2.6:.8
+  let len=click?.056:type==='air'?.58:type==='purge'?.36:type==='clunk'?.11:type==='grind'?.26:.14
+  let vol=click?.36:type==='air'?.32:type==='purge'?.38:type==='clunk'?.22:type==='grind'?.38:.24
   amp.gain.setValueAtTime(.0001,time)
   amp.gain.exponentialRampToValueAtTime(vol,time+(type==='purge'?.004:.003))
   amp.gain.exponentialRampToValueAtTime(.0001,time+len)
@@ -133,12 +133,14 @@ export function createEngine(){
    s2.connect(f2).connect(a2).connect(cabFilter);s2.start(time,.12);s2.stop(time+.17)
   }
  }
- let prev=0,gear=1,brake=false,lastT=null,turbo=0,prevAir=8.2,purgeCd=0,lastTime=ac.currentTime,rattleCd=0
+ let buzzer=loop(ac.createOscillator())
+ buzzer.source.type='square';buzzer.source.frequency.value=2150;buzzer.source.start(startAt)
+ let prev=0,gear=1,brake=false,lastT=null,turbo=0,prevAir=8.2,purgeCd=0,lastTime=ac.currentTime,rattleCd=0,lastGrind=0
  let a={ac,gain,on:false,update(t,internal,enabled){
   let time=ac.currentTime,dt=clamp(time-lastTime,.001,.1);lastTime=time
   let ramp=(param,value,tau=.05)=>{param.setTargetAtTime(value,time,tau)}
-  if(!(a.on&&enabled)){if(gain.gain.value>.00001)ramp(gain.gain,0);return}
-  let rpm=t.rpm,k=clamp((rpm-600)/1350,0,1),load=clamp(t.pedal*(t.shift>0?.14:1),0,1)
+  if(!(a.on&&enabled)){if(gain.gain.value>.00001)ramp(gain.gain,0);ramp(buzzer.vol,0,.02);return}
+  let rpm=t.rpm,k=clamp((rpm-600)/1350,0,1),load=clamp((t.engineLoad??t.pedal)*(t.shift>0?.14:1),0,1)
   let spd=Math.abs(t.speed||0)
   // Window & door sound insulation: opening windows or doors lets outside diesel/turbo/wind rush in.
   let openAmt=t.v?0:clamp(Math.max(t.winL||0,t.winR||0,(t.doorL||0)>.05?Math.min(1,(t.doorL||0)*2):0,(t.doorR||0)>.05?Math.min(1,(t.doorR||0)*2):0),0,1)
@@ -148,20 +150,23 @@ export function createEngine(){
   ramp(gain.gain,targetGain,.06)
   ramp(cabFilter.frequency,targetCut,.08)
   for(let b of banks){
-   let active=b.v===Number(t.v)
+   let active=b.v===Number(t.v)&&rpm>40
    let mix=clamp(1-Math.abs(rpm-b.rpm)/(rpm>b.rpm?b.rpm===640?620:700:b.rpm===1260?620:700),0,1)
-   ramp(b.vol,active?Math.sqrt(mix)*(b.load?load*1.31:(1-load)*.84):0,.044)
-   if(active)ramp(b.source.playbackRate,rpm/b.rpm,.041)
+   let gainScale=clamp(rpm/420,0,1)
+   ramp(b.vol,active?Math.sqrt(mix)*gainScale*(b.load?load*1.31:(1-load)*.84):0,.044)
+   if(active)ramp(b.source.playbackRate,Math.max(.35,rpm/b.rpm),.041)
   }
   // Distinct 6-cylinder exhaust firing pulse (3 firings per crank revolution)
   const firingHz=Math.max(18,rpm/60*3)
   ramp(exhaust.source.frequency,firingHz,.03)
   ramp(exhaustFilt.frequency,(t.v?290:410)+load*380+k*210,.05)
-  ramp(exhaust.vol,(t.v?.055:.085)*(.35+.65*load)*clamp(rpm/650,0,1),.05)
+  ramp(exhaust.vol,(t.v?.055:.085)*(.35+.65*load)*clamp(rpm/650,0,1)*(rpm>40?1:0),.05)
   // Load-reactive turbocharger spool & twin-harmonic whistle
-  const turboTarget=clamp(load*(.35+.85*k)+k*.22,0,1.2)
+  const boostNorm=t.boost!=null?clamp(t.boost/(t.v?2.15:1.85),0,1):clamp(load*(.35+.85*k)+k*.22,0,1.2)
+  const turboTarget=t.boost!=null?boostNorm:clamp(load*(.35+.85*k)+k*.22,0,1.2)
   turbo+=(turboTarget-turbo)*clamp(dt*(turboTarget>turbo?2.2:1.4),0,1)
-  ramp(boost.vol,(.014+turbo*.115)*k*(t.v?1.35:.88),.09)
+  const exhActive=!!t.exhaustBrake&&(t.engineBrakeForce||0)>5000
+  ramp(boost.vol,(.014+turbo*.115)*k*(t.v?1.35:.88)+(exhActive?.045:0),.09)
   const wFreq=(t.v?620:1080)+(t.v?980:780)*k+turbo*460
   ramp(whistle.source.frequency,wFreq,.12)
   ramp(whistle.vol,turbo*k*(t.v?.024:.016)*(internal?.75+openAmt*.45:1),.08)
@@ -172,23 +177,27 @@ export function createEngine(){
   ramp(gearWhine.source.frequency,210+rpm*.24*(t.dir<0?1.35:1),.05)
   ramp(gearWhine.vol,t.gear&&spd>.4?(.008+load*.016)*gearFactor*(t.dir<0?1.6:1):0,.06)
   ramp(diffWhine.source.frequency,165+spd*24,.06)
-  ramp(diffWhine.vol,spd>1.5?clamp(spd/28,0,1)*(.006+load*.009):0,.08)
-  // Suspension & chassis rattling on rough surfaces / speed
+  ramp(diffWhine.vol,spd>1.5?clamp(spd/28,0,1)*(.006+load*.009)*(t.diffLock?1.25:1):0,.08)
+  // Suspension & chassis rattling on rough surfaces / speed + low-air warning buzzer
   let impact=Math.min(1,(t.ride?.activity||0)*2.4)
-  ramp(rumble.vol,.72*impact,.038)
+  ramp(rumble.vol,.72*impact+(t.lugging||0)*.20,.038)
   ramp(gravel.vol,.095*impact,.032)
   ramp(rattle.vol,(.06*impact+clamp(spd/25,0,.35)*.025)*(t.v?.75:1.15),.04)
   rattleCd=Math.max(0,rattleCd-dt)
   if(impact>.48&&spd>1.8&&rattleCd<=0){emit('clunk');rattleCd=.35+Math.random()*.45}
-  ramp(wind.vol,spd*(internal?.0028+openAmt*.0052:.0048))
-  // Signal clicks, air-brake release, gear shifts, and air compressor cut-off purge sneeze
+  ramp(wind.vol,spd*(internal?.0028+openAmt*.0052:.0048)+(exhActive?.04:0))
+  const lowAir=!!(t.lowAirWarning||t.airLow)&&(t.ignition==='running'||t.ignition==='stalled'||t.acc)
+  const buzzOn=lowAir&&((time%0.68)<0.22)
+  ramp(buzzer.vol,buzzOn?(internal?.042:.018):0,.015)
+  // Signal clicks, air-brake release, gear shifts, gear grind, and air compressor cut-off purge sneeze
   let signal=t.flags&3
   if(signal!==prev&&(t.signal||signal))emit(signal?'on':'off')
   purgeCd=Math.max(0,purgeCd-dt)
   if(t===lastT){
    if(brake&&t.brake<.17){emit('air');brake=false}
    if(t.gear!==gear&&spd>1.2)emit('gear')
-   if(prevAir<9.0&&(t.air??0)>=9.0&&t.ignition==='running'&&purgeCd<=0){emit('purge');purgeCd=12}
+   if((t.grind||0)>.15&&time-lastGrind>.28){emit('grind');lastGrind=time}
+   if((t.purgePop||(prevAir<9.0&&(t.air??0)>=9.0))&&t.ignition==='running'&&purgeCd<=0){emit('purge');purgeCd=12}
   }else brake=false
   if(t.brake>.54)brake=true
   prevAir=t.air??prevAir;gear=t.gear;prev=signal;lastT=t

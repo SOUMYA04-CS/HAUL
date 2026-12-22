@@ -433,6 +433,7 @@ function face(p,t){
  const wPlane=decal(mHost,wc,0,2.61,.142,1.86,.88)
  wPlane.rotation.x=.224
  wPlane.visible=false
+ wPlane.raycast=()=>{}
  t.washerFilm={mat:wc,mesh:wPlane,drops:[]}
 }
 

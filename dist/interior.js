@@ -13,7 +13,7 @@ function pressureDisplay(t){
  const accent=t.v?'#7fddff':'#ffc564'
  t.pressureCanvas=m.map.image
  t.pressureUpdate=()=>{
-  const lifted=!t.v&&t.lift>.9
+  const lifted=!t.v&&t.lift>0
   const key=t.tyres.map(row=>row.map(r=>r.bar.toFixed(1)).join()).join('/')+lifted
   if(last===key)return
   last=key

@@ -15,7 +15,7 @@ brakeForce:v?148000:174000,response:v?.122:.174,delay:v?.08:.128,
 cg:v?1.49:1.62,load:v?.43:.39,
 ...reset(v)}
 }
-export function reset(v){return {ignition:'running',crank:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:0,liftGoal:0,payload:v?10000:16000,mass:v?23800:30200,...instruments(v),
+export function reset(v,setup={}){return {ignition:'running',crank:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,payload:setup.payload??(v?10000:16000),mass:setup.mass??(v?23800:30200),...instruments(v),
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'
@@ -26,8 +26,19 @@ function emptyTank(t){
  if(t.ride)t.ride.auto=0
 }
 export function advance(t,input,dt){
-let {v,mass,wheelbase:L,cg,speed:old,dir}=t,a=abs(old),km=a*3.6
 if(t.fuel<=0)emptyTank(t)
+advanceLiftAxle(t,dt)
+// Hold the truck through the whole lowering stroke. Keep the engine,
+// suspension and instruments ticking while the controls are locked.
+const locked=axleOverloaded(t)
+if(locked){
+ t.speed=t.pedal=t.travel=t.acc=t.auto=0
+ t.run=t.record=null;t.stop=t.guided=false
+ if(t.ride)t.ride.auto=0
+ settleGrip(t)
+ input={...input,gas:0}
+}
+let {v,mass,wheelbase:L,cg,speed:old,dir}=t,a=abs(old),km=a*3.6
 // A dry tank cuts power. Coasting, steering and service brakes still work.
 if(t.ignition!=='running'&&t.ignition!=='empty'){
  t.speed=t.travel=t.pedal=0
@@ -67,7 +78,7 @@ const braking=t.brake*t.brakeForce
 const {drift,loss}=grip(t,drive,braking,dt),ay=t.ay
 let resistance=a>.0001?mass*(9.81*.0075+loss+(t.gear?1-t.pedal:0)*min(.21,a*.1))+4.25*a*a:0
 if(a>.01||drive>0)resistance+=mass*9.81*t.grade*dir
-let speed=rolling?old:dir*max(0,a+dt*(drive-braking-resistance)/mass)
+let speed=locked?0:rolling?old:dir*max(0,a+dt*(drive-braking-resistance)/mass)
 if(t.auto&&!t.guided&&t.demoSpeed!=null){
  speed=clamp(t.demoSpeed,old-3.8*dt,old+1.6*dt)
  t.gear=gearFor(v,speed*3.6)
@@ -97,7 +108,8 @@ else if(gas>.04&&brake<.01)t.record=null
 }
 }
 export function start(t,km){
-Object.assign(t,reset(t.v));t.speed=km/3.6;t.run={lead:1};t.gear=gearFor(t.v,km);t.result=null
+if(axleOverloaded(t))return
+Object.assign(t,reset(t.v,t));t.speed=km/3.6;t.run={lead:1};t.gear=gearFor(t.v,km);t.result=null
 }
 // Separating axes for oriented truck bodies in the plane.
 export function overlaps(a,b){
@@ -109,20 +121,25 @@ if(max(...p)<min(...q)||max(...q)<min(...p))return false}
 return true
 }
 
-// Weight-responsive pneumatic lift axle for the Eicher Pro 6048 XP (axle index 2).
+// Cargo and the manual pneumatic lift switch are independent.
 export function setLoad(t,kg){
+ if(t.v||t.speed||!Number.isFinite(kg))return
  t.payload=clamp(kg,0,24000)
  t.mass=t.tareMass+t.payload
- if(!t.v)t.liftGoal=t.payload<t.liftThreshold?1:0
+}
+export function axleOverloaded(t){
+ return !t.v&&t.payload>=t.liftThreshold&&(t.liftGoal===1||t.lift>0)
+}
+export function toggleLiftAxle(t){
+ if(t.v)return
+ if(t.ignition!=='running')return 'Start the engine first'
+ if(!t.liftGoal&&t.speed)return 'Stop before lifting the axle'
+ t.liftGoal=t.liftGoal?0:1
 }
 export function advanceLiftAxle(t,dt){
- if(t.v)return
- if(t.ignition==='running'){
-  const delta=(t.liftGoal||0)-(t.lift||0)
-  const step=1.35*dt
-  if(abs(delta)>1e-4)t.lift=abs(delta)<=step?t.liftGoal:t.lift+sign(delta)*step
- }
- t.updateLiftAxle?.()
+ if(t.v||t.ignition!=='running'||t.lift===t.liftGoal)return
+ const step=1.35*dt
+ t.lift=t.liftGoal?min(1,t.lift+step):max(0,t.lift-step)
 }
 
 // Ackermann wheel pointing and wheel-specific rolling distances.
@@ -132,6 +149,6 @@ const along=1-w.s*1.062*rack
 const across=w.i<2?(t.rear-w.z)*rack:0
 w.heading=-atan(across/along)
 // Lifted pusher axle clears the road so it does not spin with travel.
-if(!t.v&&w.i===2&&(t.lift||0)>.15)return
+if(!t.v&&w.i===2&&t.lift>0)return
 w.phase=((w.phase||0)-t.travel*Math.hypot(along,across)/t.R)%(2*Math.PI)
 }

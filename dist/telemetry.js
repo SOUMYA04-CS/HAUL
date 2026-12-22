@@ -38,7 +38,7 @@ export function updateInstruments(t,dt,speed,ax){
  if(t.sensorTime<.25)return
  const step=t.sensorTime;t.sensorTime=0
  for(const [i,row] of t.tyres.entries()){
-  const contact=i===2&&!t.v?1-t.lift:1
+  const contact=i===2&&!t.v&&t.lift>0?0:1
   const load=t.mass/(t.v?23800:30200)
   for(const [j,tyre] of row.entries()){
    const side=j<row.length/2?-1:1

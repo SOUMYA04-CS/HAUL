@@ -325,3 +325,14 @@ body:has(#tests:not([hidden])) #job{display:none}
 .tyreHint{text-align:center;font-size:11px;color:#b6cbd6;margin-top:8px}
 @media(max-height:420px){#telemetry{padding:6px 10px;width:min(92vw,91dvh)}.tyreHint{display:none}.statusData{margin:4px 0}.fuelTrack{margin:5px 0}}
 @media(max-width:450px){#telemetry{left:3vw}}
+
+/* Always keep the overload release accessible with the HUD hidden. */
+#overload:not([hidden]){position:fixed;top:clamp(96px,22vh,180px);left:50%;transform:translateX(-50%);z-index:11;display:flex;align-items:center;gap:16px;background:#331918f5;color:white;border:1px solid #ff956b;border-radius:15px;padding:9px 11px 9px 15px;box-shadow:0 5px 16px #14192036;font-size:14px;white-space:nowrap}
+#overload small{display:block;color:#ffd5c3;margin-top:3px}
+#releaseAxle{background:#ffab58;color:#281b11;font-size:13px;padding:0 12px;height:39px}
+#telemetry{max-height:95dvh;overflow:auto;touch-action:pan-y}
+#cargoPanel:not([hidden]){display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px;font-size:13px;margin-bottom:5px}
+#cargoValue{color:#74e5ce;margin-left:3px}
+#cargoHint{color:#b6cbd6}
+#cargo{grid-column:1/-1;width:100%;height:26px;margin:0;accent-color:#52d9bf;touch-action:none}
+#cargoPanel #overload:not([hidden]){grid-column:1/-1;position:static;transform:none;justify-content:space-between;gap:5px;padding:6px 8px;font-size:13px;margin:0 0 4px}

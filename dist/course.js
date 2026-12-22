@@ -220,9 +220,11 @@ function mount(q,key,target,speed,k,d,h){
 export function suspend(t,dt){
  let q=t.ride,c=cos(t.yaw),s=sin(t.yaw),arm=q.cg-1.24,v=t.v
  q.progress=-t.z+t.rear*c
- // Raise the tyre contact plane and transfer the pusher load to the rear pair.
- const lift=v?0:t.lift,clearance=lift*t.liftMax
+ // An airborne pusher is locked to the chassis. Only the other two
+ // rear axles carry load, even over rocks taller than the lift stroke.
+ const raised=!v&&t.lift>0
  for(let w of q.w){
+  if(raised&&w.i===2){w.road=w.support=0;continue}
   let l=t.rear-w.z,x=t.x+w.side*1.062*c-s*l,d=-t.z+w.side*1.062*s+c*l
   let road=-1
   for(let i=-3;i<=3;i++){
@@ -230,22 +232,14 @@ export function suspend(t,dt){
    road=max(road,(q.heightAt?q.heightAt(u,-b):height(u,b))-g)
    if(w.i>=2)road=max(road,(q.heightAt?q.heightAt(u-c*w.side*.316,-(b-s*w.side*.316)):height(u-c*w.side*.316,b-s*w.side*.316))-g)
   }
-  w.road=road-(w.i===2?clearance:0)
-  w.support=w.i<2?w.weight:w.weight*(w.i===2?1-lift:1)/(1-lift/(t.axes.length-2))
+  w.road=road
+  w.support=raised&&w.i>2?w.weight*1.5:w.weight
  }
  let h=dt*.5,energy=0
  for(let j=0;j<2;j++){
   let F=0,P=0,B=0
   for(let w of q.w){
-   if(w.i===2&&lift>0){
-    const rest=q.y+w.a*q.p+w.b*q.r
-    if(w.road<=rest){
-     // A raised wheel follows the frame until the terrain reaches its tyre.
-     w.y=rest;w.v=q.vy+w.a*q.vp+w.b*q.vr
-     continue
-    }
-    w.support=w.weight // Tall obstacles can still touch a lifted tyre.
-   }
+   if(!w.support)continue
    let gap=w.y-q.y-w.a*q.p-w.b*q.r,rel=w.v-q.vy-w.a*q.vp-w.b*q.vr,mu=w.i<2?.084:.115
    let f=(v?121:90)*gap+(v?8.6:6.22)*rel+640*max(0,gap-.091)+420*min(0,gap+.127)
    let n=max(-9.81*(1+mu),(v?510:430)*(w.road-w.y)-3.4*w.v)
@@ -259,6 +253,11 @@ export function suspend(t,dt){
   mount(q,'cab',q.y+q.p*arm,q.vy+q.vp*arm,v?11.3:10.2,v?.49:.4,h)
   mount(q,'tilt',q.p,q.vp,11.2,.45,h);mount(q,'lean',q.r,q.vr,10.5,.44,h)
   mount(q,'eye',q.cab,q.vcab,13.4,.55,h)
+ }
+ if(raised)for(const w of q.w)if(w.i===2){
+  // Match sprung position and velocity for a clean handoff on release.
+  w.y=q.y+w.a*q.p+w.b*q.r
+  w.v=q.vy+w.a*q.vp+w.b*q.vr
  }
  q.activity+=(Math.sqrt(energy)-q.activity)*.13
  if(!q.done){

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {model,reset,setLoad,advanceLiftAxle,advance} from './dist/physics.js'
+import {model,reset,setLoad,advanceLiftAxle,advance,axleOverloaded,toggleLiftAxle,wheelPose,start} from './dist/physics.js'
 import {linkRide,suspend} from './dist/course.js'
 import {updateInstruments,fuelRate,temperature,fuelText} from './dist/telemetry.js'
 const dt=1/120,gas={gas:1,brake:0,steer:0}
@@ -33,22 +33,61 @@ for(const v of [false,true]){
  assert.equal(t.speed,0);assert.equal(t.fuel,0)
  console.log(v?'Volvo':'Eicher','idle, 1 km cruise, acceleration, hill, dry tank, pressure and temperature passed')
 }
-function bump(kg,cm){
- const t=model(false);setLoad(t,kg)
- for(let i=0;i<120;i++)advanceLiftAxle(t,dt)
+// Isolate the pusher so there is no input from the other four axles.
+for(const cm of [-15,5,30]){
+ const t=model(false)
  t.x=t.z=0
+ setLoad(t,8000)
+ assert.equal(t.liftGoal,0)
+ toggleLiftAxle(t)
+ assert.equal(t.payload,8000)
+ for(let i=0;i<120;i++)advanceLiftAxle(t,dt)
+ assert.equal(t.lift,1)
  const q=linkRide(t,(x,z)=>Math.abs(z+1.44)<.4?cm/100:0)
  for(let i=0;i<120;i++)suspend(t,dt)
- return q.peak
+ assert.equal(q.peak,0)
+ assert.equal(q.w[4].support,0)
+ assert(Math.abs(q.w.reduce((s,w)=>s+w.support,0)-1)<1e-10)
+ const w={i:2,s:1,z:t.axes[2],phase:1}
+ t.travel=.1;wheelPose(t,w);assert.equal(w.phase,1)
+ toggleLiftAxle(t)
+ for(let i=0;i<120;i++){advanceLiftAxle(t,dt);suspend(t,dt)}
+ assert.equal(t.lift,0)
+ assert.equal(q.w[4].support,q.w[4].weight)
+ assert(q.peak>.005)
+ wheelPose(t,w);assert.notEqual(w.phase,1)
 }
-assert(bump(16000,5)>.005)
-assert.equal(bump(8000,5),0)
-assert(bump(8000,15)>.005)
-const e=model(false)
-setLoad(e,8000)
-for(let i=0;i<120;i++)advanceLiftAxle(e,dt)
-assert.equal(e.lift,1)
-Object.assign(e,reset(false))
-assert.equal(e.lift,0);assert.equal(e.liftGoal,0)
-assert.equal(e.mass,e.tareMass+e.payload);assert(e.payload>=e.liftThreshold)
-console.log('Axle clearance, high obstacle and reset passed')
+for(const dir of [-1,1]){
+ const t=model(false)
+ t.dir=dir
+ t.ignition='off'
+ toggleLiftAxle(t);assert.equal(t.liftGoal,0)
+ t.ignition='running'
+ toggleLiftAxle(t)
+ assert(axleOverloaded(t))
+ assert.equal(t.payload,16000)
+ const {x,z,yaw}=t
+ start(t,40)
+ assert.equal(t.speed,0)
+ linkRide(t,()=>0)
+ t.auto=t.ride.auto=30;t.guided=true;t.grade=-.1
+ for(let i=0;i<120;i++)advance(t,{...gas,steer:1},dt)
+ assert.equal(t.lift,1)
+ assert.equal(t.auto,0);assert.equal(t.ride.auto,0)
+ setLoad(t,9500);assert(!axleOverloaded(t))
+ setLoad(t,10000);assert(axleOverloaded(t))
+ assert.equal(t.liftGoal,1)
+ toggleLiftAxle(t)
+ for(let i=0;i<88;i++)advance(t,gas,dt)
+ assert(axleOverloaded(t));assert.equal(t.speed,0)
+ assert.deepEqual([t.x,t.z,t.yaw,t.trip],[x,z,yaw,0])
+ for(let i=0;i<60;i++)advance(t,gas,dt)
+ assert(!axleOverloaded(t));assert.equal(t.lift,0)
+ assert(t.speed*dir>0);assert(t.trip>0)
+ toggleLiftAxle(t);assert.equal(t.liftGoal,0)
+ setLoad(t,0);assert.equal(t.payload,10000)
+ Object.assign(t,reset(false))
+ assert.equal(t.lift,0);assert.equal(t.liftGoal,0)
+ assert.equal(t.mass,t.tareMass+t.payload);assert(t.payload>=t.liftThreshold)
+}
+console.log('Manual lift, isolated pothole and rocks, load transfer, overload lock and release passed')

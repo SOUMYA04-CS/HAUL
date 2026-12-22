@@ -51,7 +51,7 @@ The [Eicher specification](https://www.eichertrucksandbuses.com/heavy-duty-truck
 
 The tyre monitor shows individual simulated gauge pressures in bar from front to rear. Read twin rows from left outer through left inner, right inner and right outer. Tyres warm during driving and braking and cool when stationary. The separate brake air reading is the reservoir pressure. Engine temperature is simulated coolant temperature in °C. These gameplay values are estimates and should not be used for servicing a real vehicle.
 
-With the Eicher stationary and the engine running, **U** cycles cargo weight. The pusher axle lifts under 10 t of cargo and clears small bumps. Reset restores 16 t and lowers the axle. With the Volvo, **U** operates the tipper outside the garage.
+In the Eicher, press **I** while stopped to adjust cargo independently of the lift. Start the engine and press **U** to toggle the third axle. Raising requires a stop. With less than 10 t of cargo you can drive with it raised. It follows the frame without spinning or taking road impacts. At 10 t or more the truck stays parked until you press **U** or **Lower axle** and the axle is fully down. This cutoff is a game setting. Reset restores 16 t and lowers the axle. With the Volvo, **U** operates the tipper outside the garage.
 
 ## Dashboard navigation
 

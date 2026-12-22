@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {T} from './dist/parts.js'
 import {mode,choose,spawn,ignite,demoExit,before,move,city,lane} from './dist/drive.js'
-import {model,advance} from './dist/physics.js'
+import {model,advance,toggleLiftAxle,setLoad} from './dist/physics.js'
 import {shiftGear,neutralGear,gears} from './dist/drivetrain.js'
 import {exitPose,exitLength,onApron,linkHeight} from './dist/garage.js'
 import {locate,bridge,pathAt,total,wrap} from './dist/course.js'
@@ -660,6 +660,33 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  Object.assign(t,{dir:1,gear:1,shift:0})
  lever.reset()
  console.log('Steering clearance and',slots.size,'lever positions passed')
+ if(!v){
+  setLoad(t,8000);toggleLiftAxle(t)
+  const raised=ride(t,30)
+  let peak=0
+  for(let i=0;i<1800;i++){
+   advance(t,idle,dt)
+   t.frame.rotation.set(0,0,0);t.cab.rotation.set(0,0,0);t.cab.position.y=1.38
+   place(t)
+   if(t.lift!==1)continue
+   for(const j of [4,5]){
+    const w=t.wheels[j]
+    assert.equal(w.pivot.parent.parent,body)
+    assert.equal(w.pivot.position.y,t.R+t.liftMax)
+    assert.equal(w.pivot.rotation.z,0)
+    assert.equal(raised.w[j].support,0)
+   }
+   peak=Math.max(peak,Math.abs(raised.w[6].y))
+  }
+  assert(peak>.04)
+  toggleLiftAxle(t)
+  for(let i=0;i<120;i++)advance(t,idle,dt)
+  place(t)
+  assert.equal(t.wheels[4].pivot.parent.parent,t.origin)
+  assert.equal(t.wheels[4].pivot.position.y,t.R+raised.w[4].y)
+  t.speed=0;setLoad(t,16000)
+  console.log('Raised Eicher wheel rig stayed fixed to the frame over the rough road')
+ }
  let q=ride(t,30)
  for(let i=0;i<1800;i++){
   advance(t,idle,dt)

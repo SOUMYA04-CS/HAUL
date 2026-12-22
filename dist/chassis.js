@@ -92,28 +92,27 @@ function shade(g,m,x,z,w,h){let o=decal(g,m,x,.009,z,w,h);o.rotation.x=-pi/2;o.r
 export function chassis(t,p){
 const {v,L,axes,R,origin:root,paint}=t
 t.wheels=[]
-const liftParts=!v?{beams:[],pivots:[],shadows:[],bellows:[]}:null
+const liftParts=!v?{rig:group(root),shadows:[],bellows:[]}:null
 shade(root,softer,-.47,L*.54,5.3,L*1.46)
 for(let i=1.25;i<L;i+=2.4)shade(root,shadowBody,0,i,3.55,5.25)
 for(let [i,z] of axes.entries()){
 let dual=i>=2,isLift=!v&&i===2
-let beam=group(root,0,R,z);cyl(beam,black,0,0,0,.078,2.13,'x')
+const mount=isLift?liftParts.rig:root
+let beam=group(mount,0,R,z);cyl(beam,black,0,0,0,.078,2.13,'x')
 if(dual){cyl(beam,iron,0,0,0,.19,.38,'x');cyl(beam,black,0,0,0,.151,.49,'z')}
-if(isLift)liftParts.beams.push(beam)
 for(let s of both){
-let pivot=group(root,s*1.062,R,z),spin=group(pivot)
+let pivot=group(mount,s*1.062,R,z),spin=group(pivot)
 let wh=wheel(v,dual);wh.rotation.y=s<0?pi:0;spin.add(wh)
 let low=simple(v,dual);low.rotation.y=wh.rotation.y;low.visible=false;spin.add(low)
-let guard=group(root,s*.963,0,z)
+let guard=group(mount,s*.963,0,z)
 t.wheels.push({pivot,spin,i,z,s,low,wh,guard,beam:s<0?beam:null})
-if(isLift)liftParts.pivots.push(pivot)
 const sh=shade(root,tireSh,s*(dual?.907:1.06),z,dual?1.18:.66,1.22)
 if(isLift)liftParts.shadows.push(sh)
 for(let j=0;j<4;j++)box(beam,iron,s*.598,.665-R+j*.028,0,.135,.022,.88-j*.135)
 if(isLift){
  // Pneumatic lift-axle air bellows sitting between the axle bracket and chassis rail.
- const bag=cyl(root,black,s*.598,.83,z-.24,.105,.236,'y',18)
- cyl(root,steel,s*.598,.96,z-.24,.118,.024,'y',18)
+ const bag=cyl(mount,black,s*.598,.83,z-.24,.105,.236,'y',18)
+ cyl(mount,steel,s*.598,.96,z-.24,.118,.024,'y',18)
  cyl(beam,steel,s*.598,.70-R,-.24,.118,.024,'y',18)
  liftParts.bellows.push(bag)
 }
@@ -131,10 +130,13 @@ bake(guard)
 }bake(beam)}
 if(liftParts){
  for(const sh of liftParts.shadows)sh.material=sh.material.clone()
+ // The body and wheel origin share rest coordinates. In the raised
+ // position the entire rig inherits frame pitch, roll and heave.
+ const body=p.parent
  t.updateLiftAxle=()=>{
-  const l=t.lift||0,dy=l*(t.liftMax||.098),sc=1-l*.22
-  for(const b of liftParts.beams)b.position.y=R+dy
-  for(const pv of liftParts.pivots)pv.position.y=R+dy
+  const l=t.lift,dy=l*t.liftMax,sc=1-l*.22
+  const parent=l>0?body:root
+  if(liftParts.rig.parent!==parent)parent.add(liftParts.rig)
   for(const sh of liftParts.shadows){sh.scale.set(1.18*sc,1.22*sc,1);sh.material.opacity=Math.max(.28,1-l*.62)}
   for(const bag of liftParts.bellows){bag.scale.y=.236-dy;bag.position.y=.83+dy*.5}
  }

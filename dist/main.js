@@ -16,7 +16,7 @@ import {loadFMX,attachFMX} from './fmx.js'
 import {bumper,exterior} from './cab.js'
 import {chassis,cargo} from './chassis.js'
 import {interior} from './interior.js'
-import {model,reset,advance,clamp,start,overlaps,wheelPose,setLoad,advanceLiftAxle} from './physics.js'
+import {model,reset,advance,clamp,start,overlaps,wheelPose,setLoad,toggleLiftAxle,axleOverloaded} from './physics.js'
 import {ground,stage} from './render.js'
 const $=id=>document.getElementById(id),canvas=$('road'),pad=$('floor'),scene=new T.Scene()
 const marker=missionMarker(scene),tyreTracks=createTracks(scene),skids=createSkids(scene)
@@ -193,8 +193,8 @@ if(n===0&&truck.ignition!=='running'){pan=-pi+.26;alt=.115}
 if(n===1){pan=mode==='town'?.191:mode==='lane'?.46:.156;alt=mode==='town'?.302:.485}
 $('view').textContent=['Orbit','Chase near','Cockpit'][n];document.body.classList.toggle('cab',n===2);dirty=true
 }
-function resetPose(t){
- Object.assign(t,reset(t.v));t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0
+function resetPose(t,keepSetup=false){
+ Object.assign(t,reset(t.v,keepSetup?t:undefined));t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0
  if(t.updateTipper)resetTipper(t)
  t.lever.reset();for(let m of t.mirrors)m.tex.visible=false
  for(let w of t.wheels){w.phase=0;w.heading=0}
@@ -204,7 +204,7 @@ const job=missionPanel()
 function trip(auto=false,keep=false){
  job.cancel('Job cancelled: truck moved')
  tyreTracks.clear();skids.clear()
- trucks.forEach(resetPose);spawn(truck,auto);truck.lever.reset()
+ trucks.forEach(t=>resetPose(t,auto&&t===truck));spawn(truck,auto);truck.lever.reset()
  if(truck.ignition==='off'&&(!keep||camMode!==2))setMode(0)
  else if(!keep||wide||focus)setMode(mode==='town'?1:0)
  wide=false;dirty=true;closePanel();pose(truck);hud()
@@ -221,7 +221,7 @@ function startEngine(){
 function toggleAuto(){
  if(truck.ignition==='empty'){resetBoth();return}
  if(truck.ignition!=='running'){startEngine();return}
- if(mode==='flat')return
+ if(mode==='flat'||axleOverloaded(truck))return
  if(truck.auto||truck.ride?.auto){
   if(truck.ride){truck.ride.auto=0;truck.ride.stop=true}
   else{truck.auto=0;truck.guided=false;truck.stop=true}
@@ -306,12 +306,8 @@ function toggleNeutral(){
 }
 function toggleTipper(){
  if(!truck.v){
-  if(truck.ignition!=='running'){notice('Start the engine first');return}
-  if(abs(truck.speed)>.05){notice('Stop before changing cargo');return}
-  const steps=[0,8000,16000,24000]
-  const next=steps[(steps.indexOf(truck.payload??16000)+1)%steps.length]
-  setLoad(truck,next)
-  notice(`Cargo load ${(next/1000).toFixed(0)} t · Lift axle ${truck.liftGoal>.5?'raising (light load)':'lowering (heavy load)'}`)
+  const msg=toggleLiftAxle(truck)
+  if(msg){notice(msg);return}
   dirty=true;hud()
   return
  }
@@ -324,9 +320,17 @@ function toggleTipper(){
  dirty=true;hud()
 }
 function showTelemetry(open=$('telemetry').hidden){
+ const host=open?$('cargoPanel'):document.body
+ host.append($('overload'))
  $('telemetry').hidden=!open
  $('telemetryBtn').setAttribute('aria-expanded',open)
  dirty=true
+}
+$('releaseAxle').onclick=()=>{if(!truck.v&&truck.liftGoal)toggleTipper()}
+$('cargo').oninput=()=>{
+ if(truck.v||truck.speed)return
+ setLoad(truck,Number($('cargo').value))
+ dirty=true;hud()
 }
 $('closeTelemetry').onclick=()=>showTelemetry(false)
 $('telemetryBtn').onclick=()=>showTelemetry()
@@ -352,10 +356,11 @@ $('stopMode').onclick=()=>testType(false)
 $('bendMode').onclick=()=>testType(true)
 let runButtons=[...document.querySelectorAll('#runs button')]
 for(let btn of runButtons)btn.onclick=()=>{
+if(axleOverloaded(truck)){closePanel();return}
 let km=Number(btn.textContent)
 skids.clear();tyreTracks.clear()
 if(mode!=='flat')choose('flat',scene,renderer.gpu)
-trucks.forEach(t=>{resetPose(t)})
+trucks.forEach(t=>resetPose(t,t===truck))
 if(focus)setMode(0)
 start(truck,km);truck.lever.reset();truck.z=-55;wide=false;dirty=true
 if(turnTest){
@@ -387,6 +392,7 @@ document.addEventListener('visibilitychange',()=>{clear();time=performance.now()
 addEventListener('keydown',e=>{
 if($('guide').open||e.ctrlKey||e.metaKey||e.altKey)return
 if(e.code==='Escape'){closePanel();showTelemetry(false)}
+if(e.target===$('cargo')&&e.key.startsWith('Arrow'))return
 if(e.code==='Space'||e.key.startsWith('Arrow'))e.preventDefault()
 steerKeys[e.code]=1;if(!e.repeat)actions[e.code]?.()
 })
@@ -482,15 +488,23 @@ let t=truck;readings(t);job.draw(t,mode)
    tipEl.querySelector('span').textContent=deg>1?deg+'°':'Dump'
   }
  }
- if(axleEl){
-  axleEl.hidden=!!t.v
+ axleEl.hidden=!!t.v
+ $('overload').hidden=!axleOverloaded(t)
+ if(!t.v){
+  const enabled=!!t.liftGoal,changing=t.lift!==t.liftGoal
   axleEl.disabled=t.ignition!=='running'
-  if(!t.v){
-   const tonnes=round((t.payload??16000)/1000),lifted=(t.liftGoal??0)>.5||(t.lift??0)>.5
-   axleEl.title=t.ignition==='running'?'Cycle cargo load & lift axle (U)':'Start engine to change cargo load / lift axle'
-   axleEl.classList.toggle('active',lifted)
-   axleEl.setAttribute('aria-pressed',lifted)
-   axleEl.querySelector('span').textContent=`${tonnes}t ${lifted?'↑':'↓'}`
+  axleEl.title=enabled?'Lower axle (U)':'Lift axle when stopped (U)'
+  axleEl.classList.toggle('active',enabled)
+  axleEl.setAttribute('aria-pressed',enabled)
+  axleEl.querySelector('span').textContent=changing?(enabled?'Raising':'Lowering'):(enabled?'Lift on':'Lift off')
+  if(!$('overload').hidden){
+   const release=$('releaseAxle'),label=$('overloadText')
+   const warning='Overload · '+t.payload/1000+' t'
+   if(release.disabled===enabled){
+    release.disabled=!enabled
+    release.textContent=enabled?'Lower axle':'Lowering…'
+   }
+   if(label.textContent!==warning)label.textContent=warning
   }
  }
 $('speed').textContent=round(abs(t.speed)*3.6);$('gear').textContent=displayGear(t)
@@ -502,6 +516,13 @@ $('direction').textContent=t.dir<0?'M1':'R'
  $('fuelVal').textContent=fuel;$('tempVal').textContent=coolant
  $('tyreVal').textContent=Math.min(...t.tyres.flat().map(r=>r.bar)).toFixed(1)+' bar'
  if(!$('telemetry').hidden){
+  $('cargoPanel').hidden=!!t.v
+  if(!t.v){
+   $('cargo').disabled=!!t.speed
+   $('cargo').value=t.payload
+   $('cargoValue').textContent=t.payload/1000+' t'
+   $('cargoHint').textContent=t.speed?'Stop to adjust cargo':'Lower axle at '+t.liftThreshold/1000+' t or more'
+  }
   $('truckName').textContent=t.v?'Volvo FMX D11':'Eicher Pro 6048 XP'
   $('diesel').textContent=fuel;$('coolant').textContent=coolant
   $('brakeAir').textContent=t.air.toFixed(1)+' bar'
@@ -561,7 +582,6 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt)
    if(u===t&&u.tipGoal>.01&&abs(u.speed)*3.6>12){u.tipGoal=0;notice('Lowering tipper for travel')}
    advanceTipper(u,dt)
   }
-  advanceLiftAxle(u,dt)
   for(let w of u.wheels)wheelPose(u,w);selfCancel(u)
  }
  if(t.result&&old!==t.result){history.unshift({...t.result,name:t.v?'Volvo':'Eicher'});history.length=min(3,history.length)}

@@ -240,6 +240,8 @@ function shell(p,t){
   lower.sheet(p,paint,flip(s,[[dRear,2.08],[3.443,2.08],[3.443,1.43],[3.32,1.356],[dRear,1.356]]),0,.069,.044,.006)
   // Low door threshold sill strip
   lower.sheet(p,paint,flip(s,[[dFront,1.395],[dRear,1.395],[dRear,1.35],[dFront,1.318]]),0,.069,.012,.004)
+  // Painted triangular rear corner filler closing the gap beneath the slanted door bottom edge
+  side(p,paint,[[1.11,1.36],[1.73,1.678],[1.73,1.356]],s*1.168,.048,.006)
   // Dark inner door jamb / stepwell frame
   box(p,black,s*1.12,1.72,.30,.12,.72,.04,.008)
   box(p,black,s*1.12,1.72,1.72,.12,.72,.04,.008)

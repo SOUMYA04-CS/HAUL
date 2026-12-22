@@ -31,6 +31,18 @@ function emptyTank(t){
  t.ignition='empty';t.rpm=t.auto=t.pedal=t.rev=0;t.guided=false;t.run=null
  if(t.ride)t.ride.auto=0
 }
+function updateStaticSag(t){
+ const v=t.v,L=t.wheelbase,liftRaised=!v&&(t.lift>0||t.liftGoal>0)
+ const loadFrac=clamp((t.payload||0)/24000,0,1)
+ const airComp=!v&&!liftRaised&&t.liftAir>4?.78:1
+ t.staticFrontSag=loadFrac*(v?.012:.016)
+ t.staticRearSag=loadFrac*(v?.042:.056)*airComp
+ const frontZ=(t.axes[0]+t.axes[1])*.5
+ const sagFrac=clamp((t.L*.512-frontZ)/max(.1,L),0,1)
+ t.staticSag=t.staticFrontSag+(t.staticRearSag-t.staticFrontSag)*sagFrac
+ t.staticPitch=atan((t.staticRearSag-t.staticFrontSag)/max(.1,L))
+ return liftRaised
+}
 export function advance(t,input,dt){
 if(t.fuel<=0&&t.ignition==='running')emptyTank(t)
 advanceLiftAxle(t,dt)
@@ -69,6 +81,14 @@ if((t.ignition==='off'||t.ignition==='starting')&&a<.001&&!t.rolled){
  t.clutch=t.clutchPedal
  updatePneumaticBrakes(t,input.brake||0,false,0,dt)
  updateInstruments(t,dt,0,0)
+ const liftRaisedOff=updateStaticSag(t)
+ if(!t.ride)t.susp={
+  frontCompression:t.staticFrontSag,
+  rearCompression:t.staticRearSag,
+  frontDamper:0,rearDamper:0,maxTravel:max(t.staticFrontSag,t.staticRearSag),
+  raisedAxle:liftRaisedOff
+ }
+ spring(t,'pitch',t.staticPitch||0,v?9.9:8.2,.5,dt)
  return
 }
 
@@ -157,14 +177,7 @@ t.x+=cos(theta)*(drift+flatPull)*dt-sin(theta)*ds;t.z-=cos(theta)*ds+sin(theta)*
 if(abs(t.yaw)>Math.PI)t.yaw-=sign(t.yaw)*2*Math.PI
 t.speed=speed;t.acc=ax;if(!speed)settleGrip(t)
 // Mass-dependent static suspension compression (air pusher ride-height compensation)
-const loadFrac=clamp((t.payload||0)/24000,0,1)
-const airComp=!v&&!liftRaised&&t.liftAir>4?.78:1
-t.staticFrontSag=loadFrac*(v?.012:.016)
-t.staticRearSag=loadFrac*(v?.042:.056)*airComp
-const frontZ=(t.axes[0]+t.axes[1])*.5
-const sagFrac=clamp((t.L*.512-frontZ)/max(.1,L),0,1)
-t.staticSag=t.staticFrontSag+(t.staticRearSag-t.staticFrontSag)*sagFrac
-t.staticPitch=atan((t.staticRearSag-t.staticFrontSag)/max(.1,L))
+updateStaticSag(t)
 if(t.ride)suspend(t,dt)
 else t.susp={
  frontCompression:t.staticFrontSag,

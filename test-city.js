@@ -709,8 +709,9 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  }
  const bags=v?[]:['left','right'].map(side=>body.getObjectByName('Pusher bellows '+side))
  if(!v){
+  setLoad(t,8000);advance(t,idle,dt);place(t)
   const extended=bags[0].scale.y
-  setLoad(t,8000);toggleLiftAxle(t)
+  toggleLiftAxle(t)
   const raised=ride(t,30)
   let peak=0,brush=0
   for(let i=0;i<1800;i++){

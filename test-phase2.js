@@ -222,6 +222,20 @@ function step(t,input,seconds){
   }
   console.log(`PASS 8 (${v?'Volvo':'Eicher'}): Static chassis ride height (emptyY=${empty.frame.position.y.toFixed(3)}m, loadedY=${loaded.frame.position.y.toFixed(3)}m, pitch=${loaded.pitch.toFixed(4)} rad)`)
  }
+ // Cargo change with engine off must still update static sag, pitch & chassis ride height
+ const offTruck=model(false)
+ offTruck.ignition='off';offTruck.rpm=0
+ offTruck.root=new T.Group();offTruck.origin=new T.Group();offTruck.frame=new T.Group();offTruck.cab=new T.Group()
+ offTruck.root.add(offTruck.origin);offTruck.origin.add(offTruck.frame);offTruck.frame.add(offTruck.cab)
+ offTruck.wheels=[{i:0,s:-1,pivot:new T.Group(),guard:new T.Group()}]
+ setLoad(offTruck,0);step(offTruck,{gas:0,brake:0,steer:0},0.4);place(offTruck)
+ const yEmptyOff=offTruck.frame.position.y
+ setLoad(offTruck,24000);step(offTruck,{gas:0,brake:0,steer:0},0.8);place(offTruck)
+ assert.ok(offTruck.staticSag>0.015,'Engine-off cargo load must update staticSag')
+ assert.ok(offTruck.frame.position.y<yEmptyOff-0.015,'Engine-off cargo load must lower chassis ride height')
+ assert.ok(offTruck.pitch>0.002,'Engine-off cargo load must update static pitch')
+ assert.ok(offTruck.susp.rearCompression>0.02,'Engine-off cargo load must update t.susp')
+ console.log(`PASS 8b: Engine-off cargo change updates sag & pitch (y=${yEmptyOff.toFixed(3)}->${offTruck.frame.position.y.toFixed(3)}m, pitch=${offTruck.pitch.toFixed(4)} rad)`)
 }
 
 // 9. Suspension links follow actual animated wheel pivot movement in updateEicherExterior()

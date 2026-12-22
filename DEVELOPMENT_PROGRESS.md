@@ -13,7 +13,7 @@
 - `a6884c8`: Fixed Eicher sightline (`test-city.js:567`), manual-clutch stall RPM floor, `dirtFactor` precedence, dash switches & telemetry readouts.
 - `f001995`: Independent review fixes (independent brake circuits, emergency spring brake guard, mobile/gamepad/analog clutch, stationary gear/reverse clutch checks, neutral after stall, per-wheel diff lock, `test-phase1.js`).
 - `746eea5` / `6a373b3` / `007c307` / `d8841bd`: Clutch disengagement threshold correction (`clutchBite <= 0.18`), individual front/rear brake circuit distribution in `grip()`, restored eight-phase roadmap, and completed **Phase 2 — Suspension and Vehicle Dynamics** + targeted rollover, inner-wheel lift, static suspension compression, air-bellows ride-height, and suspension link attachment corrections (`test-phase2.js`, 9 tests).
-- **Latest revision:** Connected `staticFrontSag` and `staticRearSag` to actual chassis ride height (`t.staticSag` -> `frame.position.y`) and static pitch (`t.staticPitch` -> `pitch` spring goal) for both Eicher and Volvo, preserving air-pusher ride-height compensation, wheel contact, and air-bellows geometry; expanded `test-phase2.js` Test 8 to verify actual chassis positions for empty vs loaded trucks.
+- **Latest revision:** Fixed `test-city.js:738` air-bellows comparison to measure `extended` at the same `8 t` load & air pressure (`setLoad(t, 8000)` before capturing baseline), and updated `dist/physics.js` stationary key-off/cranking early-return via `updateStaticSag(t)` so static sag, pitch, and `t.susp` update when cargo is changed with the engine off (`test-phase2.js` Test 8b).
 
 ---
 

@@ -140,11 +140,17 @@ export function updatePneumaticBrakes(t,rawBrake,rolling,speed,dt){
  const parkActive=t.emergencySpringBrake||manualParkActive
  const parkForce=parkActive?maxService*.75*fade*wearFactor:0
 
+ // Primary circuit serves the front axle; secondary service + mechanical spring park act on the rear axle.
+ const frontBrakeForce=primaryForce
+ const rearBrakeForce=max(secondaryForce,parkForce)
+ const totalBrakeForce=min(maxService,frontBrakeForce+rearBrakeForce)
+
  t.primaryBrakeForce=primaryForce
  t.secondaryBrakeForce=secondaryForce
+ t.frontBrakeForce=frontBrakeForce
+ t.rearBrakeForce=rearBrakeForce
  t.serviceBrakeForce=serviceForce
  t.parkBrakeForce=parkForce
- const totalBrakeForce=max(serviceForce,parkForce)
 
  // Thermal dissipation & convective cooling
  const powerKw=totalBrakeForce*abs(speed)/1000

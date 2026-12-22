@@ -65,7 +65,7 @@ function pose(t){
 let {root,frame,cab}=t
 root.position.set(t.x,0,t.z);root.rotation.y=t.yaw;root.updateMatrix()
 frame.rotation.x=t.pitch;frame.rotation.z=t.roll*.72+(t.flex||0)*.5
-cab.rotation.x=t.dip;cab.rotation.z=t.sway-(t.flex||0)+(t.vibR||0);cab.position.y=1.38+t.heave+(t.vibY||0)
+cab.rotation.x=t.dip+(t.vibP||0);cab.rotation.z=t.sway-(t.flex||0)+(t.vibR||0);cab.position.y=1.38+t.heave+(t.vibY||0)
 t.light.emissiveIntensity=t.brake>.05?1:0
 t.steering.rotation.z=-t.angle*12.8
 for(let w of t.wheels){

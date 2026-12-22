@@ -46,6 +46,12 @@ export function clutchBite(pedal,spec){
  return u*u*(3-2*u)
 }
 
+// Physical clutch disengagement check: pedal must be deep enough that bite engagement <= 18%
+// (roughly >= 68% pedal on Eicher, >= 66% on Volvo; 45% pedal is ~72% engaged and must NOT shift cleanly).
+export function isClutchDisengaged(t,spec=getSpec(t.v)){
+ return clutchBite(t.clutchPedal??t.clutch??0,spec)<=.18
+}
+
 function canShiftCheck(t,targetGear,targetDir){
  const spec=getSpec(t.v),km=abs(t.speed)*3.6,limits=gears(t.v)
  if(targetDir!==t.dir&&abs(t.speed)>spec.reverseEngageMaxMs){
@@ -56,8 +62,9 @@ function canShiftCheck(t,targetGear,targetDir){
   return 'Stop before selecting reverse'
  }
  if(t.manualClutch&&targetGear>0&&t.ignition==='running'){
+  const disengaged=isClutchDisengaged(t,spec)
   if(km<=1.5){
-   if((t.clutchPedal||0)<.45){
+   if(!disengaged){
     t.grind=.32
     t.gearboxWear=min(1,(t.gearboxWear||0)+.008)
     return targetDir<0?'Press clutch to select reverse':'Press clutch to engage gear'
@@ -66,12 +73,12 @@ function canShiftCheck(t,targetGear,targetDir){
    const limit=targetDir<0?spec.reverseMaxSpeed:limits[targetGear-1]
    const syncRpm=(km/limit)*spec.redlineRpm
    const rpmGap=abs((t.rpm||0)-syncRpm)
-   if((t.clutchPedal||0)<.45&&rpmGap>340){
+   if(!disengaged&&rpmGap>340){
     t.grind=.42
     t.gearboxWear=min(1,(t.gearboxWear||0)+.016)
     return 'Grind! Press clutch or rev-match'
    }
-   if((t.clutchPedal||0)<.45&&rpmGap>150){
+   if(!disengaged&&rpmGap>150){
     t.grind=.18
     t.gearboxWear=min(1,(t.gearboxWear||0)+.004)
    }
@@ -111,7 +118,7 @@ export function shiftGear(t,delta){
  if(next&&km>limits[next-1]*1.035){
   if(delta<0){
    // Preserve forceful downshift engine braking when clutch is used or in auto-clutch
-   if(t.manualClutch&&(t.clutchPedal||0)<.45&&abs(t.rpm-(km/limits[next-1])*getSpec(t.v).redlineRpm)>500){
+   if(t.manualClutch&&!isClutchDisengaged(t)&&abs(t.rpm-(km/limits[next-1])*getSpec(t.v).redlineRpm)>500){
     t.grind=.42;t.gearboxWear=min(1,(t.gearboxWear||0)+.016)
     return 'Grind! Press clutch or rev-match'
    }

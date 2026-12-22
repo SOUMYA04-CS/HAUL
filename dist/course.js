@@ -263,16 +263,26 @@ export function suspend(t,dt){
   w.support=raised&&w.i>2?w.weight*1.5:w.weight
  }
  let h=dt*.5,energy=0
+ let fComp=0,rComp=0,fDamp=0,rDamp=0,fCnt=0,rCnt=0,maxTrav=0
  for(let j=0;j<2;j++){
   let F=0,P=0,B=0
   for(let w of q.w){
-   if(!w.support)continue
+   if(!w.support){w.gap=w.rel=w.springForce=w.damperForce=w.bumpForce=0;continue}
    let gap=w.y-q.y-w.a*q.p-w.b*q.r,rel=w.v-q.vy-w.a*q.vp-w.b*q.vr,mu=w.i<2?.084:.115
-   let f=!v&&w.i===2?airForce(t,gap,rel):(v?121:90)*gap+(v?8.6:6.22)*rel
-   f+=640*max(0,gap-.091)+420*min(0,gap+.127)
+   let kSpring=v?121:90,cDamp=v?8.6:6.22
+   let sF=!v&&w.i===2?airForce(t,gap,0):kSpring*gap
+   let dF=!v&&w.i===2?5.85*rel:cDamp*rel
+   let bF=640*max(0,gap-.091)+420*min(0,gap+.127)
+   let f=sF+dF+bF
    let n=max(-9.81*(1+mu),(v?510:430)*(w.road-w.y)-3.4*w.v)
    w.v+=h*(n-f)/mu;w.y+=h*w.v
    if(w.y<w.road-.045){w.y=w.road-.045;w.v=max(0,w.v)}
+   if(j===1){
+    w.gap=gap;w.rel=rel;w.springForce=sF;w.damperForce=dF;w.bumpForce=bF
+    maxTrav=max(maxTrav,abs(gap))
+    if(w.i<2){fComp+=gap;fDamp+=dF;fCnt++}
+    else{rComp+=gap;rDamp+=dF;rCnt++}
+   }
    F+=f*w.support;P+=w.a*f*w.support;B+=w.b*f*w.support
    energy+=rel*rel*w.support*.5
    if(!q.done)q.travel=max(q.travel,abs(gap))
@@ -281,6 +291,14 @@ export function suspend(t,dt){
   mount(q,'cab',q.y+q.p*arm,q.vy+q.vp*arm,v?11.3:10.2,v?.49:.4,h)
   mount(q,'tilt',q.p,q.vp,11.2,.45,h);mount(q,'lean',q.r,q.vr,10.5,.44,h)
   mount(q,'eye',q.cab,q.vcab,13.4,.55,h)
+ }
+ t.susp={
+  frontCompression:fCnt?fComp/fCnt:0,
+  rearCompression:rCnt?rComp/rCnt:0,
+  frontDamper:fCnt?fDamp/fCnt:0,
+  rearDamper:rCnt?rDamp/rCnt:0,
+  maxTravel:maxTrav,
+  raisedAxle:raised
  }
  if(raised)for(const w of q.w)if(w.i===2){
   // Match sprung position and velocity for a clean handoff on release.

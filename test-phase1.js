@@ -118,7 +118,12 @@ function accelRun(v,payload){
  assert.match(revErr,/clutch/i,'Stationary reverse engagement must require clutch in manual mode')
  assert.equal(t.dir,1,'Direction must remain forward when clutch is not pressed')
 
- // Press clutch -> both succeed cleanly
+ // Partial clutch at 0.45 (~72% engaged!) must still be rejected
+ t.clutchPedal=0.45
+ assert.match(shiftGear(t,1),/clutch/i,'Partial clutch (0.45) must NOT disengage enough to shift forward')
+ assert.match(selectDirection(t,-1),/clutch/i,'Partial clutch (0.45) must NOT disengage enough to select reverse')
+
+ // Press clutch deeply -> both succeed cleanly
  t.clutchPedal=0.85
  assert.equal(shiftGear(t,1),'','Forward engagement should succeed with clutch pressed')
  assert.equal(t.gear,1)

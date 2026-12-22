@@ -21,7 +21,7 @@ export function reset(v,setup={}){
 const payload=setup.payload??(v?10000:0)
 return {ignition:'running',acc:false,crank:0,handbrake:false,wiperMode:0,washer:0,fanSpeed:0,domeLight:false,seatY:0,seatZ:0,colTilt:0,colReach:0,mirrorAdj:{lr:[0,0],lw:[0,0],rr:[0,0],rw:[0,0]},
 cabTilt:0,cabTiltGoal:0,doorL:0,doorGoalL:0,doorR:0,doorGoalR:0,winL:0,winGoalL:0,winR:0,winGoalR:0,cargoSideL:0,cargoSideGoalL:0,cargoSideR:0,cargoSideGoalR:0,cargoRear:0,cargoRearGoal:0,dirt:0,
-...initDrivetrain(v),flex:0,flexVel:0,vibY:0,vibR:0,rollRisk:0,rollTimer:0,rolled:false,rolledSide:1,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
+...initDrivetrain(v),flex:0,flexVel:0,chassisTwist:0,vibY:0,vibR:0,vibP:0,vibPhase:0,groundedFlatCount:0,raisedFlatCount:0,susp:null,rollRisk:0,rollTimer:0,rolled:false,rolledSide:1,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'
@@ -56,7 +56,7 @@ if(t.ignition==='starting'){
 
 // Stationary key-off / cranking in garage: wheels at rest, brakes & instruments still tick
 if((t.ignition==='off'||t.ignition==='starting')&&a<.001){
- t.speed=t.travel=t.pedal=t.vibY=t.vibR=0
+ t.speed=t.travel=t.pedal=t.vibY=t.vibR=t.vibP=0
  if(t.ignition==='off')t.rpm=0
  const clutchGoal=t.ignition==='starting'?.85:(input.clutch??t.clutchInput??0)
  t.clutchPedal=(t.clutchPedal??0)+(clutchGoal-(t.clutchPedal??0))*(1-exp(-dt*18))
@@ -109,11 +109,19 @@ let drive=powertrain(t,km,dt,manualClutchInput,rolling)
 if(!canPower||t.emergencySpringBrake)drive=0
 
 const {drift,loss,effectiveDrive,turningDrag}=grip(t,drive,totalBrakeForce,dt),ay=t.ay
-// Count punctured tyres for extra rolling resistance & subtle drag pull
-let flatCount=0,flatBias=0
-for(const row of t.tyres||[])for(const [j,ty] of row.entries()){
- if(ty.punctured){flatCount++;flatBias+=j<row.length/2?-1:1}
+// Count grounded punctured tyres separately from raised pusher-axle punctures (isolated off road)
+let flatCount=0,raisedFlatCount=0,flatBias=0
+const liftRaised=!v&&(t.lift||0)>.02
+for(const [ai,row] of (t.tyres||[]).entries()){
+ const isRaised=liftRaised&&ai===2
+ for(const [j,ty] of row.entries()){
+  if(!ty.punctured)continue
+  if(isRaised)raisedFlatCount++
+  else{flatCount++;flatBias+=j<row.length/2?-1:1}
+ }
 }
+t.groundedFlatCount=flatCount
+t.raisedFlatCount=raisedFlatCount
 // Decay forceful-downshift engine braking and auto-engage the target gear once speed matches
 if((t.engineBrake||0)>0){
  t.engineBrake=max(0,t.engineBrake-dt)
@@ -143,31 +151,63 @@ t.x+=cos(theta)*(drift+flatPull)*dt-sin(theta)*ds;t.z-=cos(theta)*ds+sin(theta)*
 if(abs(t.yaw)>Math.PI)t.yaw-=sign(t.yaw)*2*Math.PI
 t.speed=speed;t.acc=ax;if(!speed)settleGrip(t)
 if(t.ride)suspend(t,dt)
-// Cargo-weight & turning-speed rollover physics
+// Physical cargo-weight & turning-speed rollover simulation (Lateral Load Transfer Ratio)
+const halfTrack=1.062
 const cgEff=cg+(t.payload/24000)*.42
-t.rollRisk=abs(ay)*cgEff/(9.81*1.08)
-if(t.rollRisk>1.18&&!rolling&&!t.run){
- t.rollTimer=(t.rollTimer||0)+dt
- if(t.rollTimer>.35){t.rolled=true;t.rolledSide=sign(ay)||1;t.ignition='off';t.rpm=0;t.auto=0}
+const outerFlat=(t.tyres||[]).some((row,i)=>{
+ if(liftRaised&&i===2)return false
+ const outerIdx=ay>0?0:row.length-1
+ return !!row[outerIdx]?.punctured
+})
+const effTrack=halfTrack*(outerFlat?.88:1)
+const restoring=9.81*effTrack*max(.15,cos(abs(t.roll||0)))
+t.rollRisk=abs(ay)*cgEff/max(.1,restoring)
+if(t.rollRisk>1.05&&!rolling&&!t.run){
+ t.rollTimer=(t.rollTimer||0)+dt*(1+(t.rollRisk-1.05)*1.6)
+ if(t.rollTimer>.35||abs(t.roll||0)>.56){
+  t.rolled=true;t.rolledSide=sign(ay)||1;t.ignition='off';t.rpm=0;t.auto=0
+  if(t.ride)t.ride.auto=0
+ }
 }else t.rollTimer=max(0,(t.rollTimer||0)-dt*2)
 // Nose down gives negative pitch. Separate chassis, cab and driver's seat responses.
 const uneven=(t.ride?.activity||0)*1.2+flatCount*.08
-const lugShudder=(t.lugging||0)>.2?sin((t.trip||0)*28+(t.rpm||0)*.05)*t.lugging*.015:0
-spring(t,'flex',clamp(ay*.0045+sin(t.trip*1.3)*uneven*.018,-.045,.045),7.6,.48,dt)
+const lugShudder=(t.lugging||0)>.2?sin((t.vibPhase||0)*.5)*t.lugging*.015:0
+let torsionGoal=ay*.0045
+if(t.ride?.w?.length>=6){
+ const fW=t.ride.w,fDelta=(fW[0]?.y||0)-(fW[1]?.y||0)
+ const rIdx=v?4:6,rDelta=(fW[rIdx]?.y||0)-(fW[rIdx+1]?.y||0)
+ torsionGoal+=clamp((rDelta-fDelta)*.28,-.038,.038)
+}
+torsionGoal+=sin(t.trip*1.3)*uneven*.012
+spring(t,'flex',clamp(torsionGoal,-.055,.055),7.6,.48,dt)
+t.chassisTwist=t.flex
 spring(t,'pitch',clamp(ax*cg/(L*(v?93:74)),-.025,.018)+lugShudder*.4,v?9.9:8.2,.5,dt)
-spring(t,'roll',t.rolled?t.rolledSide*.68:ay*(v?.014:.017),t.rolled?3.2:7.1,t.rolled?.62:.53,dt)
+const tipBoost=t.rollRisk>1.05?1+(t.rollRisk-1.05)*.8:1
+spring(t,'roll',t.rolled?t.rolledSide*.68:ay*(v?.014:.017)*tipBoost,t.rolled?3.2:7.1,t.rolled?.62:.53,dt)
 spring(t,'dip',ax*(v?.0067:.0085)-t.pitchVel*.024+lugShudder,v?11.7:10.1,v?.39:.33,dt)
 spring(t,'heave',ax*(v?.0037:.0046)-t.pitchVel*.042,12.2,.39,dt)
 spring(t,'sway',ay*.009,9.2,.43,dt)
 spring(t,'neck',ax*.009,13.2,.42,dt)
-// Realistic diesel cabin vibration (stronger at idle / low RPM, gentler at cruise)
-if(t.ignition==='running'){
+// Continuous 6-cylinder diesel cabin vibration (alive at idle and cruise, scaled by load, lugging & road)
+if(t.ignition==='running'||t.ignition==='starting'){
+ const rpmNow=max(260,t.rpm||(v?585:695))
+ const firingHz=(rpmNow/60)*3 // 3 firing strokes/rev for 6-cylinder 4-stroke diesel
+ t.vibPhase=((t.vibPhase||0)+dt*Math.min(48,firingHz*1.4))%(Math.PI*200)
  const vibAmp=v?.0012:.0021
- const idleBoost=clamp(1.25-(t.rpm||0)/1400,.45,1.25)
- const ph=(t.trip*17+(t.rpm||600)*.045)
- t.vibY=sin(ph*3.1)*vibAmp*idleBoost
- t.vibR=sin(ph*2.3)*vibAmp*.7*idleBoost
-}else{t.vibY=0;t.vibR=0}
+ const idleBoost=clamp(1.25-rpmNow/1400,.45,1.25)
+ const loadBoost=1+(t.engineLoad||0)*.45+(t.lugging||0)*.6+(t.exhaustBrake&&t.pedal<.04&&a>2?.25:0)
+ const roadBoost=1+min(.8,(t.ride?.activity||0)*.6+flatCount*.12)
+ const amp=vibAmp*idleBoost*loadBoost*roadBoost
+ t.vibY=sin(t.vibPhase)*amp
+ t.vibR=sin(t.vibPhase*.74)*amp*.72
+ t.vibP=sin(t.vibPhase*.52)*amp*.35
+}else if(a>.3){
+ t.vibPhase=((t.vibPhase||0)+dt*a*1.8)%(Math.PI*200)
+ const roadAmp=min(.003,(t.ride?.activity||0)*.002+flatCount*.0006)*min(1,a/6)
+ t.vibY=sin(t.vibPhase*2.1)*roadAmp
+ t.vibR=sin(t.vibPhase*1.3)*roadAmp*.6
+ t.vibP=0
+}else{t.vibY=0;t.vibR=0;t.vibP=0}
 updateInstruments(t,dt,(a+abs(speed))/2,ax)
 if(!t.fuel&&t.ignition==='running')emptyTank(t)
 if(!rolling&&footBrake>.01&&a>.1&&!t.record)t.record={km,dist:0,time:0,peak:0,nose:0}

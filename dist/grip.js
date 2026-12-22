@@ -81,8 +81,11 @@ export function grip(t,drive,brake,dt){
   frontSlip=t.angle-atan2(oldV+f*oldR,a)
   rearSlip=-atan2(oldV-b*oldR,a)
   const brakeBias=t.load+.055
-  const front=tyre(frontSlip,9.81*axleF,mu*.96,t.v?9.2:8.6,brake*brakeBias/t.mass)
-  const rear=tyre(rearSlip,9.81*axleR,mu,11.4,(diff.effectiveDrive-brake*(1-brakeBias))/t.mass)
+  const hasSplit=t.frontBrakeForce!=null&&t.rearBrakeForce!=null&&(t.frontBrakeForce+t.rearBrakeForce)>0
+  const frontBrake=hasSplit?t.frontBrakeForce:brake*brakeBias
+  const rearBrake=hasSplit?t.rearBrakeForce:brake*(1-brakeBias)
+  const front=tyre(frontSlip,9.81*axleF,mu*.96,t.v?9.2:8.6,frontBrake/t.mass)
+  const rear=tyre(rearSlip,9.81*axleR,mu,11.4,(diff.effectiveDrive-rearBrake)/t.mass)
   const lateral=front*cos(t.angle)+rear
   const inertia=L*L*.33
   const lockYawResist=t.diffLock?-Math.sign(u*t.angle)*diff.yawOppose*(.68+.32*min(1,a/12)):0

@@ -351,10 +351,12 @@ export function updateEicherExterior(t,dt,mode='town'){
   for(const sl of t.suspLinks){
    sl.pack.worldToLocal(sl.axleRef.getWorldPosition(_tmpA))
    const dy=_tmpA.y
+   const comp=max(-.14,min(.14,dy))
    for(const lf of sl.leaves){
-    lf.mesh.position.y=lf.baseY+dy*.38
+    lf.mesh.position.y=lf.baseY+comp*.38
+    lf.mesh.scale.y=max(.78,min(1.18,1-comp*1.4))
    }
-   sl.shackle.position.y=.77+dy*.25
+   sl.shackle.position.y=.77+comp*.25
 
    // Shock absorber telescoping between sTop (body) and sBot (axle)
    sl.sTop.worldToLocal(sl.sBot.getWorldPosition(_tmpB))

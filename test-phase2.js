@@ -1,0 +1,151 @@
+// Dedicated Phase 2 regression tests for suspension, raised tyre puncture isolation,
+// functional spring/damper components, chassis twisting, continuous cabin vibration,
+// individual brake circuit force distribution, and physical LTR rollover simulation.
+import assert from 'node:assert/strict'
+import {model,advance} from './dist/physics.js'
+import {grip} from './dist/grip.js'
+import {updateInstruments,punctureTyre} from './dist/telemetry.js'
+import {ride} from './dist/course.js'
+
+const DT=1/120
+function step(t,input,seconds){
+ const n=Math.round(seconds/DT)
+ for(let i=0;i<n;i++)advance(t,input,DT)
+}
+
+// 1. Raised pusher-axle puncture isolation (Eicher axle 2)
+{
+ const raised=model(false)
+ raised.lift=1;raised.liftGoal=1;raised.ignition='running';raised.speed=12;raised.gear=4
+ punctureTyre(raised,2,0)
+ punctureTyre(raised,2,1)
+ const barStart=raised.tyres[2][0].bar
+ step(raised,{gas:0,brake:0,steer:0},1.0)
+ assert.equal(raised.raisedFlatCount,2,'Raised pusher axle punctures must be tracked as raised')
+ assert.equal(raised.groundedFlatCount,0,'Raised pusher axle punctures must NOT count as grounded flats')
+ const raisedLoss=barStart-raised.tyres[2][0].bar
+
+ const grounded=model(false)
+ grounded.lift=0;grounded.liftGoal=0;grounded.ignition='running';grounded.speed=12;grounded.gear=4
+ punctureTyre(grounded,2,0)
+ punctureTyre(grounded,2,1)
+ const gBarStart=grounded.tyres[2][0].bar
+ step(grounded,{gas:0,brake:0,steer:0},1.0)
+ assert.equal(grounded.groundedFlatCount,2,'Grounded pusher axle punctures must count as grounded')
+ assert.equal(grounded.raisedFlatCount,0)
+ const groundedLoss=gBarStart-grounded.tyres[2][0].bar
+
+ assert.ok(groundedLoss>raisedLoss*5,`Grounded flat should deflate much faster than isolated raised flat (${groundedLoss.toFixed(2)} vs ${raisedLoss.toFixed(2)} bar)`)
+ assert.ok(raised.speed>grounded.speed,'Raised punctured axle must not add rolling-resistance drag like a grounded flat')
+ console.log(`PASS 1: Raised tyre puncture isolation (raisedLoss=${raisedLoss.toFixed(2)} bar vs groundedLoss=${groundedLoss.toFixed(2)} bar)`)
+}
+
+// 2. Functional suspension components (spring, damper & bump forces, raised axle zero support)
+{
+ const t=model(false)
+ t.ride=ride(t)
+ t.lift=1;t.liftGoal=1;t.ignition='running';t.speed=8;t.gear=3;t.z=-10
+ step(t,{gas:0.2,brake:0,steer:0},0.8)
+ assert.ok(t.susp,'t.susp summary must be populated when running on ride surface')
+ assert.equal(t.susp.raisedAxle,true,'t.susp.raisedAxle must reflect lifted Eicher pusher axle')
+ // Pusher axle wheels (i === 2, indices 4 and 5) carry zero support and zero spring/damper force
+ for(const w of t.ride.w){
+  if(w.i===2){
+   assert.equal(w.support,0)
+   assert.equal(w.springForce,0)
+   assert.equal(w.damperForce,0)
+  }
+ }
+ // Drop axle and drive over bumps — rear spring/damper forces must be populated
+ t.lift=0;t.liftGoal=0
+ step(t,{gas:0.3,brake:0,steer:0},0.5)
+ assert.equal(t.susp.raisedAxle,false)
+ assert.ok(t.ride.w.some(w=>w.i===2&&w.support>0),'Lowered pusher axle must carry load')
+ console.log('PASS 2: Functional suspension spring/damper telemetry & raised axle unloading')
+}
+
+// 3. Chassis torsional twisting from cross-axle height differential
+{
+ const flat=model(false)
+ flat.speed=5;flat.ay=0;flat.angle=0
+ const twisted=model(false)
+ twisted.speed=5;twisted.ay=0;twisted.angle=0
+ // Set road heights directly so front-left is high and rear-right is high (strong cross-axle twist)
+ const makeRide=(u,twist)=>{
+  const r=ride(u)
+  r.heightAt=(x,z)=>twist?(z<-4?(x<0?0.12:-0.12):(x>0?0.12:-0.12)):0
+  return r
+ }
+ flat.ride=makeRide(flat,false);flat.ignition='running';flat.gear=2
+ twisted.ride=makeRide(twisted,true);twisted.ignition='running';twisted.gear=2
+ step(flat,{gas:0,brake:0,steer:0},0.5)
+ step(twisted,{gas:0,brake:0,steer:0},0.5)
+ assert.ok(Math.abs(twisted.chassisTwist)>Math.abs(flat.chassisTwist)+0.002,`Cross-axle uneven surface must induce chassis twist (${twisted.chassisTwist.toFixed(4)} vs ${flat.chassisTwist.toFixed(4)})`)
+ console.log(`PASS 3: Chassis torsional twisting (flat=${flat.chassisTwist.toFixed(4)} rad vs twisted=${twisted.chassisTwist.toFixed(4)} rad)`)
+}
+
+// 4. Continuous 6-cylinder diesel cabin vibration at stationary idle
+{
+ const t=model(false)
+ t.ignition='running';t.speed=0;t.rpm=695
+ const samples=[]
+ for(let i=0;i<15;i++){
+  step(t,{gas:0,brake:0,steer:0},0.05)
+  samples.push(t.vibY)
+ }
+ const minV=Math.min(...samples),maxV=Math.max(...samples)
+ assert.ok(maxV-minV>0.002,`Cabin vibration must oscillate continuously at idle (span=${(maxV-minV).toFixed(5)})`)
+ // Off & stationary -> zero vibration
+ t.ignition='off';t.rpm=0
+ step(t,{gas:0,brake:0,steer:0},0.05)
+ assert.equal(t.vibY,0)
+ assert.equal(t.vibR,0)
+ assert.equal(t.vibP,0)
+ console.log(`PASS 4: Continuous cabin vibration at idle (span=${(maxV-minV).toFixed(5)} m)`)
+}
+
+// 5. Physical LTR rollover simulation (cargo weight, turning speed, outer flat penalty)
+{
+ const light=model(false),heavy=model(false)
+ light.payload=0;light.mass=light.tareMass
+ heavy.payload=24000;heavy.mass=heavy.tareMass+24000
+ for(const u of [light,heavy]){
+  u.ignition='running';u.speed=22;u.gear=7;u.angle=0.25
+  step(u,{gas:0,brake:0,steer:0.8},0.25)
+ }
+ assert.ok(heavy.rollRisk>light.rollRisk,`Heavier cargo must increase rollover risk (${heavy.rollRisk.toFixed(2)} vs ${light.rollRisk.toFixed(2)})`)
+
+ // Outer grounded flat lowers rollover margin
+ const flat=model(false)
+ flat.payload=24000;flat.mass=flat.tareMass+24000;flat.ignition='running';flat.speed=22;flat.gear=7;flat.angle=0.25
+ punctureTyre(flat,0,0)
+ punctureTyre(flat,3,0)
+ step(flat,{gas:0,brake:0,steer:0.8},0.25)
+ assert.ok(flat.rollRisk>heavy.rollRisk*1.05,`Outer flat tyre must increase LTR rollover risk (${flat.rollRisk.toFixed(2)} vs ${heavy.rollRisk.toFixed(2)})`)
+
+ // Sustained extreme cornering on high-grip dry tarmac triggers physical rollover & cuts engine
+ const r=model(false)
+ r.payload=24000;r.mass=r.tareMass+24000;r.ignition='running';r.speed=30;r.gear=8;r.angle=0.45
+ step(r,{gas:0,brake:0,steer:1},1.5)
+ assert.equal(r.rolled,true,'Sustained extreme LTR must trigger physical rollover')
+ assert.equal(r.ignition,'off','Rollover must shut off engine')
+ console.log(`PASS 5: Physical LTR rollover (light=${light.rollRisk.toFixed(2)}, heavy=${heavy.rollRisk.toFixed(2)}, outerFlat=${flat.rollRisk.toFixed(2)})`)
+}
+
+// 6. Individual brake circuit force distribution in grip()
+{
+ const pFail=model(false)
+ pFail.speed=18;pFail.angle=0.18;pFail.yawRate=0.05;pFail.sideSpeed=0.2
+ pFail.frontBrakeForce=0;pFail.rearBrakeForce=75000
+ const sFail=model(false)
+ sFail.speed=18;sFail.angle=0.18;sFail.yawRate=0.05;sFail.sideSpeed=0.2
+ sFail.frontBrakeForce=75000;sFail.rearBrakeForce=0
+ grip(pFail,0,75000,DT)
+ grip(sFail,0,75000,DT)
+ // With rear-only braking, rear lateral grip is reduced -> stronger yaw rate than front-only braking
+ assert.ok(pFail.yawRate!==sFail.yawRate,'Front-only vs rear-only brake circuits must produce distinct axle yaw dynamics')
+ assert.ok(pFail.yawRate>sFail.yawRate,'Rear-only braking (primary circuit failed) must induce greater yaw/oversteer tendency than front-only braking')
+ console.log(`PASS 6: Individual brake circuit dynamics in grip() (pFail yawRate=${pFail.yawRate.toFixed(4)} vs sFail=${sFail.yawRate.toFixed(4)})`)
+}
+
+console.log('ALL PHASE 2 REGRESSION TESTS PASSED')

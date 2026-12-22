@@ -73,7 +73,8 @@ export function updateInstruments(t,dt,speed,ax){
   const contact=i===2&&!t.v&&t.lift>0?0:1
   for(const [j,tyre] of row.entries()){
    if(tyre.punctured){
-    tyre.bar=Math.max(0,tyre.bar-step*1.4)
+    // Raised axle is unloaded off the road: only a slow static leak, no rapid road-contact blowout drain.
+    tyre.bar=Math.max(0,tyre.bar-step*(contact?1.4:.08))
     continue
    }
    const side=j<row.length/2?-1:1

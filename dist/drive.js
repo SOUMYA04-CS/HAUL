@@ -1,7 +1,7 @@
 import {axleOverloaded} from './physics.js'
 import {contact} from './contact.js'
 import {settleGrip} from './grip.js'
-import {gearFor} from './drivetrain.js'
+import {gearFor,isClutchDisengaged} from './drivetrain.js'
 import {exitPose,exitLength,guide,onApron,onLinkRoad,linkHeight,inDepot} from './garage.js'
 import {pathAt,total,highwayStart,locate,bridge,places,zones,ride,linkRide} from './course.js'
 import {T,pi} from './parts.js'
@@ -48,7 +48,7 @@ export function demoExit(t){
 }
 export function ignite(t){
  if(t.ignition!=='off'&&t.ignition!=='stalled')return false
- if(t.ignition==='stalled'&&t.manualClutch&&t.gear>0&&(t.clutchPedal??t.clutch??0)<.55){
+ if(t.ignition==='stalled'&&t.manualClutch&&t.gear>0&&!isClutchDisengaged(t)){
   t.startBlocked='Press clutch or select Neutral to restart'
   return false
  }

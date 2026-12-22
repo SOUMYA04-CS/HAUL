@@ -85,13 +85,40 @@ function display(t){
   }
   text(v?'FMX':'EICHER',512,25,27,powered?accent:'#434c54')
   if(powered){
-   text(speed,468,80,82);text('km/h',581,92,24,accent)
-   text(gear,v?866:667,v?115:78,v?70:42,'#84edc8')
+   text(speed,468,78,80);text('km/h',581,90,23,accent)
+   text(gear,v?866:667,v?115:76,v?70:42,'#84edc8')
    const fuelCol=t.fuel<10?'#ff7355':accent
-   text(fuel+' / '+t.fuelCap+' L',448,134,fuel.length>5?27:32,fuelCol)
-   text(temp,649,134,32,t.temp>103?'#ff7355':'#b3eaff')
-   c.fillStyle='#34434d';c.fillRect(326,154,372,16)
-   c.fillStyle=fuelCol;c.fillRect(326,154,372*t.fuel/t.fuelCap,16)
+   const fuelFrac=Math.max(0,Math.min(1,t.fuel/(t.fuelCap||1)))
+   // Analog semi-circular fuel dial gauge (replacing flat fuel bar)
+   const gx=438,gy=162,gr=36
+   c.save()
+   c.strokeStyle='#2a3a45';c.lineWidth=6.5;c.lineCap='round'
+   c.beginPath();c.arc(gx,gy,gr,pi,tau);c.stroke()
+   // Red reserve arc (E to ~16%)
+   c.strokeStyle='#e95643';c.lineWidth=6.5
+   c.beginPath();c.arc(gx,gy,gr,pi,pi+pi*.16);c.stroke()
+   // Tick marks (E, 1/4, 1/2, 3/4, F)
+   for(let i=0;i<=8;i++){
+    const a=pi+pi*i/8,big=i%2===0
+    c.strokeStyle=i<=1?'#ff7355':i%4===0?'#e6f4ff':'#6f91a6'
+    c.lineWidth=big?2.4:1.4
+    c.beginPath()
+    c.moveTo(gx+Math.cos(a)*(gr-(big?10:7)),gy+Math.sin(a)*(gr-(big?10:7)))
+    c.lineTo(gx+Math.cos(a)*(gr+2),gy+Math.sin(a)*(gr+2))
+    c.stroke()
+   }
+   text('E',gx-gr-11,gy-2,13,'#ff7355')
+   text('½',gx,gy-gr-9,11,'#b7d2e2')
+   text('F',gx+gr+11,gy-2,13,'#cbe7f5')
+   // Fuel needle
+   const na=pi+pi*fuelFrac
+   c.strokeStyle=fuelCol;c.lineWidth=3;c.lineCap='round'
+   c.beginPath();c.moveTo(gx,gy);c.lineTo(gx+Math.cos(na)*(gr-8),gy+Math.sin(na)*(gr-8));c.stroke()
+   c.beginPath();c.arc(gx,gy,5,0,tau);c.fillStyle='#e6f4ff';c.fill()
+   text('FUEL',gx,gy-14,10,'#9cb8c9')
+   c.restore()
+   text(fuel+' / '+t.fuelCap+' L',582,130,fuel.length>5?21:24,fuelCol)
+   text(temp,582,158,24,t.temp>103?'#ff7355':'#b3eaff')
   }else{
    text('OFF',512,115,38,'#4f5963')
   }

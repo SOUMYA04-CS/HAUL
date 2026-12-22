@@ -433,6 +433,10 @@ function doors(p,t){
   // Sliding main side window pane attached to door (rolls vertically down into door pocket)
   const spec=t.doorWinSpecs?.[key]
   if(spec){
+   // Solid upper door window frame & black rubber seal so glass never looks detached when door opens
+   const outerFrame=scale(spec.pts,1.032),innerFrame=scale(spec.pts,.962)
+   top.sheet(dBody,t.paint,outerFrame,-.006,.056,spec.r,.004,[[innerFrame,spec.r]])
+   top.sheet(dBody,black,scale(spec.pts,1.018),-.002,.048,spec.r,.002,[[scale(spec.pts,.972),spec.r]])
    const winGrp=t.doorWindows[key]=group(dBody)
    top.cover(winGrp,t.glass,spec.pts,.004,spec.r)
   }

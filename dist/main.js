@@ -550,17 +550,20 @@ if(extBtn&&extPanel){
   if(truck.v)return
   if(abs(truck.speed)*3.6>4){notice('Stop before tilting cab');return}
   truck.cabTiltGoal=truck.cabTiltGoal>0?0:.72
+  if(truck.cabTiltGoal>0){truck.doorGoalL=0;truck.doorGoalR=0}
   notice(truck.cabTiltGoal>0?'Tilting cab forward…':'Lowering cab…')
   dirty=true;hud()
  }
  $('extDoorL').onclick=()=>{
   if(truck.v)return
   if(abs(truck.speed)*3.6>6){notice('Stop to open door');return}
+  if((truck.cabTiltGoal||0)>0||(truck.cabTilt||0)>.02){notice('Lower cab before opening door');return}
   truck.doorGoalL=truck.doorGoalL>0?0:1;dirty=true;hud()
  }
  $('extDoorR').onclick=()=>{
   if(truck.v)return
   if(abs(truck.speed)*3.6>6){notice('Stop to open door');return}
+  if((truck.cabTiltGoal||0)>0||(truck.cabTilt||0)>.02){notice('Lower cab before opening door');return}
   truck.doorGoalR=truck.doorGoalR>0?0:1;dirty=true;hud()
  }
  $('extCargoL').onclick=()=>{

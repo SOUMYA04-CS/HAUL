@@ -380,7 +380,7 @@ export function updateEicherExterior(t,dt,mode='town'){
  if(t.doorPivots){
   for(const s of both){
    const key=s<0?'L':'R'
-   if(abs(t.speed)*3.6>6&&(t['doorGoal'+key]||0)>0)t['doorGoal'+key]=0
+   if((abs(t.speed)*3.6>6||(t.cabTiltGoal||0)>0||(t.cabTilt||0)>.02)&&(t['doorGoal'+key]||0)>0)t['doorGoal'+key]=0
    const dg=t['doorGoal'+key]||0
    const da=(t['door'+key]||0)+(dg-(t['door'+key]||0))*min(1,dt*6)
    t['door'+key]=abs(da-dg)<.002?dg:da
@@ -421,7 +421,8 @@ export function updateEicherExterior(t,dt,mode='town'){
  const dirtySurface=mode!=='flat'
  const spdAbs=abs(t.speed||0)
  if(dirtySurface&&spdAbs>.5){
-  t.dirt=min(1,(t.dirt||0)+spdAbs*dt*.0045)
+  const dirtRate=mode==='lane'?.00035:.00014
+  t.dirt=min(1,(t.dirt||0)+spdAbs*dt*dirtRate)
   // Spawn dust puffs behind rear dual tyres
   if(t.dustPool&&Math.random()<min(.85,spdAbs*.06)){
    const p=t.dustPool[t.dustCursor++%t.dustPool.length]

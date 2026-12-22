@@ -7,7 +7,11 @@ export function instruments(v){
   return Array.from({length:axle<2?2:4},()=>({cold,bar:cold,temp:ambient}))
  })
  return {fuel:30,fuelCap:v?315:350,kmpl:v?2.75:4,idleBurn:(v?3.5:2.5)/3600,
-  temp:ambient,air:v?8.4:8.2,tyres,sensorTime:0}
+  temp:ambient,overheating:false,air:v?8.4:8.2,tyres,sensorTime:0,
+  // Dual 12 V Exide batteries in series (24 V system) + alternator
+  bat1:12.6,bat2:12.6,battery:25.2,batCharge:100,altAmps:0,loadAmps:0,alternator:false,
+  // Engine oil pressure (bar) & wear monitors (% life remaining)
+  oilBar:0,oilLow:false,tyreWear:100,brakeWear:100}
 }
 
 // Litres per second. The cruise baseline already includes engine overhead.
@@ -29,17 +33,43 @@ export function updateInstruments(t,dt,speed,ax){
  const running=t.ignition==='running'&&t.fuel>0
  const burn=fuelRate(t,speed,ax)*dt
  t.fuel=Math.max(0,Math.min(t.fuelCap,t.fuel-burn))
- const target=running?88+16*t.pedal+(t.v?0:2)-Math.min(6,speed*.25):ambient
+ const load=t.mass/(t.v?23800:30200)
+ const target=running?88+16*t.pedal+(t.v?0:2)+Math.max(0,load-1)*8-Math.min(6,speed*.25):ambient
  t.temp+=(target-t.temp)*dt*(running?(t.temp<80?.018:.012):.008)
+ t.overheating=t.temp>=104
  const charge=running?(.24+.28*t.rev)*Math.max(0,9.4-t.air)/3:-.003
  t.air=Math.max(0,Math.min(10,t.air+(charge-t.brake*.95)*dt))
+ // Engine oil pressure (0 bar off, ~1.9–2.4 bar idle, ~5.2 bar high RPM, thins when hot)
+ const rpmFrac=Math.max(0,Math.min(1,(t.rpm||0)/(t.v?2100:2250)))
+ const heatThin=t.temp>98?Math.max(.72,1-(t.temp-98)*.025):1
+ const oilTarget=running?(1.95+rpmFrac*3.25)*heatThin:0
+ t.oilBar+=(oilTarget-(t.oilBar||0))*Math.min(1,dt*4.5)
+ t.oilLow=running&&t.oilBar<1.2
+ // Electrical load (amps) & dual Exide 12 V battery bank (24 V series) + alternator
+ const loadAmps=(t.headlights?14:0)+(t.domeLight?2.5:0)+((t.signal||0)?3.2:0)+((t.fanSpeed||0)*2.2)+((t.wiperMode||0)?3.5:0)+(t.ignition!=='off'?.8:0)
+ t.loadAmps=loadAmps
+ t.alternator=running
+ const altOut=running?(18+rpmFrac*52)*Math.max(.15,Math.min(1,(100-(t.batCharge??100))*.08+.3)):0
+ t.altAmps=running?Math.max(loadAmps,altOut):0
+ const netAmps=t.altAmps-loadAmps
+ // Scaled for responsive sim feedback (leaving headlights on while parked visibly drains SoC)
+ t.batCharge=Math.max(0,Math.min(100,(t.batCharge??100)+netAmps*dt*.018))
+ const restCell=11.4+(t.batCharge/100)*1.3
+ const chargeBoost=running?1.4:-(loadAmps*.028)
+ const cell=Math.max(9.8,Math.min(14.2,restCell+chargeBoost))
+ t.bat1=cell;t.bat2=Math.max(9.8,cell-.05);t.battery=t.bat1+t.bat2
+ // Gradual tyre & brake pad wear (% life remaining)
+ if(speed>.2){
+  const slip=Math.abs(t.frontSlip||0)+Math.abs(t.rearSlip||0)
+  t.tyreWear=Math.max(0,(t.tyreWear??100)-speed*dt*(.00018*(.6+.4*load)+slip*.004))
+  if((t.brake||0)>.05)t.brakeWear=Math.max(0,(t.brakeWear??100)-speed*dt*t.brake*.0012)
+ }
  // Thermal response is slow. Update individual tyres at 4 Hz rather than 120.
  t.sensorTime+=dt
  if(t.sensorTime<.25)return
  const step=t.sensorTime;t.sensorTime=0
  for(const [i,row] of t.tyres.entries()){
   const contact=i===2&&!t.v&&t.lift>0?0:1
-  const load=t.mass/(t.v?23800:30200)
   for(const [j,tyre] of row.entries()){
    const side=j<row.length/2?-1:1
    const inner=row.length===4&&(j===1||j===2)
@@ -51,6 +81,18 @@ export function updateInstruments(t,dt,speed,ax){
    tyre.bar=(tyre.cold+1.013)*(273.15+tyre.temp)/(273.15+ambient)-1.013
   }
  }
+}
+
+export function refuelTruck(t,liters){
+ t.fuel=Math.max(0,Math.min(t.fuelCap,(t.fuel||0)+liters))
+ if(t.ignition==='empty'&&t.fuel>0)t.ignition='off'
+}
+export function chargeBatteries(t){
+ t.batCharge=100;t.bat1=12.7;t.bat2=12.65;t.battery=t.bat1+t.bat2
+}
+export function serviceTruck(t){
+ t.tyreWear=100;t.brakeWear=100;t.temp=Math.min(t.temp,86);t.overheating=false
+ chargeBatteries(t)
 }
 
 export const fuelText=t=>t.fuel===0?'0':t.fuel<.005?'<0.01':String(+t.fuel.toFixed(2))

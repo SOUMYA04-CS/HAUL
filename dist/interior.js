@@ -132,14 +132,14 @@ function display(t){
     c.fillText(lbl,wx,wy)
    }
    const lowRpm=t.ignition!=='running'||rpm<300
-   warn(362,210,'BAT',bulbCheck||lowRpm)
-   warn(422,210,'OIL',bulbCheck||lowRpm)
-   warn(482,210,'ENG',bulbCheck||(t.temp??32)>103,'#ff9f1c')
+   warn(362,210,'BAT',bulbCheck||(!t.alternator&&(t.batCharge??100)<85)||(t.battery??25.2)<23.2)
+   warn(422,210,'OIL',bulbCheck||lowRpm||!!t.oilLow)
+   warn(482,210,'ENG',bulbCheck||!!t.overheating||(t.temp??32)>103,'#ff9f1c')
    warn(542,210,'ABS',bulbCheck,'#ff9f1c')
    warn(602,210,'(P)',bulbCheck||!!t.handbrake)
    warn(662,210,'WIP',bulbCheck||(t.wiperMode||0)>0||t.washer>0,'#38bdf8')
    warn(378,234,'FUEL',bulbCheck||(t.fuel??30)<20,'#ff9f1c')
-   warn(445,234,'TEMP',bulbCheck||(t.temp??32)>100)
+   warn(445,234,'TEMP',bulbCheck||!!t.overheating||(t.temp??32)>100)
    warn(512,234,'AIR!',bulbCheck||(t.air??8.2)<5.5)
    warn(582,234,'AXLE↑',bulbCheck||(t.lift||0)>.5,'#fbbf24')
    warn(648,234,'FAN',bulbCheck||(t.fanSpeed||0)>0,'#38bdf8')

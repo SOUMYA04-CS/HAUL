@@ -100,50 +100,98 @@ export function createEngine(){
   let source=ac.createBufferSource();source.buffer=randomBuffer;source.loop=true
   return loop(source,band('bandpass',freq,q))
  }
- let rumble=hiss(98,1.16),gravel=hiss(1230,.52),wind=hiss(325,.72),boost=hiss(1480,1.42),whistle=loop(ac.createOscillator())
- whistle.source.type='sine'
+ let rumble=hiss(98,1.16),gravel=hiss(1230,.52),rattle=hiss(340,2.8),wind=hiss(325,.72),boost=hiss(1480,1.42)
+ let whistle=loop(ac.createOscillator()),whistle2=loop(ac.createOscillator())
+ let exhaust=loop(ac.createOscillator()),gearWhine=loop(ac.createOscillator()),diffWhine=loop(ac.createOscillator())
+ whistle.source.type='sine';whistle2.source.type='triangle'
+ exhaust.source.type='sawtooth';gearWhine.source.type='sine';diffWhine.source.type='triangle'
+ let exhaustFilt=ac.createBiquadFilter();exhaustFilt.type='lowpass';exhaustFilt.frequency.value=420
+ exhaust.source.disconnect();exhaust.source.connect(exhaustFilt)
+ let exhaustGain=ac.createGain();exhaustGain.gain.value=0;exhaustFilt.connect(exhaustGain).connect(cabFilter)
+ exhaust.vol=exhaustGain.gain
  let startAt=ac.currentTime+.04
- for(let a of [rumble,gravel,wind,boost,whistle])a.source.start(startAt)
+ for(let a of [rumble,gravel,rattle,wind,boost,whistle,whistle2,exhaust,gearWhine,diffWhine])a.source.start(startAt)
  function emit(type){
   const click=type==='on'||type==='off'
   let s=ac.createBufferSource(),amp=ac.createGain(),f=ac.createBiquadFilter(),time=ac.currentTime
-  s.buffer=randomBuffer;f.type='bandpass';f.frequency.value={on:1360,off:970,air:2270,gear:273}[type]
-  f.Q.value=click?4.4:.8
-  let len=click?.056:type==='air'?.49:.14
-  let vol=click?.36:type==='air'?.27:.24
-  amp.gain.setValueAtTime(.0001,time);amp.gain.exponentialRampToValueAtTime(vol,time+.003)
+  s.buffer=randomBuffer
+  f.type='bandpass'
+  f.frequency.value={on:1360,off:970,air:2380,purge:3150,gear:273,clunk:165}[type]||1000
+  f.Q.value=click?4.4:type==='purge'?1.35:type==='air'?.75:type==='clunk'?2.4:.8
+  let len=click?.056:type==='air'?.58:type==='purge'?.36:type==='clunk'?.11:.14
+  let vol=click?.36:type==='air'?.32:type==='purge'?.38:type==='clunk'?.22:.24
+  amp.gain.setValueAtTime(.0001,time)
+  amp.gain.exponentialRampToValueAtTime(vol,time+(type==='purge'?.004:.003))
   amp.gain.exponentialRampToValueAtTime(.0001,time+len)
   s.connect(f).connect(amp).connect(cabFilter);s.start(time,.38);s.stop(time+len)
+  if(type==='air'){
+   // Secondary low-end air valve pop
+   let s2=ac.createBufferSource(),a2=ac.createGain(),f2=ac.createBiquadFilter()
+   s2.buffer=randomBuffer;f2.type='lowpass';f2.frequency.value=620
+   a2.gain.setValueAtTime(.0001,time);a2.gain.exponentialRampToValueAtTime(.18,time+.006)
+   a2.gain.exponentialRampToValueAtTime(.0001,time+.16)
+   s2.connect(f2).connect(a2).connect(cabFilter);s2.start(time,.12);s2.stop(time+.17)
+  }
  }
- let prev=0,gear=1,brake=false,lastT=null
+ let prev=0,gear=1,brake=false,lastT=null,turbo=0,prevAir=8.2,purgeCd=0,lastTime=ac.currentTime,rattleCd=0
  let a={ac,gain,on:false,update(t,internal,enabled){
-  let time=ac.currentTime
+  let time=ac.currentTime,dt=clamp(time-lastTime,.001,.1);lastTime=time
   let ramp=(param,value,tau=.05)=>{param.setTargetAtTime(value,time,tau)}
   if(!(a.on&&enabled)){if(gain.gain.value>.00001)ramp(gain.gain,0);return}
-  let rpm=t.rpm,k=clamp((rpm-600)/1350,0,1),load=t.pedal*(t.shift>0?.14:1)
-  ramp(gain.gain,internal?.68:.87)
-  ramp(cabFilter.frequency,internal?(t.v?1200:1610):5200)
+  let rpm=t.rpm,k=clamp((rpm-600)/1350,0,1),load=clamp(t.pedal*(t.shift>0?.14:1),0,1)
+  let spd=Math.abs(t.speed||0)
+  // Window & door sound insulation: opening windows or doors lets outside diesel/turbo/wind rush in.
+  let openAmt=t.v?0:clamp(Math.max(t.winL||0,t.winR||0,(t.doorL||0)>.05?Math.min(1,(t.doorL||0)*2):0,(t.doorR||0)>.05?Math.min(1,(t.doorR||0)*2):0),0,1)
+  let targetGain=internal?(.62+openAmt*.24):.88
+  let baseCut=t.v?1180:1480
+  let targetCut=internal?(baseCut+openAmt*(5200-baseCut)):5600
+  ramp(gain.gain,targetGain,.06)
+  ramp(cabFilter.frequency,targetCut,.08)
   for(let b of banks){
    let active=b.v===Number(t.v)
    let mix=clamp(1-Math.abs(rpm-b.rpm)/(rpm>b.rpm?b.rpm===640?620:700:b.rpm===1260?620:700),0,1)
    ramp(b.vol,active?Math.sqrt(mix)*(b.load?load*1.31:(1-load)*.84):0,.044)
    if(active)ramp(b.source.playbackRate,rpm/b.rpm,.041)
   }
+  // Distinct 6-cylinder exhaust firing pulse (3 firings per crank revolution)
+  const firingHz=Math.max(18,rpm/60*3)
+  ramp(exhaust.source.frequency,firingHz,.03)
+  ramp(exhaustFilt.frequency,(t.v?290:410)+load*380+k*210,.05)
+  ramp(exhaust.vol,(t.v?.055:.085)*(.35+.65*load)*clamp(rpm/650,0,1),.05)
+  // Load-reactive turbocharger spool & twin-harmonic whistle
+  const turboTarget=clamp(load*(.35+.85*k)+k*.22,0,1.2)
+  turbo+=(turboTarget-turbo)*clamp(dt*(turboTarget>turbo?2.2:1.4),0,1)
+  ramp(boost.vol,(.014+turbo*.115)*k*(t.v?1.35:.88),.09)
+  const wFreq=(t.v?620:1080)+(t.v?980:780)*k+turbo*460
+  ramp(whistle.source.frequency,wFreq,.12)
+  ramp(whistle.vol,turbo*k*(t.v?.024:.016)*(internal?.75+openAmt*.45:1),.08)
+  ramp(whistle2.source.frequency,wFreq*1.5,.12)
+  ramp(whistle2.vol,turbo*k*(t.v?.008:.0055),.08)
+  // Gearbox whine (scales with RPM, torque & lower gear ratio) + differential whine (scales with road speed)
+  const gearFactor=t.gear?clamp(1.15/Math.max(1,t.gear),.2,1):0
+  ramp(gearWhine.source.frequency,210+rpm*.24*(t.dir<0?1.35:1),.05)
+  ramp(gearWhine.vol,t.gear&&spd>.4?(.008+load*.016)*gearFactor*(t.dir<0?1.6:1):0,.06)
+  ramp(diffWhine.source.frequency,165+spd*24,.06)
+  ramp(diffWhine.vol,spd>1.5?clamp(spd/28,0,1)*(.006+load*.009):0,.08)
+  // Suspension & chassis rattling on rough surfaces / speed
   let impact=Math.min(1,(t.ride?.activity||0)*2.4)
-  ramp(rumble.vol,.70*impact,.038)
-  ramp(gravel.vol,.085*impact,.032)
-  ramp(wind.vol,Math.abs(t.speed)*.004)
-  ramp(boost.vol,(.016+load*.098)*k*(t.v?1.37:.67),.165)
-  ramp(whistle.source.frequency,(t.v?535:990)+(t.v?860:598)*k+load*193,.213)
-  ramp(whistle.vol,k*(t.v?.021:.007)*load,.126)
+  ramp(rumble.vol,.72*impact,.038)
+  ramp(gravel.vol,.095*impact,.032)
+  ramp(rattle.vol,(.06*impact+clamp(spd/25,0,.35)*.025)*(t.v?.75:1.15),.04)
+  rattleCd=Math.max(0,rattleCd-dt)
+  if(impact>.48&&spd>1.8&&rattleCd<=0){emit('clunk');rattleCd=.35+Math.random()*.45}
+  ramp(wind.vol,spd*(internal?.0028+openAmt*.0052:.0048))
+  // Signal clicks, air-brake release, gear shifts, and air compressor cut-off purge sneeze
   let signal=t.flags&3
   if(signal!==prev&&(t.signal||signal))emit(signal?'on':'off')
+  purgeCd=Math.max(0,purgeCd-dt)
   if(t===lastT){
    if(brake&&t.brake<.17){emit('air');brake=false}
-   if(t.gear!==gear&&t.speed>1.2)emit('gear')
+   if(t.gear!==gear&&spd>1.2)emit('gear')
+   if(prevAir<9.0&&(t.air??0)>=9.0&&t.ignition==='running'&&purgeCd<=0){emit('purge');purgeCd=12}
   }else brake=false
   if(t.brake>.54)brake=true
-  gear=t.gear;prev=signal;lastT=t
+  prevAir=t.air??prevAir;gear=t.gear;prev=signal;lastT=t
  }}
  return a
 }

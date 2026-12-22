@@ -1,4 +1,4 @@
-import {fuelText,temperature} from './telemetry.js'
+import {fuelText,temperature,refuelTruck,chargeBatteries,serviceTruck} from './telemetry.js'
 import {advanceTipper,resetTipper,maxTip} from './tipper.js'
 import {createMirrorRenderer} from './mirrors.js'
 import {createSkids} from './skid.js'
@@ -345,6 +345,21 @@ $('cargo').oninput=()=>{
 }
 $('closeTelemetry').onclick=()=>showTelemetry(false)
 $('telemetryBtn').onclick=()=>showTelemetry()
+if($('refuelBtn'))$('refuelBtn').onclick=()=>{
+ if(abs(truck.speed)>.1){notice('Stop before refuelling');return}
+ refuelTruck(truck,50);notice('Added 50 L diesel ('+fuelText(truck)+' / '+truck.fuelCap+' L)');dirty=true;hud()
+}
+if($('refuelFullBtn'))$('refuelFullBtn').onclick=()=>{
+ if(abs(truck.speed)>.1){notice('Stop before refuelling');return}
+ refuelTruck(truck,truck.fuelCap);notice('Tank filled ('+truck.fuelCap+' L)');dirty=true;hud()
+}
+if($('chargeBatBtn'))$('chargeBatBtn').onclick=()=>{
+ chargeBatteries(truck);notice('Exide 24V batteries charged (100%)');dirty=true;hud()
+}
+if($('serviceBtn'))$('serviceBtn').onclick=()=>{
+ if(abs(truck.speed)>.1){notice('Stop before servicing');return}
+ serviceTruck(truck);notice('Tyres, brakes, coolant & batteries serviced');dirty=true;hud()
+}
 function toggleIgnitionKey(t){
  if(t.ignition==='off'&&!t.acc){t.acc=true;notice('Ignition: ACC')}
  else if(t.ignition==='off'&&t.acc){if(ignite(t))notice('Starting engine…')}
@@ -689,9 +704,26 @@ $('direction').textContent=t.dir<0?'M1':'R'
    $('cargoHint').textContent=t.speed?'Stop to adjust cargo':'Lower axle at '+t.liftThreshold/1000+' t or more'
   }
   $('truckName').textContent=t.v?'Volvo FMX D11':'Eicher Pro 6048 XP'
-  $('diesel').textContent=fuel;$('coolant').textContent=coolant
+  $('diesel').textContent=fuel;$('coolant').textContent=coolant+(t.overheating?' !':'')
+  $('coolant').style.color=t.overheating?'#d93829':''
   $('brakeAir').textContent=t.air.toFixed(1)+' bar'
   $('fuelFill').style.width=fill;$('fuelFill').style.background=color
+  if($('batVal')){
+   const bv=(t.battery??25.2).toFixed(1)+' V'+(t.alternator?' CHG':'')
+   $('batVal').textContent=bv
+   $('batVal').style.color=(t.battery??25.2)<23.2?'#d93829':''
+  }
+  if($('oilVal')){
+   $('oilVal').textContent=(t.oilBar??0).toFixed(1)+' bar'
+   $('oilVal').style.color=t.oilLow?'#d93829':''
+  }
+  if($('wearVal')){
+   $('wearVal').textContent=Math.round(t.tyreWear??100)+'/'+Math.round(t.brakeWear??100)+'%'
+   $('wearVal').style.color=Math.min(t.tyreWear??100,t.brakeWear??100)<25?'#d93829':''
+  }
+  if($('refuelBtn'))$('refuelBtn').disabled=abs(t.speed)>.1||t.fuel>=t.fuelCap
+  if($('refuelFullBtn'))$('refuelFullBtn').disabled=abs(t.speed)>.1||t.fuel>=t.fuelCap
+  if($('serviceBtn'))$('serviceBtn').disabled=abs(t.speed)>.1
   const canvas=$('pressures'),version=t.pressureMap.version
   if(canvas.dataset.version!==idx+'-'+version){
    canvas.getContext('2d').drawImage(t.pressureMap.image,0,0)
@@ -757,7 +789,7 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt)
  skids.update(t,mode)
  }
 function idleReadout(t){
- return [fuelText(t),temperature(t),t.air.toFixed(1),t.liftAir.toFixed(1),t.pressureMap.version].join()
+ return [fuelText(t),temperature(t),t.air.toFixed(1),t.liftAir.toFixed(1),t.pressureMap.version,(t.battery??25.2).toFixed(1),(t.oilBar??0).toFixed(1),Math.round(t.tyreWear??100),Math.round(t.brakeWear??100)].join()
 }
 function loop(now){
  let delta=clamp((now-time)/1000,0,renderer.gpu?.12:.285);time=now

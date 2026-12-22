@@ -64,6 +64,11 @@
 <div class="statusHead"><strong id="truckName"></strong><button id="closeTelemetry" aria-label="Close instruments"><svg><use href="#cross"/></svg></button></div>
 <div class="statusData"><div>Diesel<b id="diesel"></b></div><div>Coolant<b id="coolant"></b></div><div>Brake air<b id="brakeAir"></b></div></div>
 <div class="fuelTrack"><i id="fuelFill"></i></div>
+<div class="statusData" style="margin-top:8px"><div>Exide 24V<b id="batVal">25.2 V</b></div><div>Oil press<b id="oilVal">0.0 bar</b></div><div>Wear T/B<b id="wearVal">100/100%</b></div></div>
+<div class="cabGrid" style="margin:8px 0">
+<button id="refuelBtn">Refuel +50L</button><button id="refuelFullBtn">Fill tank</button>
+<button id="chargeBatBtn">Charge bat</button><button id="serviceBtn">Service</button>
+</div>
 <div id="cargoPanel" hidden>
 <label for="cargo">Cargo <b id="cargoValue"></b></label><small id="cargoHint"></small>
 <input id="cargo" type="range" min="0" max="24000" step="500" value="0" aria-describedby="cargoHint">

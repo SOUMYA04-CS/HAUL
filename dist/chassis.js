@@ -1,3 +1,4 @@
+import {gateRake,gateLength,resetTipper} from './tipper.js'
 import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,panel,side,label,decal,bake,canvas,black,rubber,iron,plastic,deep,rim,chrome,steel,orange,white,lens,red} from './parts.js'
 const tread=mat(0x191c1f,.88,0),wall=mat(0x292b2e,.76,0),hub=mat(0x525960,.38,.5)
 const sets={}
@@ -236,16 +237,24 @@ box(p,orange,0,1.539,L+.05,2.46,.076,.02)
   side(bed,edge,[[.83,3.688],[2.724,3.688],[3.18,3.08],[2.61,3.08],[2.132,3.53],[.83,3.53]],s*1.242,.095)
   box(bed,orange,s*1.298,3.627,1.54,.017,.042,1.224)
  }
+ // Both pin centres sit on the same axis as the rotating top rail.
+ const gateY=3.12,gateZ=L+.017
+ box(bed,inner,0,1.47,8.074,2.36,.105,.147,.008)
+ for(const s of both){
+  box(bed,iron,s*1.236,gateY,gateZ-.079,.092,.184,.266,.022)
+  cyl(bed,steel,s*1.245,gateY,gateZ,.073,.163,'x',24)
+  cyl(bed,iron,s*1.33,gateY,gateZ,.04,.018,'x',12)
+ }
  bake(bed)
- // Rear tailgate hinged along its top bar so it swings open by gravity as the bed tips up.
- const gateY=3.07,gateZ=L-.08
  const gatePivot=t.gatePivot=group(tipPivot,0,gateY-pivotY,gateZ-pivotZ)
- const gate=group(gatePivot,0,2.262-gateY,(L-.444)-gateZ)
- gate.rotation.x=.446
- box(gate,m,0,0,0,2.43,1.89,.122)
- for(let x of [-1.11,-.56,0,.56,1.11])box(gate,edge,x,0,0,.105,1.89,.199)
- for(let y of [-.81,.81])box(gate,edge,0,y,0,2.54,.198,.237)
- box(gate,orange,0,-.81,.124,2.37,.053,.013);label(gate,'V O L V O',0,.81,.13,1.089,.213)
+ const leaf=group(gatePivot)
+ leaf.rotation.x=gateRake
+ const gate=group(leaf,0,-gateLength/2,0)
+ box(gate,m,0,0,0,2.43,gateLength,.122)
+ for(let x of [-1.11,-.56,0,.56,1.11])box(gate,edge,x,0,0,.105,gateLength,.199)
+ for(let y of [-.79,.79])box(gate,edge,0,y,0,2.54,.198,.237)
+ box(gate,orange,0,-.79,.124,2.37,.053,.013);label(gate,'V O L V O',0,.79,.13,1.089,.19)
+ cyl(gatePivot,iron,0,0,0,.071,2.45,'x',20)
  bake(gatePivot)
  // 4-stage telescopic hydraulic cylinder (outer dark barrel + 3 chrome rams) anchored at chassis trunnion.
  const hoist=t.hoist=group(rig,baseX,baseY,baseZ)
@@ -255,12 +264,11 @@ box(p,orange,0,1.539,L+.05,2.46,.076,.02)
   return c
  })
  const up=V(0,1,0),dir=V(),p0=V(baseX,baseY,baseZ),p1=V()
- t.tip=0;t.tipGoal=0
+ resetTipper(t)
  t.updateTipper=()=>{
   const ang=t.tip||0
   tipPivot.rotation.x=ang
-  // Tailgate hangs nearly vertical under gravity once bed lifts past ~6 deg.
-  gatePivot.rotation.x=-Math.max(0,ang-.10)*.92||0
+  gatePivot.rotation.x=-t.gateOpen||0
   const cy=Math.cos(ang),sy=Math.sin(ang)
   p1.set(0,pivotY+pinLocalY*cy-pinLocalZ*sy,pivotZ+pinLocalY*sy+pinLocalZ*cy)
   dir.subVectors(p1,p0)

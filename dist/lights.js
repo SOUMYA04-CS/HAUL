@@ -23,6 +23,14 @@ export function lamps(t){
  let warm=t.v?0xe5f6ff:0xffe6ad
  t.headlights=false;t.signal=0;t.phase=0;t.turned=false
  t.headGlass=bulb(0x8396a3,warm,warm,2.3)
+ if(t.v){
+  // Keep the cover clear while the lamps behind it light up.
+  Object.assign(t.headGlass,{transparent:true,opacity:.24,depthWrite:false,roughness:.095,metalness:.08})
+  if(t.fmx){
+   t.headGlass.userData.power=.15
+   t.headReflector=bulb(0xc0cbd1,warm,warm,2.5)
+  }
+ }
  t.fogGlass=bulb(0x758695,0xffecbf,0xffe1a1,1.1)
  t.drl=bulb(0xb0bdc8,0xe9faff,0xe1f6ff,1.65)
  t.tail=bulb(0x87131a,0xf52816,0xc80905,.52)
@@ -66,6 +74,7 @@ export function syncLights(t,now){
  if(t.flags===bit)return false
  t.flags=bit
  for(let m of [t.headGlass,t.fogGlass,t.drl,t.tail])power(m,t.headlights)
+ if(t.headReflector)power(t.headReflector,t.headlights)
  t.glow.visible=t.headlights
  for(let s of both){
   let state=!!(bit&(s<0?1:2))

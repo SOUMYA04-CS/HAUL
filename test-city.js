@@ -341,6 +341,7 @@ ctx.measureText=()=>({width:140})
 ctx.createRadialGradient=ctx.createLinearGradient=()=>({addColorStop(){}})
 globalThis.Path2D=class{}
 const {chassis,cargo}=await import('./dist/chassis.js')
+const {advanceTipper,resetTipper,gateRake,maxTip}=await import('./dist/tipper.js')
 const {exterior,bumper}=await import('./dist/cab.js')
 const {interior}=await import('./dist/interior.js')
 const {mat,group,bake}=await import('./dist/parts.js')
@@ -366,22 +367,55 @@ for(const [name,g] of Object.entries(fmx)){
 }
 for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  let t=model(v)
+ t.fmx=parts
  lamps(t);syncLights(t,0)
  t.paint=mat(0xede423);t.light=mat(0xff0000)
  t.root=group();t.origin=group(t.root,0,0,-t.rear)
  t.frame=group(t.origin,0,1.1,t.L*.512)
  let body=group(t.frame,0,-1.1,-t.L*.512),base=group(body)
- t.fmx=parts
  chassis(t,base);cargo(t,base,body);if(!parts)bumper(t,base);bake(base)
  if(v){
   assert(t.tipPivot&&t.gatePivot&&t.hoist&&t.updateTipper,'Volvo should have hydraulic tipper rig')
   const h0=t.hoist.children.reduce((m,c)=>Math.max(m,c.position.y+c.scale.y*.5),0)
-  t.tip=.82;t.updateTipper()
+  function lift(goal,ticks){
+   t.tipGoal=goal
+   for(let i=0;i<ticks;i++){
+    const before=t.gateOpen
+    advanceTipper(t,1/120)
+    assert(t.gateOpen>=0&&t.gateOpen<=1.62)
+    assert(Math.abs(t.gateOpen-before)<.013,'Tailgate snapped on reversal')
+   }
+   t.updateTipper()
+  }
+  lift(maxTip,60)
+  const early=t.gateOpen
+  lift(t.tip,30)
+  assert(t.gateOpen>early+.05,'The door must swing while the ram is stationary')
+  lift(0,24)
+  lift(maxTip,790)
+  assert(!t.gateMoving)
+  assert(Math.abs(t.tipPivot.rotation.x+t.gatePivot.rotation.x+gateRake)<.001,
+   'Fully raised tailgate must hang vertically')
+  t.gatePivot.updateWorldMatrix(true,true)
+  const bounds=new T.Box3().setFromObject(t.gatePivot,true)
+  assert(bounds.min.y>.025,'Gate should clear the ground at full lift')
+  assert(bounds.min.z+t.rear>t.L,'Gate should clear the rear chassis')
+  // Applying thrust and releasing it should displace and then settle the door.
+  t.acc=1.5;lift(maxTip,65)
+  assert(t.gateOpen>maxTip+gateRake+.04)
+  t.acc=0;lift(maxTip,750)
+  assert(!t.gateMoving&&Math.abs(t.gateAngle)<.001)
   const h1=t.hoist.children.reduce((m,c)=>Math.max(m,c.position.y+c.scale.y*.5),0)
   assert(t.tipPivot.rotation.x>.8,'Tipper bed should tilt upward')
   assert(t.gatePivot.rotation.x<-.5,'Rear tailgate should swing open under gravity')
   assert(h1>h0+2,'Telescopic hydraulic cylinder should extend significantly')
-  t.tip=0;t.updateTipper()
+  lift(0,430)
+  assert.equal(t.gateOpen,0)
+  assert.equal(t.gateSpeed,0)
+  lift(maxTip,140)
+  resetTipper(t);t.updateTipper()
+  t.pitchVel=0
+  console.log('Tipper travel, free swing, acceleration, reversal, relatch and reset passed')
   assert.equal(t.tipPivot.rotation.x,0)
   assert.equal(t.gatePivot.rotation.x,0)
  }
@@ -393,6 +427,12 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
   assert.equal(skin.getObjectByName('FMX paint').geometry,fmx.paint)
   assert.equal(skin.getObjectByName('FMX glass').material,t.glass)
   assert.equal(skin.getObjectByName('FMX head').material,t.headGlass)
+  assert(t.headGlass.transparent&&!t.headGlass.depthWrite&&t.headGlass.opacity<.5)
+  assert.equal(skin.getObjectByName('FMX reflector').material,t.headReflector)
+  t.headlights=true;syncLights(t,0)
+  assert(t.headReflector.emissiveIntensity>1&&!t.flash[1].emissiveIntensity)
+  t.headlights=false;syncLights(t,0)
+  assert.equal(t.headReflector.emissiveIntensity,0)
   assert.equal(skin.getObjectByName('FMX turnL').material,t.flash[-1])
   assert.equal(skin.getObjectByName('FMX turnR').material,t.flash[1])
   assert.equal(skin.getObjectByName('FMX inserts').visible,false,'Keep the duplicate LHD wheel out of the active cockpit')
@@ -407,6 +447,7 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  }else {exterior(t,skin);bake(skin)}
  interior(t,cab)
  assert.equal(t.mirrors.length,v?7:4)
+ if(v)assert(t.mirrors.find(m=>m.kind==='front').center.x>.6,'Mirror belongs on driver’s right')
  assert.equal(new Set(t.mirrors.map(m=>m.tex.map)).size,t.mirrors.length)
  for(const s of [-1,1]){
   const pick=kind=>t.mirrors.find(m=>m.s===s&&m.kind===kind)

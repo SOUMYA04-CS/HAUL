@@ -29,7 +29,7 @@ export function decodeFMX(data){
   parts[node.name]=g
  }
  if(triangles!==555856)throw Error('Incomplete FMX geometry')
- for(const name of ['paint','trim','grille','frontMirror','step','alloy','glass','head','drl','turnL','turnR','frame','inserts',
+ for(const name of ['paint','trim','grille','frontMirror','step','alloy','glass','head','reflector','drl','turnL','turnR','frame','inserts',
   'guard1L','guard1R','guard2L','guard2R','guard3L','guard3R']){
   if(!parts[name])throw Error('Missing FMX part '+name)
  }
@@ -46,7 +46,7 @@ export async function unpackFMX(data){
 export async function loadFMX(){
  const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),60000)
  try{
-  const response=await fetch(new URL('./fmx-full.glb.gz?v=2',import.meta.url),{signal:abort.signal})
+  const response=await fetch(new URL('./fmx-full.glb.gz?v=3',import.meta.url),{signal:abort.signal})
   if(!response.ok)throw Error('HTTP '+response.status)
   return await unpackFMX(await response.arrayBuffer())
  }catch(error){
@@ -59,15 +59,16 @@ export function attachFMX(t,base,skin){
  const parts=t.fmx
  const glass=t.glass=mat(0x304658,.14,.26,{transparent:true,opacity:.59,depthWrite:false})
  glass.userData.glass=true
- const materials={paint:t.paint,inserts:plastic,glass,head:t.headGlass,drl:t.drl,
+ const materials={paint:t.paint,inserts:plastic,glass,head:t.headGlass,reflector:t.headReflector,drl:t.drl,
   turnL:t.flash[-1],turnR:t.flash[1],frame:iron,step:mat(0x424950,.6,.3),
   trim:mat(0x252c32,.55,.22),grille:mat(0x101419,.7,.16),alloy:mat(0xc0cbd1,.27,.53)}
  // Frame follows chassis pitch and roll. Cab parts follow the suspended cab.
  for(const [name,material] of Object.entries(materials)){
   const o=mesh(name==='frame'?base:skin,parts[name],material)
   o.name='FMX '+name
-  o.castShadow=o.receiveShadow=name!=='glass'
+  o.castShadow=o.receiveShadow=!material.transparent
   if(name==='glass')o.renderOrder=3
+  if(name==='head')o.renderOrder=1
   // The live right-hand-drive seat and wheel replace the static LHD props.
   if(name==='inserts')o.visible=false
  }

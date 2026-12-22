@@ -1,3 +1,4 @@
+import {advanceTipper,resetTipper,maxTip} from './tipper.js'
 import {createMirrorRenderer} from './mirrors.js'
 import {createSkids} from './skid.js'
 import {holdCamera} from './garage.js'
@@ -188,7 +189,9 @@ if(n===1){pan=mode==='town'?.191:mode==='lane'?.46:.156;alt=mode==='town'?.302:.
 $('view').textContent=['Orbit','Chase near','Cockpit'][n];document.body.classList.toggle('cab',n===2);dirty=true
 }
 function resetPose(t){
- Object.assign(t,reset(t.v));t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0;t.tip=0;t.tipGoal=0;t.updateTipper?.();t.lever.reset();for(let m of t.mirrors)m.tex.visible=false
+ Object.assign(t,reset(t.v));t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0
+ if(t.updateTipper)resetTipper(t)
+ t.lever.reset();for(let m of t.mirrors)m.tex.visible=false
  for(let w of t.wheels){w.phase=0;w.heading=0}
  pose(t)
 }
@@ -297,7 +300,7 @@ function toggleTipper(){
  if(!truck.v){notice('Hydraulic tipper is on the Volvo FMX');return}
  const raising=(truck.tipGoal||0)<.4
  if(raising&&abs(truck.speed)*3.6>12){notice('Slow down to raise the tipper');return}
- truck.tipGoal=raising?.82:0
+ truck.tipGoal=raising?maxTip:0
  notice(raising?'Raising hydraulic tipper':'Lowering hydraulic tipper')
  dirty=true;hud()
 }
@@ -491,13 +494,7 @@ for(let u of trucks){
  u.lever.update(dt)
  if(u.updateTipper){
   if(u===t&&u.tipGoal>.01&&abs(u.speed)*3.6>12){u.tipGoal=0;notice('Lowering tipper for travel')}
-  const diff=(u.tipGoal||0)-(u.tip||0)
-  if(abs(diff)>.0005){
-   const step=Math.sign(diff)*min(abs(diff),.24*dt)
-   u.tip=(u.tip||0)+step
-   u.pitchVel+=step*1.4
-   u.updateTipper()
-  }
+  advanceTipper(u,dt)
  }
  for(let w of u.wheels)wheelPose(u,w);selfCancel(u)
 }
@@ -512,7 +509,7 @@ gamepad()
 let i=input(),t=truck,other=trucks[1-idx]
 if(visible&&!$('guide').open){
 for(let u of trucks)if(syncLights(u,now))dirty=true
-const tipping=abs((t.tipGoal||0)-(t.tip||0))>.0005||abs((other.tipGoal||0)-(other.tip||0))>.0005
+const tipping=trucks.some(u=>u.updateTipper&&(u.tipGoal!==u.tip||u.gateMoving))
 if(mode==='town'||tipping||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||t.lever.moving||other.lever.moving||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true
 if(dirty){
 if(!renderer.gpu&&(mode==='town'||t.speed||t.run||i.gas||i.brake||i.steer||pointers.size||abs(t.dipVel)>.001)){

@@ -86,14 +86,7 @@ for i, mesh in enumerate(src['meshes']):
         normals /= [.252, .285, .273]
     else:
         # A common transform across panels keeps matching edge vertices together.
-        # Move the front blind-spot mirror to the passenger side for right-hand drive.
-        if i == 39:
-            mirror = v[:, 2] < 10.5
-            v[mirror, 0] *= -1
-            normals[mirror, 0] *= -1
-            f = f.copy()
-            flipped = mirror[f[:, 0]]
-            f[flipped] = f[flipped, ::-1]
+        # Keep the source mirror and its fixed arms on the driver's right.
         # Extend the housing's trailing lip up to the step seal. The
         # lamp surfaces themselves are forward of this region.
         if i == 20:
@@ -105,14 +98,15 @@ for i, mesh in enumerate(src['meshes']):
         v[:, 2] = np.interp(v[:, 2], [8.94, 10.85, 12.55, 14.75, 16.44, 17.45],
                             [-.106, .382, .814, 1.48, 2.224, 2.467])
         normals /= [.271, .28, .287]
-    if i == 39:
-        # Separate the front mirror's casing and glass from the fixed support
-        # arms and window trim. Use welded indices only for island detection.
+    if i in (1, 39):
+        # Identify loose assemblies without welding normals or changing faces.
         _, ids = np.unique(v.round(5), axis=0, return_inverse=True)
         links = ids.ravel()[f]
         edges = coo_matrix((np.ones(links.size), (links.ravel(), links[:, [1, 2, 0]].ravel())))
         _, labels = connected_components(edges, directed=False)
         island = labels[links[:, 0]]
+    if i == 39:
+        # Separate the front mirror head from its fixed arms and the window trim.
         head = np.zeros(len(f), dtype=bool)
         for key in np.unique(island):
             points = v[f[island == key].ravel()]
@@ -121,13 +115,21 @@ for i, mesh in enumerate(src['meshes']):
         assert head.sum() == 1172
         split('frontMirror', v, normals, f[head])
         split('grille', v, normals, f[~head])
-    elif i in (3, 7):
+    elif i == 7:
+        # One clear lens covers both the headlamp and amber indicator.
+        split('head', v, normals, f)
+    elif i in (1, 3):
         centers = v[f].mean(axis=1)
-        turn = (centers[:, 1] > 1.097) & (abs(centers[:, 0]) > 1.007) if i == 7 else np.ones(len(f), bool)
+        turn = np.ones(len(f), bool)
+        if i == 1:
+            # Keep the chrome perimeter trim separate from the reflector bowls.
+            sizes = np.bincount(island)[island]
+            assert set(sizes) == {1128, 2416, 5128}
+            turn = (sizes == 1128) & (v[f, 1].max(axis=1) > 1.10)
+            split('reflector', v, normals, f[(sizes != 2416) & ~turn])
+            split('alloy', v, normals, f[sizes == 2416])
         split('turnL', v, normals, f[turn & (centers[:, 0] < 0)])
         split('turnR', v, normals, f[turn & (centers[:, 0] >= 0)])
-        if i == 7:
-            split('head', v, normals, f[~turn])
     elif i == 38:
         # Isolate the source left-hand-drive inserts from the interactive cockpit.
         # Identify the loose seat and steering components, retaining the
@@ -171,7 +173,7 @@ def accessor(array, bounds=False):
 
 
 colors = dict(paint=0xffb718, trim=0x232831, grille=0x14171b, alloy=0xb8c6ce, frame=0x454c54,
-              glass=0x385469, head=0xbad5e8, turnL=0xf58b1b, turnR=0xf58b1b, drl=0xcccfd1,
+              glass=0x385469, head=0xbad5e8, reflector=0xc0cbd1, turnL=0xf58b1b, turnR=0xf58b1b, drl=0xcccfd1,
               guard=0x333b45, step=0x535b65, inserts=0x242831, frontMirror=0x191d23)
 total = 0
 for name, parts in groups.items():

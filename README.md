@@ -28,12 +28,17 @@ See [UPGRADE.md](UPGRADE.md) for what changed in this build and [HANDOFF.md](HAN
 
 [volvo fmx](https://sketchfab.com/3d-models/volvo-fmx-3bce8f6c34c44b5ba06ebbc8c3880a0e) by [yarifmx](https://sketchfab.com/socolouy) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The adaptation in `dist/fmx-full.glb.gz` retains all 555,856 source triangles. The positions and normals are 32-bit floats. Gzip only compresses the download. The duplicate left-hand-drive seats and wheel remain in the asset and are hidden in the game so the existing right-hand-drive cockpit works.
 
-To rebuild from the original Sketchfab GLB, run `python3 tools/fit-fmx.py path/to/volvo_fmx.glb` at the repository root with NumPy and SciPy installed. The script is specific to this model's mesh order. It fits the frame to the existing wheel positions, repositions the blind-spot mirror, separates the lamps and guards for animation and omits unused texture coordinates. Keep the geometry intact when making future edits.
+To rebuild from the original Sketchfab GLB, run `python3 tools/fit-fmx.py path/to/volvo_fmx.glb` at the repository root with NumPy and SciPy installed. The script is specific to this model's mesh order. It fits the frame to the existing wheel positions, retains the right-hand mirror arms, separates the clear covers from the reflectors and indicators, rigs the guards and omits unused texture coordinates. Keep the geometry intact when making future edits.
 
 `dist/fmx.js` reads the bundled indexed GLB and adds inner panels behind the cab seams. The cab follows its suspension and the tipper pivots independently on the chassis. If the asset fails to load, the original procedural cab remains available.
 
 ## Cockpit mirrors
 
-Select the Volvo with **2**, press **C** until you are in the cockpit and drag to look around. The upper door mirrors show traffic behind you. The lower pair show a wider, closer view for turns. The two smaller mirrors near the roof show the ground beside the front wheels. The mirror above the passenger side of the windscreen shows the area immediately ahead of the bumper.
+Select the Volvo with **2**, press **C** until you are in the cockpit and drag to look around. The upper door mirrors show traffic behind you. The lower pair show a wider, closer view for turns. The two smaller mirrors near the roof show the ground beside the front wheels. The mirror at the upper right of the windscreen shows the area immediately ahead of the bumper.
 
 The Eicher also uses separate upper and lower views. Live images run in cockpit mode only. The renderer skips mirrors outside the camera view and staggers updates to limit the cost of additional scene renders.
+
+
+## Volvo tipper
+
+Use **U** or **Dump** to raise or lower the bed. Press it again during travel to reverse direction. The tailgate swings from the upper pins under gravity and responds to acceleration. Its latch draws it closed during the last part of lowering. The hinge runs on the 120 Hz physics clock, so stopping the hydraulic ram does not freeze the door.

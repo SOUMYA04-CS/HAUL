@@ -53,20 +53,20 @@ export function auxiliaryMirrors(t,skin){
   box(mount,black,0,0,0,width,.16,.079,.028)
   addMirror(t,mount,s,'kerb',width-.027,.132,.043)
  }
- const front=group(skin,-.77,2.703,.126)
- front.rotation.set(.35,.61,0,'YXZ')
+ const front=group(skin,.831,2.778,.126)
+ front.rotation.set(.18,-.14,0,'YXZ')
  if(t.fmx){
   // Reorient the existing housing around its centre. The double arms stay fixed.
-  const x=V(.871,.475,.125).normalize(),y=V(.446,-.871,.207).cross(x).normalize()
-  const source=new T.Matrix4().makeBasis(x,y,V().crossVectors(x,y)).setPosition(-.76155,2.75972,.03651)
+  const x=V(.871,-.475,-.125).normalize(),y=V(-.446,-.871,.207).cross(x).normalize()
+  const source=new T.Matrix4().makeBasis(x,y,V().crossVectors(x,y)).setPosition(.76155,2.75972,.03651)
   const housing=mesh(front,t.fmx.frontMirror,black)
   housing.applyMatrix4(source.invert())
   front.scale.set(1.28,1.32,1)
-  line(skin,black,[-.788,2.785,.111],[-.79,2.713,.103],.022)
+  line(skin,black,[.788,2.82,.111],[.80,2.776,.103],.022)
   box(front,black,0,0,.025,.317,.15,.028,.014)
   addMirror(t,front,0,'front',.286,.12,.042)
  }else{
-  for(const x of [-.85,-.72])line(skin,black,[x,3.145,.337],[x,2.75,.12],.017)
+  for(const x of [.90,.76])line(skin,black,[x,3.145,.337],[x,2.80,.12],.017)
   box(front,black,0,0,0,.4,.19,.07,.032)
   addMirror(t,front,0,'front',.366,.158,.039)
  }

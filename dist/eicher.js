@@ -379,18 +379,27 @@ function face(p,t){
   path(wp,graphite,[blade(-.72,-.009),blade(-.54,-.028),blade(-.34,-.028),blade(-.20,-.009)],.008)
   t.eicherWipers.push({pivot:wp,normal:nrm})
  }
- // Windshield washer nozzles & spray jets on the cowl.
- const sprayMat=mat(0xd8f0ff,.1,0,{transparent:true,opacity:.48,depthWrite:false})
- t.washerJets=[]
- for(const s of both){
-  const nx=.36*s
-  box(p,black,nx,2.05,-.036,.024,.018,.024,.005)
-  const jet=group(mHost,nx,2.06,-.042)
+ // Windshield washer nozzles, animated water droplet streams & glass splash mist.
+ const sprayMat=mat(0xdff4ff,.08,0,{transparent:true,opacity:.68,depthWrite:false})
+ const splashMat=mat(0xe6f6ff,.1,0,{transparent:true,opacity:0,depthWrite:false})
+ t.washerJets=[];t.washerDrops=[];t.washerSplashMat=splashMat
+ for(const nx of [.58,.02,-.54]){
+  box(p,black,nx,2.055,-.036,.024,.018,.024,.005)
+  const jet=group(mHost,nx,2.065,-.042)
   jet.visible=false
-  for(const dx of [-.06,0,.06]){
-   line(jet,sprayMat,[0,0,0],[dx,.32,.068],.007)
+  for(let k=0;k<18;k++){
+   const fan=(k%3-1)*.085,phase=k/18
+   const drop=box(jet,sprayMat,0,0,0,.008,.032,.008,.003)
+   t.washerDrops.push({drop,fan,phase,jet})
   }
   t.washerJets.push(jet)
+  const splash=group(mHost,nx,2.52,.045)
+  splash.visible=false
+  for(let j=0;j<10;j++){
+   const sx=(j%5-2)*.055,sy=Math.floor(j/5)*.11-.04
+   box(splash,splashMat,sx,sy,sy*.228,.014,.018,.004,.003)
+  }
+  t.washerJets.push(splash)
  }
 }
 

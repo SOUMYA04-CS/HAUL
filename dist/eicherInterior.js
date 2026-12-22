@@ -270,8 +270,22 @@ export function updateEicherInterior(t,dt,now){
   t.washer=Math.max(0,t.washer-dt)
  }
  if(t.washerJets){
-  const spray=t.washer>1.8&&powered
-  for(const jet of t.washerJets)jet.visible=spray
+  const spray=t.washer>1.55&&powered
+  for(const jet of t.washerJets)jet.visible=spray||(t.washer>0&&powered&&jet.position.y>2.3)
+  if(t.washerDrops){
+   const u=(now/1000)*3.2
+   for(const d of t.washerDrops){
+    const s=(u+d.phase)%1
+    const y=s*.48-.08*s*s
+    const z=s*.095
+    d.drop.position.set(d.fan*s,y,z)
+    d.drop.scale.set(1,.7+.8*s,1)
+   }
+  }
+  if(t.washerSplashMat){
+   const wet=t.washer>0&&powered?Math.min(.55,t.washer*.32*(1-(t.wiperSweep||0)*.65)):0
+   t.washerSplashMat.opacity=Math.max(0,wet)
+  }
  }
  const activeWiper=powered&&((t.wiperMode||0)>0||t.washer>0)
  if(t.eicherWipers?.length){

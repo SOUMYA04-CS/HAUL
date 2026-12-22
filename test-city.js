@@ -526,24 +526,24 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
   console.log('Eicher high and low beam apertures, clear lenses and independent indicators passed')
  }
  interior(t,cab)
- assert.equal(t.mirrors.length,v?7:4)
- if(v)assert(t.mirrors.find(m=>m.kind==='front').center.x>.6,'Mirror belongs on driver’s right')
+ assert.equal(!!t.tyreScreen,v)
+ assert.equal(t.pressureMap.image.width,960)
+ assert.equal(t.mirrors.length,7)
+ assert(t.mirrors.find(m=>m.kind==='front').center.x>.6,'Mirror belongs on driver’s right')
  assert.equal(new Set(t.mirrors.map(m=>m.tex.map)).size,t.mirrors.length)
  for(const s of [-1,1]){
   const pick=kind=>t.mirrors.find(m=>m.s===s&&m.kind===kind)
   const upper=pick('rear'),lower=pick('wide')
   assert(upper.center.y>lower.center.y&&upper.fov<lower.fov)
   assert(upper.target.z>lower.target.z&&lower.target.y<upper.target.y)
-  if(v){
-   const kerb=pick('kerb')
-   assert(kerb.target.y===0&&kerb.target.x*s>1.3&&kerb.target.z<2)
-  }
+  const kerb=pick('kerb')
+  assert(kerb.target.y===0&&kerb.target.x*s>1.3&&kerb.target.z<2)
  }
  if(!v||parts){
   t.glass.visible=false
   cab.updateWorldMatrix(true,true)
   const eye=cab.localToWorld(new T.Vector3(.598,2.704,1.809))
-  for(const screen of [t.tyreScreen,t.cluster]){
+  for(const screen of [t.tyreScreen,t.cluster].filter(Boolean)){
    for(const x of [-.44,.44])for(const y of [-.42,.42]){
     const target=screen.localToWorld(new T.Vector3(x,y,0))
     const hits=new T.Raycaster(eye,target.sub(eye).normalize()).intersectObject(cab)
@@ -551,14 +551,26 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
    }
   }
   for(const m of t.mirrors){
-   const dir=cab.localToWorld(m.center.clone()).sub(eye).normalize()
-   const hits=new T.Raycaster(eye,dir).intersectObject(cab)
-   assert.equal(hits.find(h=>h.object.material!==t.glass)?.object.material===m.tex,true,
-    'Blocked driver sightline to '+m.s+' '+m.kind)
+   const targets=[cab.localToWorld(m.center.clone())]
+   if(!v){
+    // The Eicher's quarter-window divider can mask a mirror edge even
+    // when its centre is visible. Sample inside the rounded glass corners.
+    const face=cab.getObjectByProperty('material',m.tex)
+    const vertices=face.geometry.attributes.position
+    for(let i=0;i<vertices.count;i+=6){
+     const edge=face.localToWorld(new T.Vector3().fromBufferAttribute(vertices,i))
+     targets.push(edge.lerp(targets[0],.12))
+    }
+   }
+   for(const target of targets){
+    const hits=new T.Raycaster(eye,target.sub(eye).normalize()).intersectObject(cab)
+    assert.equal(hits.find(h=>h.object.material!==t.glass)?.object.material===m.tex,true,
+     'Blocked driver sightline to '+m.s+' '+m.kind)
+   }
   }
   t.glass.visible=true
  }
- if(parts){
+ if(!v||parts){
   const {createMirrorRenderer}=await import('./dist/mirrors.js')
   const front=t.mirrors.find(m=>m.kind==='front')
   assert(front.target.z<0&&front.target.y===0)

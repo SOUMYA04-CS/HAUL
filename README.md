@@ -42,7 +42,7 @@ To rebuild from the original Sketchfab GLB, run `python3 tools/fit-fmx.py path/t
 
 ## Instruments and truck physics
 
-Press **I** or tap the large gauges or tyre monitor in Cockpit to enlarge the live readings. Tap the fuel gauge outside the cab for the same view. Press **I**, **Esc** or the close button to dismiss it. The gauge shows litres remaining and fitted tank capacity. **R** resets the truck with 30 L. Running dry cuts engine power while allowing the truck to coast and brake.
+Press **I** or tap the large gauges in Cockpit to enlarge the live readings, including individual tyre pressures. The Volvo also has a dedicated tyre monitor that you can tap. Tap the fuel gauge outside the cab for the same view. Press **I**, **Esc** or the close button to dismiss it. The gauge shows litres remaining and fitted tank capacity. **R** resets the truck with 30 L. Running dry cuts engine power while allowing the truck to coast and brake.
 
 | Truck | Fitted tank | Cruise estimate | Tyres |
 | --- | ---: | ---: | ---: |
@@ -61,9 +61,9 @@ In Burdwan, press **C** to cycle cameras. Both trucks show the minimap on the da
 
 ## Cockpit mirrors
 
-Select the Volvo with **2**, press **C** until you are in the cockpit and drag to look around. The upper door mirrors show traffic behind you. The lower pair show a wider, closer view for turns. The two smaller mirrors near the roof show the ground beside the front wheels. The mirror at the upper right of the windscreen shows the area immediately ahead of the bumper.
+Both trucks have seven mirrors. Press **C** until you are in the cockpit and drag to look around. The upper door mirrors show traffic behind you. The lower pair show a wider, closer view for turns. The two smaller mirrors near the roof show the ground beside the front wheels. The mirror at the upper right of the windscreen shows the area immediately ahead of the bumper.
 
-The Eicher also uses separate upper and lower views. Live images run in cockpit mode only. The renderer skips mirrors outside the camera view and staggers updates to limit the cost of additional scene renders.
+Live images run in cockpit mode only. The renderer skips mirrors outside the camera view and staggers updates to limit the cost of additional scene renders.
 
 
 ## Volvo tipper

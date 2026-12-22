@@ -11,7 +11,7 @@ function pressureDisplay(t){
   c.font='bold '+size+'px Arial';c.fillStyle=col;c.textAlign='center';c.textBaseline='middle';c.fillText(value,x,y)
  }
  const accent=t.v?'#7fddff':'#ffc564'
- t.pressureCanvas=m.map.image
+ t.pressureMap=m.map
  t.pressureUpdate=()=>{
   const lifted=!t.v&&t.lift>0
   const key=t.tyres.map(row=>row.map(r=>r.bar.toFixed(1)).join()).join('/')+lifted
@@ -182,15 +182,19 @@ box(center,vinyl,0,.112,.065,.455,.207,.062,.015)
 box(g,vinyl,-.366,2.105,.87,.222,.137,.119,.021)
 for(let i=0;i<3;i++)for(let j=0;j<2;j++)box(g,plastic,-.431+i*.067,2.073+j*.057,.938,.055,.044,.035,.009)
 }
-// A separate monitor above the passenger vent clears the shifter and navigation mount.
-const monitor=group(cab,-.615,2.476,.712)
-monitor.rotation.set(-.17,.82,-.13,'YXZ')
-box(g,black,-.615,2.349,.68,.164,.043,.12,.019)
-line(g,iron,[-.615,2.35,.679],[-.635,2.46,.688],.023)
-monitor.scale.setScalar(.945)
-box(monitor,black,0,0,0,.445,.218,.036,.016)
-box(monitor,iron,0,0,.016,.431,.204,.017,.008)
-t.tyreScreen=decal(monitor,pressureDisplay(t),0,0,.026,.415,.19)
+// Both trucks use this live image in the instruments panel. Only the
+// Volvo has a physical pressure monitor above the passenger vent.
+const pressure=pressureDisplay(t)
+if(v){
+ const monitor=group(cab,-.615,2.476,.712)
+ monitor.rotation.set(-.17,.82,-.13,'YXZ')
+ box(g,black,-.615,2.349,.68,.164,.043,.12,.019)
+ line(g,iron,[-.615,2.35,.679],[-.635,2.46,.688],.023)
+ monitor.scale.setScalar(.945)
+ box(monitor,black,0,0,0,.445,.218,.036,.016)
+ box(monitor,iron,0,0,.016,.431,.204,.017,.008)
+ t.tyreScreen=decal(monitor,pressure,0,0,.026,.415,.19)
+}
 box(center,black,0,.095,.081,.399,.15,.035,.012)
 if(v){
  const m=canvas(640,220),c=m.map.image.getContext('2d')

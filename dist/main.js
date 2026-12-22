@@ -419,7 +419,8 @@ if(moved<5&&camMode===2&&!pointers.size){
  if(mode==='town'&&navigation.tap(truck,camera,pointer)){dirty=true;return}
  const ray=new T.Raycaster()
  ray.setFromCamera(pointer,camera)
- if(ray.intersectObjects([truck.cluster,truck.tyreScreen]).length)showTelemetry()
+ if(ray.intersectObject(truck.cluster).length||
+    (truck.tyreScreen&&ray.intersectObject(truck.tyreScreen).length))showTelemetry()
 }
 if(moved<5&&camMode===0&&!focus&&mode==='flat'){
 let ray=new T.Raycaster;ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},camera)
@@ -528,9 +529,9 @@ $('direction').textContent=t.dir<0?'M1':'R'
   $('diesel').textContent=fuel;$('coolant').textContent=coolant
   $('brakeAir').textContent=t.air.toFixed(1)+' bar'
   $('fuelFill').style.width=fill;$('fuelFill').style.background=color
-  const canvas=$('pressures'),version=t.tyreScreen.material.map.version
+  const canvas=$('pressures'),version=t.pressureMap.version
   if(canvas.dataset.version!==idx+'-'+version){
-   canvas.getContext('2d').drawImage(t.pressureCanvas,0,0)
+   canvas.getContext('2d').drawImage(t.pressureMap.image,0,0)
    canvas.dataset.version=idx+'-'+version
    canvas.setAttribute('aria-label',t.tyres.map((row,i)=>'Axle '+(i+1)+' left to right '+row.map(r=>r.bar.toFixed(1)).join(', ')+' bar').join('. '))
   }
@@ -591,7 +592,7 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt)
  skids.update(t,mode)
  }
 function idleReadout(t){
- return [fuelText(t),temperature(t),t.air.toFixed(1),t.liftAir.toFixed(1),t.tyreScreen.material.map.version].join()
+ return [fuelText(t),temperature(t),t.air.toFixed(1),t.liftAir.toFixed(1),t.pressureMap.version].join()
 }
 function loop(now){
  let delta=clamp((now-time)/1000,0,renderer.gpu?.12:.285);time=now

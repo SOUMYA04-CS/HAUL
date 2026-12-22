@@ -3,6 +3,8 @@ import {powertrain,gearFor,gears,initDrivetrain} from './drivetrain.js'
 import {updatePneumaticBrakes,resetBrakes} from './brakes.js'
 import {grip,settleGrip} from './grip.js'
 import {suspend} from './course.js'
+import {crankRate} from './electrical.js'
+import {getSpec} from './specs.js'
 // SI units. Origin is the centre of the rear group. The two axle groups
 // share vertical load via a pitch DOF. Cab mounts respond independently.
 export const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
@@ -67,9 +69,10 @@ let {v,mass,wheelbase:L,cg,speed:old,dir}=t,a=abs(old),km=a*3.6
 // Engine cranking works both at rest and while coasting after a stall
 if(t.ignition==='starting'){
  t.stalled=false
- t.crank=min(1,t.crank+dt/.82)
- t.rpm=(v?585:695)*(t.crank+.32*sin(t.crank*Math.PI)**3)
- if(t.crank===1){t.ignition='running';t.stallTimer=0}
+ const spec=getSpec(v),rate=crankRate(t)
+ t.crank=min(1,t.crank+(dt/(spec.starterBaseTime||.82))*rate)
+ t.rpm=(v?585:695)*(.45+.55*rate)*(t.crank+.32*sin(t.crank*Math.PI)**3)
+ if(t.crank===1){t.ignition='running';t.stallTimer=0;t.starterCrankTime=0}
 }
 
 // Stationary key-off / cranking in garage: wheels at rest, brakes & instruments still tick

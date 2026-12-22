@@ -2,6 +2,7 @@ import {axleOverloaded} from './physics.js'
 import {contact} from './contact.js'
 import {settleGrip} from './grip.js'
 import {gearFor,isClutchDisengaged} from './drivetrain.js'
+import {canCrankStarter} from './electrical.js'
 import {exitPose,exitLength,guide,onApron,onLinkRoad,linkHeight,inDepot} from './garage.js'
 import {pathAt,total,highwayStart,locate,bridge,places,zones,ride,linkRide} from './course.js'
 import {T,pi} from './parts.js'
@@ -56,7 +57,12 @@ export function ignite(t){
   t.startBlocked='Press clutch or select Neutral to restart'
   return false
  }
- t.startBlocked=''
+ const check=canCrankStarter(t)
+ if(!check.ok){
+  t.startBlocked=check.reason
+  return false
+ }
+ t.startBlocked='';t.starterFailed='';t.starterCrankTime=0
  t.acc=true;t.stalled=false;t.ignition='starting';t.crank=0
  return true
 }

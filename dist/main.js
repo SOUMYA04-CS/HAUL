@@ -118,7 +118,8 @@ function render(){
 let t=truck,point=center(t)
 scene.userData.truck=t
 for(let {lamp,side} of headlights){
- lamp.intensity=mode!=='flat'&&t.headlights?320:0
+ const bus=t.batDead?0:(t.busPower??1)
+ lamp.intensity=mode!=='flat'&&t.headlights?320*bus:0
  lamp.color.setHex(t.v?0xeaf8ff:0xffe8ba)
  lamp.position.copy(V(side,1.04,-t.rear-.32).applyMatrix4(t.root.matrix))
  lamp.target.position.copy(V(side*1.87,0,-t.rear-9).applyMatrix4(t.root.matrix))
@@ -549,7 +550,7 @@ function audio(){
  notice(a.on?'Engine sound on':'Engine sound off')
 }
 function sound(){
- if(audioKit?.on)audioKit.update(truck,camMode===2,truck.ignition!=='off'&&truck.ignition!=='empty'&&visible&&!$('guide').open)
+ if(audioKit?.on)audioKit.update(truck,camMode===2,((truck.ignition!=='off'&&truck.ignition!=='empty')||(truck.starterClickTimer||0)>0)&&visible&&!$('guide').open)
 }
 function gamepad(){
 let g;try{g=Array.from(navigator.getGamepads?.()||[]).find(x=>x?.connected)}catch{}
@@ -756,9 +757,24 @@ $('direction').textContent=t.dir<0?'M1':'R'
   $('brakeAir').textContent=t.air.toFixed(1)+' bar'
   $('fuelFill').style.width=fill;$('fuelFill').style.background=color
   if($('batVal')){
-   const bv=(t.battery??25.2).toFixed(1)+' V'+(t.alternator?' CHG':'')
+   const tag=t.batDead?' DEAD':t.alternator?' CHG':t.batLow?' LOW':''
+   const bv=(t.battery??25.2).toFixed(1)+' V'+tag
    $('batVal').textContent=bv
-   $('batVal').style.color=(t.battery??25.2)<23.2?'#d93829':''
+   $('batVal').style.color=(t.batLow||t.batDead||(t.battery??25.2)<23.2)?'#d93829':''
+  }
+  if($('socVal')){
+   $('socVal').textContent=Math.round(t.batCharge??100)+'%'
+   $('socVal').style.color=(t.batCharge??100)<25?'#d93829':''
+  }
+  if($('altVal')){
+   const net=t.netAmps??0
+   $('altVal').textContent=t.altFault?'FAULT':t.alternator?(t.altAmps??0).toFixed(0)+' A':net<-.5?net.toFixed(0)+' A':'OFF'
+   $('altVal').style.color=(t.altFault||(!t.alternator&&t.ignition==='running'))?'#d93829':''
+  }
+  if($('starterVal')){
+   const st=t.starterOverheated?'HOT!':t.starterState==='cranking'?'CRANK':t.starterState==='click'?'CLICK':Math.round(t.starterTemp??32)+' °C'
+   $('starterVal').textContent=st
+   $('starterVal').style.color=(t.starterOverheated||t.starterState==='click')?'#d93829':''
   }
   if($('oilVal')){
    $('oilVal').textContent=(t.oilBar??0).toFixed(1)+' bar'
@@ -846,13 +862,15 @@ if(t.ignition==='off'&&control.gas&&!t.prompted){notice('Start the engine first'
 if(!control.gas)t.prompted=false
 let x=t.x,z=t.z,yaw=t.yaw,old=t.result
 control=before(t,control)
-const hadFuel=t.fuel>0,wasStalled=!!t.stalled,wasRolled=!!t.rolled,wasSpring=!!(t.springBrake&&!t.handbrake)
+const hadFuel=t.fuel>0,wasStalled=!!t.stalled,wasRolled=!!t.rolled,wasSpring=!!(t.springBrake&&!t.handbrake),wasBatDead=!!t.batDead
 advance(t,control,dt)
 if(hadFuel&&!t.fuel)notice('Out of fuel · Reset for 30 L')
 if(!wasStalled&&t.stalled)notice('Engine stalled! Press clutch or N, then E')
 if(!wasRolled&&t.rolled)notice('ROLLOVER! Press R to reset')
 if(!wasSpring&&t.springBrake&&!t.handbrake)notice('LOW AIR! Spring parking brake engaged')
 if(t.gearPopped)notice('Gear popped out under lugging!')
+if(t.starterFailed){notice(t.starterFailed);t.starterFailed=''}
+if(!wasBatDead&&t.batDead)notice('24V battery depleted · Charge batteries')
 let warning=move(t,{x,z,yaw},dt)
 if(warning){notice(warning);job.hit()}
 tyreTracks.update(t,mode)
@@ -876,7 +894,7 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt)
  skids.update(t,mode)
  }
 function idleReadout(t){
- return [fuelText(t),temperature(t),t.air.toFixed(1),t.liftAir.toFixed(1),t.pressureMap.version,(t.battery??25.2).toFixed(1),(t.oilBar??0).toFixed(1),Math.round(t.tyreWear??100),Math.round(t.brakeWear??100)].join()
+ return [fuelText(t),temperature(t),t.air.toFixed(1),t.liftAir.toFixed(1),t.pressureMap.version,(t.battery??25.2).toFixed(1),Math.round(t.batCharge??100),t.starterState||'idle',(t.oilBar??0).toFixed(1),Math.round(t.tyreWear??100),Math.round(t.brakeWear??100)].join()
 }
 function loop(now){
  let delta=clamp((now-time)/1000,0,renderer.gpu?.12:.285);time=now

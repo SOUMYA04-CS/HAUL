@@ -1,4 +1,5 @@
 import {initBrakes} from './brakes.js'
+import {initElectrical,updateElectrical,chargeBatteriesState} from './electrical.js'
 
 // Gameplay estimates, not tyre inflation guidance. Rows run front to back.
 // Looking forward, a dual row reads left outer, left inner, right inner, right outer.
@@ -10,8 +11,8 @@ export function instruments(v){
  })
  return {fuel:30,fuelCap:v?315:350,kmpl:v?2.75:4,idleBurn:(v?3.5:2.5)/3600,
   temp:ambient,overheating:false,...initBrakes(v),tyres,sensorTime:0,
-  // Dual 12 V Exide batteries in series (24 V system) + alternator
-  bat1:12.6,bat2:12.6,battery:25.2,batCharge:100,altAmps:0,loadAmps:0,alternator:false,
+  // Dual 12 V Exide batteries in series (24 V system), alternator & starter motor
+  ...initElectrical(v),
   // Engine oil pressure (bar) & tyre life remaining (%)
   oilBar:0,oilLow:false,tyreWear:100}
 }
@@ -47,19 +48,8 @@ export function updateInstruments(t,dt,speed,ax){
  const oilTarget=running?(1.95+rpmFrac*3.25)*heatThin:0
  t.oilBar+=(oilTarget-(t.oilBar||0))*Math.min(1,dt*4.5)
  t.oilLow=running&&t.oilBar<1.2
- // Electrical load (amps) & dual Exide 12 V battery bank (24 V series) + alternator
- const loadAmps=(t.headlights?14:0)+(t.domeLight?2.5:0)+((t.signal||0)?3.2:0)+((t.fanSpeed||0)*2.2)+((t.wiperMode||0)?3.5:0)+(t.ignition!=='off'?.8:0)
- t.loadAmps=loadAmps
- t.alternator=running
- const altOut=running?(18+rpmFrac*52)*Math.max(.15,Math.min(1,(100-(t.batCharge??100))*.08+.3)):0
- t.altAmps=running?Math.max(loadAmps,altOut):0
- const netAmps=t.altAmps-loadAmps
- // Scaled for responsive sim feedback (leaving headlights on while parked visibly drains SoC)
- t.batCharge=Math.max(0,Math.min(100,(t.batCharge??100)+netAmps*dt*.018))
- const restCell=11.4+(t.batCharge/100)*1.3
- const chargeBoost=running?1.4:-(loadAmps*.028)
- const cell=Math.max(9.8,Math.min(14.2,restCell+chargeBoost))
- t.bat1=cell;t.bat2=Math.max(9.8,cell-.05);t.battery=t.bat1+t.bat2
+ // Dual 12 V Exide battery bank (24 V series), alternator & starter motor (dist/electrical.js)
+ updateElectrical(t,dt)
  // Gradual tyre wear (% life remaining; brake pad wear is handled in dist/brakes.js)
  if(speed>.2){
   const slip=Math.abs(t.frontSlip||0)+Math.abs(t.rearSlip||0)
@@ -105,7 +95,7 @@ export function refuelTruck(t,liters){
  if(t.ignition==='empty'&&t.fuel>0)t.ignition='off'
 }
 export function chargeBatteries(t){
- t.batCharge=100;t.bat1=12.7;t.bat2=12.65;t.battery=t.bat1+t.bat2
+ chargeBatteriesState(t)
 }
 export function serviceTruck(t){
  t.tyreWear=100;t.brakeWear=100;t.brakeTemp=ambient;t.brakeFade=1;t.brakeFailure=false

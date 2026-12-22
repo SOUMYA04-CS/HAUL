@@ -13,11 +13,11 @@ function bulb(off,on,lit,power){
  m.userData={off,on,lit,power}
  return m
 }
-function power(m,active){
+function power(m,active,scale=1){
  let a=m.userData
  m.color.setHex(active?a.on:a.off)
  m.emissive.setHex(active?a.lit:0)
- m.emissiveIntensity=active?a.power:0
+ m.emissiveIntensity=active?a.power*scale:0
 }
 export function lamps(t){
  let warm=t.v?0xe5f6ff:0xffe6ad
@@ -74,37 +74,42 @@ export function selfCancel(t){
  if(t.turned&&t.steer*t.signal<.07)changeSignal(t,t.signal)
 }
 export function syncLights(t,now){
- const blink=!!t.signal&&(now-t.phase)%760<380
- const bit=(t.headlights?4:0)+(blink&&t.signal!==1?1:0)+(blink&&t.signal!==-1?2:0)
- if(t.flags===bit)return false
- t.flags=bit
- for(let m of [t.headGlass,t.fogGlass,t.drl,t.tail])power(m,t.headlights)
- if(t.headEmitter)power(t.headEmitter,t.headlights)
- if(t.headReflector)power(t.headReflector,t.headlights)
- t.glow.visible=t.headlights
+ const bus=t.batDead?0:(t.busPower??1)
+ const hl=!!t.headlights&&bus>0
+ const blink=!!t.signal&&bus>0&&(now-t.phase)%760<380
+ const bit=(hl?4:0)+(blink&&t.signal!==1?1:0)+(blink&&t.signal!==-1?2:0)
+ const dimQ=Math.round(bus*20)
+ if(t.flags===bit&&t._lightDim===dimQ)return false
+ t.flags=bit;t._lightDim=dimQ
+ for(let m of [t.headGlass,t.fogGlass,t.drl,t.tail])power(m,hl,bus)
+ if(t.headEmitter)power(t.headEmitter,hl,bus)
+ if(t.headReflector)power(t.headReflector,hl,bus)
+ t.glow.visible=hl
+ if('opacity' in t.glow)t.glow.opacity=bus
  for(let s of both){
   let state=!!(bit&(s<0?1:2))
-  power(t.flash[s],state);t.blinkGlow[s].visible=state
+  power(t.flash[s],state,bus);t.blinkGlow[s].visible=state
  }
  return true
 }
 // Optical footprint on the existing white surface, projected from each lens.
 export function beams(ctx,trucks,at){
- if(!trucks?.some(t=>t.headlights))return
+ if(!trucks?.some(t=>t.headlights&&!t.batDead))return
  let w=ctx.canvas.width,h=ctx.canvas.height
  ctx.save()
  let g=ctx.createLinearGradient(0,0,0,h)
  g.addColorStop(0,'rgba(105,129,159,.16)');g.addColorStop(1,'rgba(99,124,152,.29)')
  ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
  for(let t of trucks){
-  if(!t.headlights)continue
+  const bus=t.batDead?0:(t.busPower??1)
+  if(!t.headlights||bus<=0)continue
   let cs=Math.cos(t.yaw),sn=Math.sin(t.yaw)
   function project(u,d){
    return at(t.x+cs*u-sn*(t.rear+d),.014,t.z-sn*u-cs*(t.rear+d))
   }
   let reach=Math.min(31,1/Math.max(.03,1/29-(t.pitch+t.dip)*.65))
   for(let s of both)for(let j=1;j<=20;j++){
-   let f=j/20,alpha=(1.2-f)*.105,points=[]
+   let f=j/20,alpha=(1.2-f)*.105*bus,points=[]
    for(let i=0;i<=38;i++){
     let r=i*Math.PI*2/38,d=.69+reach*(.44+Math.cos(r)*f*.43)
     let pt=project(s*(1.012+d*.064)+Math.sin(r)*(.42+d*.33)*f,d)

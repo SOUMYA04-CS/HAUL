@@ -242,18 +242,19 @@ export function updateEicherInterior(t,dt,now){
  if(t.signalStalk)t.signalStalk.rotation.z=(t.signal===2?0:(t.signal||0))*.14
 
  // Dashboard switches & indicator lights
- const powered=t.ignition==='running'||t.ignition==='stalled'||t.acc
+ const powered=!t.batDead&&(t.ignition==='running'||t.ignition==='stalled'||t.acc)
+ const bus=t.batDead?0:(t.busPower??1)
  if(t.dashSwitches){
   const setLit=(key,on,intensity=1.2)=>{
    const sw=t.dashSwitches[key];if(!sw)return
    sw.mat.emissive.setHex(on?sw.lit:0)
-   sw.mat.emissiveIntensity=on?intensity:0
+   sw.mat.emissiveIntensity=on?intensity*bus:0
   }
   setLit('fan',powered&&(t.fanSpeed||0)>0)
   setLit('exh',powered&&!!t.exhaustBrake)
   setLit('diff',powered&&!!t.diffLock)
   setLit('hazard',t.signal===2&&(t.flags&1),1.5)
-  setLit('dome',!!t.domeLight,1.3)
+  setLit('dome',!t.batDead&&!!t.domeLight,1.3)
   setLit('axle',powered&&(t.lift||0)>.5)
   setLit('lights',powered&&!!t.headlights)
  }
@@ -262,14 +263,14 @@ export function updateEicherInterior(t,dt,now){
 
  // Cabin fan blades
  if(t.cabinFanBlades){
-  const speed=powered?[0,12,22,34][t.fanSpeed||0]:0
+  const speed=powered?[0,12,22,34][t.fanSpeed||0]*bus:0
   t.cabinFanBlades.rotation.z+=speed*dt
  }
 
  // Interior dome light
- const domeOn=!!t.domeLight&&(powered||t.ignition==='off')
- if(t.domeLensMat)t.domeLensMat.emissiveIntensity=domeOn?1.6:0
- if(t.domePointLight)t.domePointLight.intensity=domeOn?1.45:0
+ const domeOn=!!t.domeLight&&!t.batDead&&(powered||t.ignition==='off')
+ if(t.domeLensMat)t.domeLensMat.emissiveIntensity=domeOn?1.6*bus:0
+ if(t.domePointLight)t.domePointLight.intensity=domeOn?1.45*bus:0
 
  // Windshield wipers & washer
  if(t.washer>0){
@@ -319,7 +320,7 @@ export function updateEicherInterior(t,dt,now){
     const cycle=(now/1000)%3.5
     if(cycle<1.1)angle=Math.sin(cycle/1.1*Math.PI)
    }else{
-    const hz=m===3?1.55:1.0
+    const hz=(m===3?1.55:1.0)*(.55+.45*bus)
     t.wiperPhase=(t.wiperPhase||0)+dt*hz*Math.PI*2
     angle=.5-.5*Math.cos(t.wiperPhase)
    }

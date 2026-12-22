@@ -46,11 +46,21 @@
 
 ---
 
+## Phase 3 — Electrical Systems & Maintenance (Checkpoint A Implemented)
+
+- [x] **24 V electrical architecture (`dist/electrical.js`, `dist/specs.js`, `dist/telemetry.js`):** Dual 12 V series Exide battery bank (`130 Ah` Eicher / `170 Ah` Volvo) with open-circuit voltage curve, SoC/health-dependent internal resistance, per-consumer current loads, and voltage-regulated RPM-dependent alternator (`80 A` / `28.2 V` Eicher, `110 A` / `28.4 V` Volvo).
+- [x] **Starter motor physics & crank interlocks (`dist/electrical.js`, `dist/physics.js`, `dist/drive.js`):** High-current cranking draw with terminal voltage sag, sluggish cranking on weak batteries, mid-crank voltage-collapse abort, dead-battery solenoid click lockout, and starter thermal buildup/overheat protection while preserving the `0.82 s` healthy crank baseline.
+- [x] **Voltage-aware lighting, cab systems, audio & telemetry (`dist/lights.js`, `dist/interior.js`, `dist/eicherInterior.js`, `dist/diesel.js`, `dist/index.html`, `dist/main.js`):** Headlight, beam, indicator, dome, fan, and wiper dimming/cutoff under low voltage or depleted batteries; starter cranking whine and solenoid click synthesis; live Pack SoC, Alternator amps, and Starter temperature readouts.
+- [x] Dedicated regression suite: `test-phase3a.js` (wired into `npm test`; pending local execution).
+- [ ] **Checkpoint B (Not started):** Scheduled maintenance, fluid/filter service intervals, and wear-based maintenance workflows remain untouched.
+
+---
+
 ## Original Eight-Phase Roadmap
 
 - [x] **1. Engine, gearbox and brakes.** (Completed + review fixes; `test-phase1.js`.)
 - [x] **2. Suspension and vehicle dynamics.** (Completed + targeted corrections; `test-phase2.js`.)
-- [ ] **3. Electrical systems and maintenance.**
+- [~] **3. Electrical systems and maintenance.** (Checkpoint A implemented — electrical bus, dual 12 V / 24 V battery bank, alternator & starter motor; `test-phase3a.js`. Checkpoint B not started.)
 - [ ] **4. Individually configurable mechanical failures.**
 - [ ] **5. Failure probability and simulation logic.**
 - [ ] **6. Diagnostics and garage repairs.**

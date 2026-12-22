@@ -109,17 +109,22 @@ export function createEngine(){
  exhaust.source.disconnect();exhaust.source.connect(exhaustFilt)
  let exhaustGain=ac.createGain();exhaustGain.gain.value=0;exhaustFilt.connect(exhaustGain).connect(cabFilter)
  exhaust.vol=exhaustGain.gain
+ let starter=loop(ac.createOscillator());starter.source.type='sawtooth'
+ let starterFilt=ac.createBiquadFilter();starterFilt.type='bandpass';starterFilt.frequency.value=440;starterFilt.Q.value=1.8
+ starter.source.disconnect();starter.source.connect(starterFilt)
+ let starterGain=ac.createGain();starterGain.gain.value=0;starterFilt.connect(starterGain).connect(cabFilter)
+ starter.vol=starterGain.gain
  let startAt=ac.currentTime+.04
- for(let a of [rumble,gravel,rattle,wind,boost,whistle,whistle2,exhaust,gearWhine,diffWhine])a.source.start(startAt)
+ for(let a of [rumble,gravel,rattle,wind,boost,whistle,whistle2,exhaust,gearWhine,diffWhine,starter])a.source.start(startAt)
  function emit(type){
   const click=type==='on'||type==='off'
   let s=ac.createBufferSource(),amp=ac.createGain(),f=ac.createBiquadFilter(),time=ac.currentTime
   s.buffer=randomBuffer
   f.type='bandpass'
-  f.frequency.value={on:1360,off:970,air:2380,purge:3150,gear:273,clunk:165,grind:540}[type]||1000
-  f.Q.value=click?4.4:type==='purge'?1.35:type==='air'?.75:type==='clunk'?2.4:type==='grind'?2.6:.8
-  let len=click?.056:type==='air'?.58:type==='purge'?.36:type==='clunk'?.11:type==='grind'?.26:.14
-  let vol=click?.36:type==='air'?.32:type==='purge'?.38:type==='clunk'?.22:type==='grind'?.38:.24
+  f.frequency.value={on:1360,off:970,air:2380,purge:3150,gear:273,clunk:165,grind:540,solenoid:1850}[type]||1000
+  f.Q.value=click?4.4:type==='solenoid'?3.6:type==='purge'?1.35:type==='air'?.75:type==='clunk'?2.4:type==='grind'?2.6:.8
+  let len=click?.056:type==='solenoid'?.042:type==='air'?.58:type==='purge'?.36:type==='clunk'?.11:type==='grind'?.26:.14
+  let vol=click?.36:type==='solenoid'?.34:type==='air'?.32:type==='purge'?.38:type==='clunk'?.22:type==='grind'?.38:.24
   amp.gain.setValueAtTime(.0001,time)
   amp.gain.exponentialRampToValueAtTime(vol,time+(type==='purge'?.004:.003))
   amp.gain.exponentialRampToValueAtTime(.0001,time+len)
@@ -135,11 +140,11 @@ export function createEngine(){
  }
  let buzzer=loop(ac.createOscillator())
  buzzer.source.type='square';buzzer.source.frequency.value=2150;buzzer.source.start(startAt)
- let prev=0,gear=1,brake=false,lastT=null,turbo=0,prevAir=8.2,purgeCd=0,lastTime=ac.currentTime,rattleCd=0,lastGrind=0
+ let prev=0,gear=1,brake=false,lastT=null,turbo=0,prevAir=8.2,purgeCd=0,lastTime=ac.currentTime,rattleCd=0,lastGrind=0,clickCd=0
  let a={ac,gain,on:false,update(t,internal,enabled){
   let time=ac.currentTime,dt=clamp(time-lastTime,.001,.1);lastTime=time
   let ramp=(param,value,tau=.05)=>{param.setTargetAtTime(value,time,tau)}
-  if(!(a.on&&enabled)){if(gain.gain.value>.00001)ramp(gain.gain,0);ramp(buzzer.vol,0,.02);return}
+  if(!(a.on&&enabled)){if(gain.gain.value>.00001)ramp(gain.gain,0);ramp(buzzer.vol,0,.02);ramp(starter.vol,0,.02);return}
   let rpm=t.rpm,k=clamp((rpm-600)/1350,0,1),load=clamp((t.engineLoad??t.pedal)*(t.shift>0?.14:1),0,1)
   let spd=Math.abs(t.speed||0)
   // Window & door sound insulation: opening windows or doors lets outside diesel/turbo/wind rush in.
@@ -189,6 +194,15 @@ export function createEngine(){
   const lowAir=!!(t.lowAirWarning||t.airLow)&&(t.ignition==='running'||t.ignition==='stalled'||t.acc)
   const buzzOn=lowAir&&((time%0.68)<0.22)
   ramp(buzzer.vol,buzzOn?(internal?.042:.018):0,.015)
+  // Electric starter motor cranking whine & weak-battery solenoid click
+  const cranking=t.ignition==='starting'
+  const crankPulse=.78+.22*Math.sin(time*28)
+  const crankBus=clamp(t.busPower??1,.35,1)
+  ramp(starter.source.frequency,150+(rpm||120)*.42,.03)
+  ramp(starterFilt.frequency,340+(rpm||120)*.85,.04)
+  ramp(starter.vol,cranking?(internal?.06:.09)*crankPulse*crankBus:0,.02)
+  clickCd=Math.max(0,clickCd-dt)
+  if((t.starterClickTimer||0)>0&&clickCd<=0){emit('solenoid');clickCd=.16}
   // Signal clicks, air-brake release, gear shifts, gear grind, and air compressor cut-off purge sneeze
   let signal=t.flags&3
   if(signal!==prev&&(t.signal||signal))emit(signal?'on':'off')

@@ -66,9 +66,9 @@ function display(t){
  t.instrument=(speed,rpm,gear,brake)=>{
   t.pressureUpdate?.();t.statusUpdate?.()
   const fuel=fuelText(t),temp=temperature(t)
-  const powered=v||t.ignition!=='off'||!!t.acc
+  const powered=!t.batDead&&(v||t.ignition!=='off'||!!t.acc)
   const bulbCheck=!v&&t.ignition==='starting'
-  const key=[speed,Math.round(rpm/25),gear,brake>.1,t.flags,fuel,temp,t.ignition,!!t.acc,!!t.handbrake,!!t.springBrake,!!t.exhaustBrake,!!t.diffLock,!!t.lowAirWarning,(t.lugging||0)>.3,(t.brakeTemp||32)>255,(t.clutchTemp||32)>220,t.wiperMode||0,t.washer>0,(t.lift||0)>.5,Math.floor((t.trip||0)/100),Math.round((t.air??8.2)*10),Math.round((t.boost||0)*10)].join()
+  const key=[speed,Math.round(rpm/25),gear,brake>.1,t.flags,fuel,temp,t.ignition,!!t.acc,!!t.handbrake,!!t.springBrake,!!t.exhaustBrake,!!t.diffLock,!!t.lowAirWarning,!!t.batDead,!!t.batLow,!!t.altFault,!!t.starterOverheated,Math.round((t.battery??25.2)*2),(t.lugging||0)>.3,(t.brakeTemp||32)>255,(t.clutchTemp||32)>220,t.wiperMode||0,t.washer>0,(t.lift||0)>.5,Math.floor((t.trip||0)/100),Math.round((t.air??8.2)*10),Math.round((t.boost||0)*10)].join()
   if(old===key)return
   old=key
   c.fillStyle=v?'#041420':'#11161c';c.fillRect(0,0,1024,350)
@@ -136,7 +136,7 @@ function display(t){
     const tripKm=((t.trip||0)/1000).toFixed(1)
     text('ODO '+String(odoKm).padStart(6,'0')+' km   ·   TRIP '+tripKm+' km',512,184,18,'#ffd78c')
     const lowRpm=t.ignition!=='running'||rpm<300
-    warn(348,210,'BAT',bulbCheck||(!t.alternator&&(t.batCharge??100)<85)||(t.battery??25.2)<23.2)
+    warn(348,210,'BAT',bulbCheck||!!t.batLow||!!t.altFault||(!t.alternator&&t.ignition==='running')||(t.battery??25.2)<23.2)
     warn(402,210,'OIL',bulbCheck||lowRpm||!!t.oilLow)
     warn(456,210,'ENG',bulbCheck||!!t.overheating||(t.temp??32)>103||(t.lugging||0)>.35||(t.engineWear||0)>.4,'#ff9f1c')
     warn(512,210,'EXH',bulbCheck||!!t.exhaustBrake,'#fbbf24')
@@ -150,6 +150,7 @@ function display(t){
     warn(598,234,'AXLE↑',bulbCheck||(t.lift||0)>.5,'#fbbf24')
     warn(662,234,'CLT!',bulbCheck||(t.clutchTemp||32)>220,'#ff9f1c')
    }else{
+    warn(310,224,'BAT',!!t.batLow||!!t.altFault||(!t.alternator&&t.ignition==='running')||(t.battery??25.2)<23.2)
     warn(370,224,'(P)',!!t.handbrake||!!t.springBrake)
     warn(438,224,'EXH',!!t.exhaustBrake,'#fbbf24')
     warn(512,224,'DIFF',!!t.diffLock,'#fbbf24')

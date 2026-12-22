@@ -1,4 +1,4 @@
-import {T,pi,tau,both,mat,group,box,cyl,tor,line,panel,label,bake,black,rubber,iron,plastic,deep,chrome,steel,red,blue} from './parts.js'
+import {T,pi,tau,both,mat,group,box,cyl,tor,line,panel,label,bake,black,rubber,iron,plastic,deep,chrome,steel,red} from './parts.js'
 
 const vinyl=mat(0x27292b,.81,.02),cabBlue=mat(0x567689,.72,0),leather=mat(0x181b1f,.71,.01)
 const keyGold=mat(0xd7b368,.28,.75)

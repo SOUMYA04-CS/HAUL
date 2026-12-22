@@ -21,7 +21,7 @@ export function diffBehaviour(t,drive){
   return {effectiveDrive:drive,turningDrag:scrubLoss,yawOppose:steerRatio*(a>2?1:a/2)}
  }
  // Open differential loses traction when one rear wheelset unloads on corners, potholes, or loose dirt
- const dirtFactor=(t.mud||0)>.1||t.ride?.link?.valueOf?.()?.toString?.()&&t.ride?.activity>.2?.22:(t.mud||0)>.1?.22:0
+ const dirtFactor=((t.mud||0)>.1||(t.ride?.activity||0)>.2)?.22:0
  const tractionLoss=min(.46,crossDelta*.52+dirtFactor)
  return {effectiveDrive:drive*(1-tractionLoss),turningDrag:0,yawOppose:0}
 }

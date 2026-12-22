@@ -173,9 +173,9 @@ export function buildEicherInterior(t,cab){
  t.dashSwitches.lights={mesh:hlKnob,mat:hlMat,lit:0x38bdf8}
  reg(hlSwitch,'lights')
 
- // 6. Cabin Fan (mounted on driver-side upper header, aimed at driver)
- const fanMount=group(cab,.46,2.845,.62)
- fanMount.rotation.set(.26,.28,0,'YXZ')
+ // 6. Cabin Fan (mounted on driver-side upper header, aimed at driver, clear of front mirror sightline)
+ const fanMount=group(cab,.26,2.89,.62)
+ fanMount.rotation.set(.26,.42,0,'YXZ')
  box(fanMount,black,0,.115,-.03,.042,.11,.036,.01)
  cyl(fanMount,iron,0,0,0,.032,.048,'z',16)
  tor(fanMount,chrome,0,0,.032,.112,.006,'z',28)

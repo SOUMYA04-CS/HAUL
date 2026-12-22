@@ -224,7 +224,10 @@ function surface(n){
  tyreTracks.clear();skids.clear();choose(n,scene,renderer.gpu);resetBoth();hud()
 }
 function startEngine(){
- if(!ignite(truck))return
+ if(!ignite(truck)){
+  if(truck.startBlocked)notice(truck.startBlocked)
+  return
+ }
  if(camMode!==2)setMode(1)
  dirty=true;hud()
  notice(gameConnected?'RT to drive · X / A to shift':matchMedia('(pointer:coarse)').matches?'Drive to leave · − / + to shift':'W to drive · J / K to shift')
@@ -373,9 +376,17 @@ if($('punctureBtn'))$('punctureBtn').onclick=()=>{
  notice('Tyre puncture! Axle '+(ax+1)+' wheel '+(ti+1)+' losing pressure')
  dirty=true;hud()
 }
+if($('airLeakBtn'))$('airLeakBtn').onclick=()=>{
+ truck.airLeak=truck.airLeak>0?0:1.8
+ notice(truck.airLeak>0?'Air-line leak simulated! Watch air pressure':'Air leak repaired')
+ dirty=true;hud()
+}
 function toggleIgnitionKey(t){
  if(t.ignition==='off'&&!t.acc){t.acc=true;notice('Ignition: ACC')}
- else if(t.ignition==='off'&&t.acc){if(ignite(t))notice('Starting engine…')}
+ else if((t.ignition==='off'&&t.acc)||t.ignition==='stalled'){
+  if(ignite(t))notice('Starting engine…')
+  else if(t.startBlocked)notice(t.startBlocked)
+ }
  else if(t.ignition==='running'){
   if(abs(t.speed)<.05){t.ignition='off';t.acc=false;t.rpm=0;t.speed=0;notice('Engine off')}
   else notice('Stop before turning off ignition')
@@ -397,6 +408,8 @@ function runCabAction(action){
  else if(action==='hazard')lighting(2)
  else if(action==='fan')cycleFan(truck)
  else if(action==='dome')toggleDome(truck)
+ else if(action==='exhaust')toggleExhaustBrake(truck)
+ else if(action==='diff')toggleDiffLock(truck)
  else if(action==='axle')toggleTipper()
  else if(action==='seat'||action==='column')$('cabPanel').hidden=false
  dirty=true;hud()
@@ -749,9 +762,22 @@ $('direction').textContent=t.dir<0?'M1':'R'
    $('manClutchBtn').textContent='Clutch: '+(t.manualClutch?'MAN':'AUTO')
    $('manClutchBtn').classList.toggle('on',!!t.manualClutch)
   }
+  if($('airLeakBtn')){
+   $('airLeakBtn').textContent='Air leak: '+((t.airLeak||0)>0?'ON':'OFF')
+   $('airLeakBtn').classList.toggle('on',(t.airLeak||0)>0)
+  }
+  if($('boostVal'))$('boostVal').textContent=(t.boost||0).toFixed(1)+' bar'
+  if($('brkTempVal')){
+   $('brkTempVal').textContent=Math.round(t.brakeTemp??32)+' °C'
+   $('brkTempVal').style.color=(t.brakeTemp??32)>255?'#d93829':''
+  }
+  if($('cltTempVal')){
+   $('cltTempVal').textContent=Math.round(t.clutchTemp??32)+' °C'
+   $('cltTempVal').style.color=(t.clutchTemp??32)>220?'#d93829':''
+  }
   if($('compVal')){
-   $('compVal').textContent=t.airLow?'LOW!':(t.compCharging!==false?'CHG':'CUT')
-   $('compVal').style.color=t.airLow?'#d93829':''
+   $('compVal').textContent=t.springBrake&&!t.handbrake?'SPR!':(t.lowAirWarning||t.airLow)?'LOW!':(t.compCharging!==false?'CHG':'CUT')
+   $('compVal').style.color=(t.lowAirWarning||t.airLow||t.springBrake&&!t.handbrake)?'#d93829':''
   }
   if($('rollVal')){
    const pct=Math.min(100,Math.round((t.rollRisk||0)*100))
@@ -799,11 +825,13 @@ if(t.ignition==='off'&&control.gas&&!t.prompted){notice('Start the engine first'
 if(!control.gas)t.prompted=false
 let x=t.x,z=t.z,yaw=t.yaw,old=t.result
 control=before(t,control)
-const hadFuel=t.fuel>0,wasStalled=!!t.stalled,wasRolled=!!t.rolled
+const hadFuel=t.fuel>0,wasStalled=!!t.stalled,wasRolled=!!t.rolled,wasSpring=!!(t.springBrake&&!t.handbrake)
 advance(t,control,dt)
 if(hadFuel&&!t.fuel)notice('Out of fuel · Reset for 30 L')
-if(!wasStalled&&t.stalled)notice('Engine stalled! Press E or turn key')
+if(!wasStalled&&t.stalled)notice('Engine stalled! Press clutch or N, then E')
 if(!wasRolled&&t.rolled)notice('ROLLOVER! Press R to reset')
+if(!wasSpring&&t.springBrake&&!t.handbrake)notice('LOW AIR! Spring parking brake engaged')
+if(t.gearPopped)notice('Gear popped out under lugging!')
 let warning=move(t,{x,z,yaw},dt)
 if(warning){notice(warning);job.hit()}
 tyreTracks.update(t,mode)

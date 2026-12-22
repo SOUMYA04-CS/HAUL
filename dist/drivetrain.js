@@ -193,8 +193,9 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
  t.engineLoad=max(0,min(1,effectivePedal*(.42*weightRatio+.28*gearLoad+.30)+gradeLoad*effectivePedal))
 
  // Independent engine RPM when clutch disengaged vs coupled RPM when engaged
+ const manualCoupled=t.manualClutch&&coupled>.45&&!rolling
  const freeTarget=idle+effectivePedal*(red-idle)*(t.shift>0?.32:1)
- const lockedTarget=coupled>0?max(syncRpm,idle*.65+effectivePedal*240*coupled):freeTarget
+ const lockedTarget=coupled>0?(manualCoupled?max(syncRpm,effectivePedal*(idle*.9+260*coupled)):max(syncRpm,idle*.65+effectivePedal*240*coupled)):freeTarget
  const slipBlend=coupled*(.35+.65*coupled)
  const targetRpm=freeTarget*(1-slipBlend)+lockedTarget*slipBlend
  const rpmRate=coupled>.7?13:9.5

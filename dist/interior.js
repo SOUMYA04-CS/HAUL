@@ -1,6 +1,7 @@
 import {fuelText,temperature} from './telemetry.js'
 import {displayGear} from './drivetrain.js'
 import {buildLever} from './lever.js'
+import {buildEicherInterior} from './eicherInterior.js'
 import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,panel,side,label,decal,bake,canvas,black,rubber,iron,plastic,deep,rim,chrome,steel,orange,white,lens,red,diskLogo} from './parts.js'
 const cloth=mat(0x343338,.96,0),vinyl=mat(0x27292b,.81,.02),pearl=mat(0xb6b1a9,.86,.01),blue=mat(0x567689,.72,0),leather=mat(0x181b1f,.71,.01)
 function pressureDisplay(t){
@@ -65,7 +66,9 @@ function display(t){
  t.instrument=(speed,rpm,gear,brake)=>{
   t.pressureUpdate?.();t.statusUpdate?.()
   const fuel=fuelText(t),temp=temperature(t)
-  const key=[speed,Math.round(rpm/25),gear,brake>.1,t.flags,fuel,temp].join()
+  const powered=v||t.ignition!=='off'||!!t.acc
+  const bulbCheck=!v&&t.ignition==='starting'
+  const key=[speed,Math.round(rpm/25),gear,brake>.1,t.flags,fuel,temp,t.ignition,!!t.acc,!!t.handbrake,t.wiperMode||0,t.washer>0,(t.lift||0)>.5,Math.floor((t.trip||0)/100),Math.round((t.air??8.2)*10)].join()
   if(old===key)return
   old=key
   c.fillStyle=v?'#041420':'#11161c';c.fillRect(0,0,1024,350)
@@ -78,27 +81,53 @@ function display(t){
    }
    text('MANUAL',868,179,27,accent)
   }else{
-   dial(165,rpm,3000,'×100 RPM',30);dial(859,speed,140,'km/h',140)
+   dial(165,powered?rpm:0,3000,'×100 RPM',30);dial(859,powered?speed:0,140,'km/h',140)
   }
-  text(v?'FMX':'EICHER',512,25,27,accent)
-  text(speed,468,91,87);text('km/h',581,103,26,accent)
-  text(gear,v?866:667,v?115:87,v?70:43,'#84edc8')
-  const fuelCol=t.fuel<10?'#ff7355':accent
-  text(fuel+' / '+t.fuelCap+' L',448,149,fuel.length>5?29:35,fuelCol)
-  text(temp,649,149,35,t.temp>103?'#ff7355':'#b3eaff')
-  c.fillStyle='#34434d';c.fillRect(326,172,372,20)
-  c.fillStyle=fuelCol;c.fillRect(326,172,372*t.fuel/t.fuelCap,20)
+  text(v?'FMX':'EICHER',512,25,27,powered?accent:'#434c54')
+  if(powered){
+   text(speed,468,91,87);text('km/h',581,103,26,accent)
+   text(gear,v?866:667,v?115:87,v?70:43,'#84edc8')
+   const fuelCol=t.fuel<10?'#ff7355':accent
+   text(fuel+' / '+t.fuelCap+' L',448,149,fuel.length>5?29:35,fuelCol)
+   text(temp,649,149,35,t.temp>103?'#ff7355':'#b3eaff')
+   c.fillStyle='#34434d';c.fillRect(326,172,372,20)
+   c.fillStyle=fuelCol;c.fillRect(326,172,372*t.fuel/t.fuelCap,20)
+  }else{
+   text('OFF',512,115,38,'#4f5963')
+  }
+  if(!v&&powered){
+   const odoKm=14826+Math.floor((t.trip||0)/1000)
+   const tripKm=((t.trip||0)/1000).toFixed(1)
+   text('ODO '+String(odoKm).padStart(6,'0')+' km   ·   TRIP '+tripKm+' km',512,212,19,'#ffd78c')
+   const warn=(wx,wy,lbl,on,col='#ff5748')=>{
+    c.fillStyle=on?col:'#202830'
+    c.font='bold 14px Arial';c.textAlign='center';c.textBaseline='middle'
+    c.fillText(lbl,wx,wy)
+   }
+   const lowRpm=t.ignition!=='running'||rpm<300
+   warn(362,246,'BAT',bulbCheck||lowRpm)
+   warn(422,246,'OIL',bulbCheck||lowRpm)
+   warn(482,246,'ENG',bulbCheck||(t.temp??32)>103,'#ff9f1c')
+   warn(542,246,'ABS',bulbCheck,'#ff9f1c')
+   warn(602,246,'(P)',bulbCheck||!!t.handbrake)
+   warn(662,246,'WIP',bulbCheck||(t.wiperMode||0)>0||t.washer>0,'#38bdf8')
+   warn(378,274,'FUEL',bulbCheck||(t.fuel??30)<20,'#ff9f1c')
+   warn(445,274,'TEMP',bulbCheck||(t.temp??32)>100)
+   warn(512,274,'AIR!',bulbCheck||(t.air??8.2)<5.5)
+   warn(582,274,'AXLE↑',bulbCheck||(t.lift||0)>.5,'#fbbf24')
+   warn(648,274,'FAN',bulbCheck||(t.fanSpeed||0)>0,'#38bdf8')
+  }
   for(const s of both){
    c.save();c.translate(512+s*132,26);c.scale(s,1)
    c.fillStyle=t.flags&(s<0?1:2)?'#72ff92':'#425761'
    c.fill(new Path2D('M-24 -8 L0 -8 L0 -18 L24 0 L0 18 L0 8 L-24 8 Z'));c.restore()
   }
-  if(t.headlights){
+  if(t.headlights&&powered){
    c.strokeStyle='#64deff';c.lineWidth=4;c.beginPath();c.arc(354,89,15,-pi*.5,pi*.5);c.closePath();c.stroke()
    for(let q=-1;q<=1;q++){c.beginPath();c.moveTo(348,89+q*9);c.lineTo(330,93+q*9);c.stroke()}
   }
-  if(brake>.1)text('(!)',v?675:596,v?86:59,28,'#ff7355')
-  if(!t.fuel)text('EMPTY',512,289,45,'#ff7355')
+  if(brake>.1&&powered)text('(!)',v?675:596,v?86:59,28,'#ff7355')
+  if(!t.fuel&&powered)text('EMPTY',512,315,38,'#ff7355')
   m.map.needsUpdate=true
  }
  t.instrument(0,t.rpm,displayGear(t),0);return m
@@ -123,9 +152,11 @@ box(g,leather,s*.926,2.136,1.224,.07,.038,.197,.019)
 for(let i=0;i<3;i++)box(g,plastic,s*.926,2.16,1.166+.052*i,.052,.016,.04,.006)
 }
 for(let z of [1.135,1.27,1.402]){box(g,black,.6,1.879,z,.482,.029,.093,.011)}
-for(let x of [.51,.729]){
-box(g,rubber,x,1.924,.998,.092,.159,.043,.008).rotation.x=-.39
-for(let y=0;y<4;y++)box(g,iron,x,1.897+y*.027,1.032-y*.009,.082,.006,.01)}
+if(v){
+ for(let x of [.51,.729]){
+ box(g,rubber,x,1.924,.998,.092,.159,.043,.008).rotation.x=-.39
+ for(let y=0;y<4;y++)box(g,iron,x,1.897+y*.027,1.032-y*.009,.082,.006,.01)}
+}
 
 box(g,v?vinyl:pearl,0,2.616,v?2.175:2.297,2.226,1.22,.067)
 // Set the headliner inside the rolled front corners of the Eicher roof.
@@ -135,13 +166,15 @@ box(g,vinyl,0,2.975,.51,.472,.07,.193,.021)
 for(let s of both){
 let x=s>0?.598:-.616,back=s>0?2.002:1.748
 // Keep the right-hand cushion clear of the entire wheel at full rotation.
-if(s>0){
- box(g,black,x,1.936,1.711,.4,.16,.423,.03)
- box(g,seat,x,2.004,1.706,.529,.154,.51,.057)
-}else box(g,seat,x,2.046,1.439,.529,.173,.541,.065)
-let o=box(g,seat,x,2.413,back,.526,.733,.161,.063);o.rotation.x=.122
-box(g,seat,x,2.82,back+.059,.36,.236,.165,.055)
-for(let i of both){box(g,seat,x+i*.227,2.431,back-.051,.088,.575,.132,.04).rotation.x=.12}
+if(v||s<0){
+ if(s>0){
+  box(g,black,x,1.936,1.711,.4,.16,.423,.03)
+  box(g,seat,x,2.004,1.706,.529,.154,.51,.057)
+ }else box(g,seat,x,2.046,1.439,.529,.173,.541,.065)
+ let o=box(g,seat,x,2.413,back,.526,.733,.161,.063);o.rotation.x=.122
+ box(g,seat,x,2.82,back+.059,.36,.236,.165,.055)
+ for(let i of both){box(g,seat,x+i*.227,2.431,back-.051,.088,.575,.132,.04).rotation.x=.12}
+}
 box(g,black,x+s*.36,2.51,back+.073,.062,.864,.064,.019)
 box(g,main,s*(W-.125),2.034,1.21,.164,.274,1.298,.045)
 box(g,vinyl,s*(W-.145),2.142,1.193,.152,.105,1.32,.022)
@@ -242,19 +275,22 @@ for(let x of [-.146,0,.146]){
   box(center,ink,x+Math.sin(a)*.049,-.104+Math.cos(a)*.049,.14,.0028,.006,.004).rotation.z=-a
  }
  cyl(center,steel,x,-.104,.109,.041,.059,'z',26);cyl(center,black,x,-.104,.14,.037,.013,'z');box(center,white,x,-.079,.148,.004,.013,.003)}
-for(let x of [.296,.798]){let z=.946
-line(g,black,[.598,2.131,z],[x,2.215,z],.015)
-box(g,plastic,x,2.212,z,.1,.036,.048,.01)
- label(g,x<.5?'INT   1   2':'◀   ⇅   ▶',x,2.213,z+.025,.067,.014,0,'#d6d9da')
- for(let off of [-.039,.039])box(g,iron,x+off,2.212,z,.004,.038,.049,.002)
+if(v){
+ for(let x of [.296,.798]){let z=.946
+ line(g,black,[.598,2.131,z],[x,2.215,z],.015)
+ box(g,plastic,x,2.212,z,.1,.036,.048,.01)
+  label(g,x<.5?'INT   1   2':'◀   ⇅   ▶',x,2.213,z+.025,.067,.014,0,'#d6d9da')
+  for(let off of [-.039,.039])box(g,iron,x+off,2.212,z,.004,.038,.049,.002)
+ }
+ // The column rises into the hub along the wheel's rotation axis.
+ cyl(g,black,.598,2.015,.998,.072,.225,'z')
+ line(g,black,[.598,2.031,1.056],[.598,2.257,1.206],.064)
 }
-// The column rises into the hub along the wheel's rotation axis.
-cyl(g,black,.598,2.015,.998,.072,.225,'z')
-line(g,black,[.598,2.031,1.056],[.598,2.257,1.206],.064)
 box(g,main,0,1.979,1.374,.429,.189,.668,.04)
 for(let x of [-.147,.147]){cyl(g,black,x,2.095,1.532,.059,.048);tor(g,steel,x,2.12,1.532,.058,.006,'y')}
 bake(g)
 t.lever=buildLever(t,cab)
+if(!v){buildEicherInterior(t,cab);return}
 let pivot=group(cab,.598,2.257,1.206);pivot.rotation.x=-.986
 let w=t.steering=group(pivot)
 w.scale.setScalar(.89)

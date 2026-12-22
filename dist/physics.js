@@ -18,7 +18,7 @@ cg:v?1.49:1.62,load:v?.43:.39,
 }
 export function reset(v,setup={}){
 const payload=setup.payload??(v?10000:0)
-return {ignition:'running',crank:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
+return {ignition:'running',acc:false,crank:0,handbrake:false,wiperMode:0,washer:0,fanSpeed:0,domeLight:false,seatY:0,seatZ:0,colTilt:0,colReach:0,mirrorAdj:{lr:[0,0],lw:[0,0],rr:[0,0],rw:[0,0]},clutch:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'
@@ -46,6 +46,8 @@ let {v,mass,wheelbase:L,cg,speed:old,dir}=t,a=abs(old),km=a*3.6
 if(t.ignition!=='running'&&t.ignition!=='empty'){
  t.speed=t.travel=t.pedal=0
  updateInstruments(t,dt,0,0)
+ const clutchGoal=t.ignition==='starting'?.85:0
+ t.clutch+=(clutchGoal-(t.clutch||0))*(1-exp(-dt*16))
  if(t.ignition==='starting'){
   t.crank=min(1,t.crank+dt/.82)
   t.rpm=(v?585:695)*(t.crank+.32*sin(t.crank*Math.PI)**3)
@@ -63,6 +65,7 @@ if(t.auto&&!t.guided&&t.demoSpeed!=null){
 }
 if(t.ride?.stop){steer=gas=0;brake=.55}
 if(t.run){gas=steer=0;brake=rolling?0:1;if(rolling)t.run.lead-=dt}
+if(t.handbrake&&!rolling&&!t.auto&&!t.ride?.auto)brake=max(brake,.85)
 // Full rack travel remains available at every speed.
 let demand=clamp(steer,-1,1)
 const winding=sign(demand)===sign(t.steer)&&abs(demand)>abs(t.steer)
@@ -77,6 +80,8 @@ t.pedal+=(throttle-t.pedal)*(1-exp(-dt/.118))
 t.applied=brake>.01?t.applied+dt:0
 t.brake+=((t.applied>t.delay?brake:0)-t.brake)*(1-exp(-dt/t.response))
 let drive=t.fuel?powertrain(t,km,dt):0
+const clutchGoal=t.shift>0?min(1,t.shift/.12):(t.gear&&km<4.5&&!rolling?(1-km/4.5)*.62*(1-t.pedal*.45):0)
+t.clutch+=(clutchGoal-(t.clutch||0))*(1-exp(-dt*18))
 // The same brake hardware can exceed road grip with an empty Eicher.
 const braking=t.brake*(v?t.brakeForce:min(t.brakeForce,mass*9.81*(t.ride?.61:.68)))
 const {drift,loss}=grip(t,drive,braking,dt),ay=t.ay

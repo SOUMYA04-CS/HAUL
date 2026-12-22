@@ -86,6 +86,24 @@
 <div id="slide" hidden></div>
 <section id="touch"><div id="steerWrap"><div id="steerPad" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span class="steerArrow">◀</span><i id="steerThumb"></i><span class="steerArrow">▶</span></div></div><div><button id="direction">R</button><button data-code="KeyS" class="br">Brake</button><button data-code="KeyW" class="go">Drive</button></div></section>
 <div id="turn" hidden><b id="radius"></b> radius <i></i><b id="sideG"></b> lateral</div>
+<button id="cabBtn" class="dark" hidden title="Eicher interior controls">Cab</button>
+<aside id="cabPanel" hidden>
+<div class="heading">Eicher interior<button class="close" aria-label="Close interior controls"><svg><use href="#cross"/></svg></button></div>
+<div class="cabGrid">
+<button id="cabIgn">Key: OFF</button><button id="cabBrake">Park: OFF</button>
+<button id="cabWiper">Wiper: OFF</button><button id="cabWash">Washer</button>
+<button id="cabFan">Fan: OFF</button><button id="cabDome">Light: OFF</button>
+</div>
+<div class="cabSec">Driver seat &amp; steering column</div>
+<label class="cabRange"><span>Seat height</span><input id="seatY" type="range" min="-0.05" max="0.06" step="0.005" value="0"></label>
+<label class="cabRange"><span>Seat fore/aft</span><input id="seatZ" type="range" min="-0.1" max="0.1" step="0.005" value="0"></label>
+<label class="cabRange"><span>Column tilt</span><input id="colTilt" type="range" min="-0.14" max="0.14" step="0.01" value="0"></label>
+<label class="cabRange"><span>Column reach</span><input id="colReach" type="range" min="-0.045" max="0.045" step="0.005" value="0"></label>
+<div class="cabSec">Individual mirrors <button id="mirReset" class="cabMini">Reset</button></div>
+<div class="cabTabs"><button data-mir="lr" class="active">L Main</button><button data-mir="lw">L Wide</button><button data-mir="rr">R Main</button><button data-mir="rw">R Wide</button></div>
+<label class="cabRange"><span>Mirror yaw</span><input id="mirYaw" type="range" min="-0.25" max="0.25" step="0.01" value="0"></label>
+<label class="cabRange"><span>Mirror pitch</span><input id="mirPitch" type="range" min="-0.2" max="0.2" step="0.01" value="0"></label>
+</aside>
 <div id="message"></div>
 <aside id="tests" hidden>
 <div class="heading">Drive tests<button class="close" aria-label="Close tests"><svg><use href="#cross"/></svg></button></div>
@@ -96,7 +114,7 @@
 </aside>
 <dialog id="guide">
 <div class="heading">Driving controls<button class="close" aria-label="Close controls"><svg><use href="#cross"/></svg></button></div>
-<dl><dt>Instruments / Eicher cargo</dt><dd>I</dd><dt>Start engine</dt><dd>E</dd><dt>Demo / stop</dt><dd>P</dd><dt>Change environment</dt><dd>T</dd><dt>Hide / show interface</dt><dd>H</dd><dt>Map overview</dt><dd>G</dd><dt>Shift down / up</dt><dd>J / K</dd><dt>Neutral gear</dt><dd>N</dd><dt>Tipper (Volvo) / Lift axle (Eicher)</dt><dd>U</dd><dt>Accelerate</dt><dd>W / ↑</dd><dt>Service brake</dt><dd>S / ↓ / Space</dd><dt>Steer</dt><dd>A D / ← →</dd><dt>Reverse / drive at rest</dt><dd>Q</dd><dt>Switch truck</dt><dd>1 / 2</dd><dt>Change camera</dt><dd>C</dd><dt>Look around / zoom</dt><dd>Drag / scroll</dd><dt>Reset both trucks</dt><dd>R</dd><dt>Inspect front bumper</dt><dd>F</dd><dt>Headlights</dt><dd>L</dd><dt>Left / right indicator</dt><dd>Z / V</dd><dt>Hazard lights</dt><dd>X</dd><dt>Drive tests</dt><dd>B</dd><dt>Engine sound</dt><dd>M</dd></dl>
+<dl><dt>Instruments / Eicher cargo</dt><dd>I</dd><dt>Start engine</dt><dd>E</dd><dt>Demo / stop</dt><dd>P</dd><dt>Change environment</dt><dd>T</dd><dt>Hide / show interface</dt><dd>H</dd><dt>Map overview</dt><dd>G</dd><dt>Shift down / up</dt><dd>J / K</dd><dt>Neutral gear</dt><dd>N</dd><dt>Tipper (Volvo) / Lift axle (Eicher)</dt><dd>U</dd><dt>Accelerate</dt><dd>W / ↑</dd><dt>Service brake</dt><dd>S / ↓ / Space</dd><dt>Steer</dt><dd>A D / ← →</dd><dt>Reverse / drive at rest</dt><dd>Q</dd><dt>Switch truck</dt><dd>1 / 2</dd><dt>Change camera</dt><dd>C</dd><dt>Look around / zoom</dt><dd>Drag / scroll</dd><dt>Reset both trucks</dt><dd>R</dd><dt>Inspect front bumper</dt><dd>F</dd><dt>Headlights</dt><dd>L</dd><dt>Left / right indicator</dt><dd>Z / V</dd><dt>Hazard lights</dt><dd>X</dd><dt>Eicher ignition key</dt><dd>]</dd><dt>Eicher handbrake</dt><dd>Y</dd><dt>Eicher wipers / washer</dt><dd>, / .</dd><dt>Eicher cabin fan / light</dt><dd>[ / O</dd><dt>Drive tests</dt><dd>B</dd><dt>Engine sound</dt><dd>M</dd></dl>
 <p>Burdwan starts at the garage outside town. Follow the rough link road (potholes, boulders, washboard and humps) to the market on GT Road. Press Start engine, then hold Drive or W to pull out. Steer through the bends yourself. Use − and + to shift, or press N for neutral (coasting). Shifting up from neutral while rolling matches your speed automatically. The orange rev bar means you are near the top of the gear. Stop before selecting reverse. Reset returns to the garage. Stay on the left. Choose a location to jump there. The separate demo follows the loop or approaches the station from its forecourt. Steering or pressing a pedal takes over.</p>
 <p>On Rough road, choose a speed for a repeatable 120 m automatic run. The graph tracks the cab height. Readings show the greatest spring travel, vertical cab movement and cab lean from level. Change trucks to compare runs. Brake and turn tests use the white pad.</p>
 <p>With a standard gamepad, start with D-pad right, steer with the left stick, accelerate with RT, brake with LT and use Y to change camera. Use X to shift down, A to shift up, B for reverse, Back to switch trucks and D-pad left to hide the interface. Use LB / RB for indicators and D-pad up / down for headlights and hazards. On touchscreens, drag the bottom-left steering slider smoothly (it centers on release) and pinch to zoom. Follow the glowing 3D beacon and minimap marker during delivery jobs.</p>

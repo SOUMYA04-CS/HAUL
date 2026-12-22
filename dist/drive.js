@@ -42,12 +42,13 @@ export function spawn(t,auto=false){
 }
 export function demoExit(t){
  if(axleOverloaded(t)||!inDepot(t)||t.trip>.01||t.ignition!=='running')return false
+ t.handbrake=false
  t.guided=true;t.auto=36;t.dir=1;t.gear=gearFor(t.v,36);t.stop=false
  return true
 }
 export function ignite(t){
  if(t.ignition!=='off')return false
- t.ignition='starting'
+ t.acc=true;t.ignition='starting'
  return true
 }
 // Slow the demo for the same lights as the AI cars. Track the cab nose,

@@ -305,7 +305,6 @@ body:has(#tests:not([hidden])) #job{display:none}
 @media(max-width:540px) and (max-height:740px){
  .cab #job{left:auto;right:var(--gap);width:48vw}
 }
-
 /* Full-width fuel gauge and a larger, touch-readable copy of the cab monitor. */
 #telemetryBtn{pointer-events:auto;flex-direction:column;align-items:stretch;gap:6px;width:100%;margin-top:8px;padding:6px;height:auto;background:transparent;border:0;box-shadow:none;font:700 10px Inter;letter-spacing:.1px;color:#53616d}
 #telemetryBtn:hover{background:#eef3f5}
@@ -338,3 +337,16 @@ body:has(#tests:not([hidden])) #job{display:none}
 #cargoPanel #overload:not([hidden]){grid-column:1/-1;position:static;transform:none;justify-content:space-between;gap:5px;padding:6px 8px;font-size:13px;margin:0 0 4px}
 .airReadout{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;margin:0 0 5px;color:#b6cbd6;font-size:12px}
 #liftAir{color:#74e5ce;font-variant-numeric:tabular-nums}
+/* Eicher interior controls */
+#cabBtn{position:fixed;right:var(--gap);top:calc(var(--gap) + 56px);z-index:25;height:38px;padding:0 14px;font-size:13px;border-radius:12px}
+#cabPanel{top:calc(var(--gap) + 102px);right:var(--gap);width:296px;max-height:calc(100dvh - 160px);overflow:auto;z-index:26;padding:15px;touch-action:pan-y}
+.cabGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.cabGrid button{height:34px;font-size:12px;border-radius:9px;background:#f0f3f6;box-shadow:none}
+.cabGrid button.on{background:#1a2027;color:#fff}
+.cabSec{display:flex;justify-content:space-between;align-items:center;font:700 12px Inter;color:#525d69;margin:12px 0 6px;text-transform:uppercase;letter-spacing:.4px}
+.cabMini{height:24px;min-width:0;padding:0 8px;font-size:11px;border-radius:6px;background:#eef1f4;box-shadow:none}
+.cabRange{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#28313b;margin:5px 0}
+.cabRange input{width:136px;accent-color:var(--accent)}
+.cabTabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:6px}
+.cabTabs button{height:28px;min-width:0;font-size:11px;border-radius:7px;background:#eff2f5;box-shadow:none}
+.cabTabs button.active{background:var(--ink);color:#fff}

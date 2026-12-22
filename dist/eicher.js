@@ -355,21 +355,41 @@ function face(p,t){
  diskLogo(p,false,0,1.731,-.089,.113)
  label(p,'Pro 6048 XP',-.804,1.941,-.001,.361,.086,pi,'#f5eeee','','italic bold 86px Arial')
  label(p,'NON STOP',.826,1.941,-.001,.275,.076,pi)
+ const mHost=p.parent||p
+ t.eicherWipers=[]
+ const nrm=new T.Vector3(0,.228,-1).normalize()
  for(const s of both){
   const x=.497*s
   box(p,black,x,2.043,-.001,.143,.056,.072,.017)
   box(p,graphite,x,2.049,-.032,.114,.044,.027,.009)
   const a=x+.248
   cyl(p,black,a,2.071,.002,.029,.08,'z')
-  path(p,black,[[a,2.071,-.033],[a-.07,2.105,-.037],top.point(x-.023,2.209,-.069)],.011)
-  const blade=(u,d)=>top.point(x+u,2.203-u*.041,d)
-  line(p,black,blade(-.437,-.028),blade(.437,-.028),.011)
-  path(p,graphite,[blade(-.342,-.036),blade(-.191,-.059),blade(.172,-.059),blade(.342,-.036)],.009)
+  const wp=group(mHost,a,2.071,-.033)
+  const rel=pt=>[pt[0]-a,pt[1]-2.071,pt[2]+.033]
+  path(wp,black,[[0,0,0],rel([a-.07,2.105,-.037]),rel(top.point(x-.023,2.209,-.069))],.011)
+  const blade=(u,d)=>rel(top.point(x+u,2.203-u*.041,d))
+  line(wp,black,blade(-.437,-.028),blade(.437,-.028),.011)
+  path(wp,graphite,[blade(-.342,-.036),blade(-.191,-.059),blade(.172,-.059),blade(.342,-.036)],.009)
+  t.eicherWipers.push({pivot:wp,normal:nrm})
+ }
+ // Windshield washer nozzles & spray jets on the cowl.
+ const sprayMat=mat(0xd8f0ff,.1,0,{transparent:true,opacity:.48,depthWrite:false})
+ t.washerJets=[]
+ for(const s of both){
+  const nx=.36*s
+  box(p,black,nx,2.05,-.036,.024,.018,.024,.005)
+  const jet=group(mHost,nx,2.06,-.042)
+  jet.visible=false
+  for(const dx of [-.06,0,.06]){
+   line(jet,sprayMat,[0,0,0],[dx,.28,-.068],.006)
+  }
+  t.washerJets.push(jet)
  }
 }
 
 function doors(p,t){
- t.mirrors=[]
+ t.mirrors=[];t.mirrorMounts=[]
+ const mHost=p.parent||p
  for(const s of both){
   const x=s*1.182
   const seam=[[.281,2.079],[.516,3.115],[1.561,3.115],[1.697,3.051],[1.728,2.971],[1.728,1.672],[1.13,1.367],[.331,1.358],[.277,1.423],[.281,2.079]]
@@ -401,7 +421,7 @@ function doors(p,t){
   line(p,black,[u,2.46,post],[w,2.30,post+.05],.016)
   line(p,black,[u,2.13,post],[w,2.24,post+.05],.015)
   for(const y of [2.98,2.52,2.16])cyl(p,graphite,u,y,post,.026,.042,'y',14)
-  const mainM=group(p,u,2.755,post+.09);mainM.rotation.y=angle
+  const mainM=group(mHost,u,2.755,post+.09);mainM.rotation.set(0,angle,0,'YXZ')
   box(mainM,black,0,0,0,.272,.472,.146,.044)
   box(mainM,t.paint,0,.028,-.068,.246,.396,.082,.038)
   box(mainM,chrome,0,.115,-.106,.198,.016,.014,.006)
@@ -409,13 +429,15 @@ function doors(p,t){
   cyl(mainM,black,0,-.03,-.108,.044,.032,'z',24)
   box(mainM,nickel,0,0,.078,.234,.428,.018,.008)
   addMirror(t,mainM,s,'rear',.226,.412,.091)
+  {const m=t.mirrors[t.mirrors.length-1];t.mirrorMounts.push({key:(s<0?'l':'r')+'r',mount:mainM,baseRx:0,baseRy:angle,mirror:m,baseTarget:m.target.clone()})}
   // Separate outboard lower wide-angle convex mirror pod.
-  const wideM=group(p,w,2.295,post+.12);wideM.rotation.set(.08,angle,0,'YXZ')
+  const wideM=group(mHost,w,2.295,post+.12);wideM.rotation.set(.08,angle,0,'YXZ')
   box(wideM,black,0,0,0,.248,.224,.138,.052)
   box(wideM,graphite,0,0,-.054,.214,.182,.064,.034)
   box(wideM,t.paint,0,.068,-.072,.186,.048,.026,.012)
   box(wideM,nickel,0,0,.074,.212,.186,.016,.008)
   addMirror(t,wideM,s,'wide',.204,.178,.086)
+  {const m=t.mirrors[t.mirrors.length-1];t.mirrorMounts.push({key:(s<0?'l':'r')+'w',mount:wideM,baseRx:.08,baseRy:angle,mirror:m,baseTarget:m.target.clone()})}
  }
 }
 export function eicherCab(t,p){

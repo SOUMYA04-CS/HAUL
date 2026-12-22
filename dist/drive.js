@@ -2,7 +2,7 @@ import {contact} from './contact.js'
 import {settleGrip} from './grip.js'
 import {gearFor} from './drivetrain.js'
 import {exitPose,exitLength,guide,onApron,onLinkRoad,linkHeight,inDepot} from './garage.js'
-import {pathAt,total,locate,bridge,wrap,zones,ride,linkRide} from './course.js'
+import {pathAt,total,highwayStart,locate,bridge,places,zones,ride,linkRide} from './course.js'
 import {T,pi} from './parts.js'
 import {roughRoad} from './land.js'
 import {cityWorld} from './city.js'
@@ -16,7 +16,7 @@ export function choose(n,scene,gpu){
  if(city)city.root.visible=n==='town'
  if(lane)lane.root.visible=n==='lane'
  scene.userData.extra=n!=='flat'
- scene.fog=n==='town'?new T.Fog(0xcdd6cc,76,250):null
+ scene.fog=n==='town'?new T.Fog(0xcdd6cc,82,255):null
  $('floor').dataset.city=n==='town'?'1':''
  for(let name of ['town','flat','lane']){
   $(name).classList.toggle('active',name===n)
@@ -30,13 +30,13 @@ export function spawn(t,auto=false){
   let loc=$('destination').value
   t.station=loc==='station'
   if(loc==='garage'){
-   Object.assign(t,exitPose(0),{speed:0,ignition:'off',rpm:0,crank:0,guided:false,exitDistance:0,s:0,remaining:total})
+   Object.assign(t,exitPose(0),{speed:0,ignition:'off',rpm:0,crank:0,guided:false,exitDistance:0,s:0,remaining:total-40})
    linkRide(t,linkHeight)
    return
   }
-  t.station?Object.assign(t,{x:41,z:-251,yaw:0}):Object.assign(t,pathAt(+loc,-2.38))
+  t.station?Object.assign(t,{x:41,z:-278,yaw:0}):Object.assign(t,pathAt(+loc,-2.38))
   t.s=t.station?0:+loc
-  if(auto){t.auto=t.station?16:36;t.speed=t.auto/3.6;t.gear=gearFor(t.v,t.auto);t.remaining=total}
+  if(auto){t.auto=t.station?16:40;t.speed=t.auto/3.6;t.gear=gearFor(t.v,t.auto);t.remaining=max(0,total-40-t.s)}
  }
 }
 export function demoExit(t){
@@ -56,7 +56,7 @@ export function before(t,input){
   if(t.ride){t.ride.stop=false;t.ride.auto=0}
   t.auto=0;t.stop=false;t.guided=false
  }
- t.grade=mode==='town'&&abs(locate(t.x,t.z).offset)<9?(bridge(1-t.z)-bridge(-1-t.z))*.5*cos(t.yaw):0
+ t.grade=mode==='town'&&abs(locate(t.x,t.z).offset)<9?(bridge(1-t.z,t.x)-bridge(-1-t.z,t.x))*.5*cos(t.yaw):0
  if(t.stop){input={gas:0,steer:0,brake:.56};if(!t.speed)t.stop=false}
  return input
 }
@@ -72,15 +72,16 @@ export function move(t,old,dt){
   t.yawRate=t.curve*t.speed;t.sideSpeed=t.yawRate*t.load*t.wheelbase;t.slip=""
  }else if(t.auto){
   if(t.station){
-   if(t.z<-286){t.stop=true;t.auto=0}
+   if(t.z<-301){t.stop=true;t.auto=0}
   }else{
-   const curved=t.s>520&&t.s<765.05||t.s>1285.05
-   let ds=t.travel*(curved?78/80.38:1)
-   t.s=wrap(t.s+ds);t.remaining-=ds
+   const p0=pathAt(t.s,-2.38),p1=pathAt(min(total,t.s+t.travel),-2.38)
+   const ds=max(0,t.travel)
+   t.s=min(total-30,t.s+ds);t.remaining-=ds
    Object.assign(t,pathAt(t.s,-2.38))
-   t.curve=curved?1/80.38:0;t.angle=atan(t.curve*t.wheelbase);t.ay=t.curve*t.speed*t.speed
+   const dYaw=Math.atan2(sin(p1.yaw-p0.yaw),cos(p1.yaw-p0.yaw))
+   t.curve=ds>1e-4?dYaw/ds:0;t.angle=atan(t.curve*t.wheelbase);t.ay=t.curve*t.speed*t.speed
    t.yawRate=t.curve*t.speed;t.sideSpeed=t.yawRate*t.load*t.wheelbase;t.slip=""
-   if(t.remaining<=0){t.stop=true;t.auto=0}
+   if(t.remaining<=0||t.s>=total-32){t.stop=true;t.auto=0}
   }
  }
  let warning
@@ -92,14 +93,13 @@ export function move(t,old,dt){
    Object.assign(t,old,{speed:0,travel:0,pedal:0,auto:0,guided:false,record:null})
   }
  }
- // Only move traffic against the final, accepted player pose.
  if(dt)city.animate(dt,t)
  if(warning)return warning+' · reverse or steer away'
 }
 export function place(t){
  let q=t.ride,f=t.frame,c=t.cab
  let grade=mode==='town'&&abs(locate(t.x,t.z).offset)<10
- let front=grade?bridge(-t.z+t.rear*cos(t.yaw)):0,back=grade?bridge(-t.z-(t.L-t.rear)*cos(t.yaw)):0
+ let front=grade?bridge(-t.z+t.rear*cos(t.yaw),t.x):0,back=grade?bridge(-t.z-(t.L-t.rear)*cos(t.yaw),t.x):0
  t.root.rotation.set(atan((front-back)/t.L),t.yaw,0,'YXZ')
  t.root.position.y=back+(front-back)*(t.L-t.rear)/t.L
  t.root.updateMatrix()
@@ -149,9 +149,10 @@ export function readings(t){
    $('fill').style.width=t.exitDistance/exitLength*100+'%'
    return
   }
-  let a=locate(t.x,t.z),s=a.s,station=t.x>=8&&t.x<=114&&t.z< -186&&t.z> -316&&abs(a.offset)>9
-  $('where').textContent=station?'Bardhaman Jn':abs(a.offset)>9?'Off road':s<85?'GT Market':s<143?'Curzon Gate':s<218?'Station Road':s<515?'Rail flyover':s<753?'NH 19 link':s<1320?'NH 19':'City approach'
-  $('metres').textContent=station?max(0,round(300+t.z))+' m':(s/1000).toFixed(2)+' km'
-  $('fill').style.width=(station?max(0,min(100,(-t.z-251)*2)):s/total*100)+'%'
+  let a=locate(t.x,t.z),s=a.s,station=t.x>=8&&t.x<=114&&t.z< -260&&t.z> -355&&abs(a.offset)>9
+  const place=station?'Bardhaman Jn':abs(a.offset)>12?'Off road':s<145?'GT Market':s<255?'Curzon Gate':s<370?'Station Road':s<highwayStart?'Rail flyover':s<960?'NH 19 East':s<1220?'Saktigarh Village':s<1440?'NH 19 · Durgapur Exp':s<1555?'Palsit Toll Plaza':s<1840?'Palsit Village':'NH 19 · Kolkata Rd'
+  $('where').textContent=place
+  $('metres').textContent=station?max(0,round(330+t.z))+' m':(s/1000).toFixed(2)+' km'
+  $('fill').style.width=(station?max(0,min(100,(-t.z-260)*1.8)):s/total*100)+'%'
  }
 }

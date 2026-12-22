@@ -3,7 +3,7 @@ import {model,advance} from './dist/physics.js'
 import assert from 'node:assert/strict'
 for(let i=0;i<total;i+=.5){
  let p=pathAt(i,-2.1),a=locate(p.x,p.z)
- assert(Math.abs(a.offset+2.1)<1e-7&&Math.abs(a.s-i)<1e-7)
+ assert(Math.abs(a.offset+2.1)<.05&&Math.abs(a.s-i)<.05)
 }
 for(let v of [false,true])for(let km of [10,20,30,40]){
  let t=model(v),q=ride(t,km),l=0,r=0

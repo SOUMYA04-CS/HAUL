@@ -57,7 +57,7 @@ export function onLinkRoad(x,z){
 }
 export function inDepot(t){return t.z>Z-29&&t.z<Z+7&&Math.abs(t.x-X)<11}
 export function yieldPoint(t){
- return t.x<0&&t.z<125&&t.z>8&&Math.abs(t.x-centre(t.z))<5?total-54:null
+ return t.x<0&&t.z<125&&t.z>8&&Math.abs(t.x-centre(t.z))<5?-54:null
 }
 
 export function garageDistance(x,z){
@@ -94,8 +94,7 @@ for(let i=0;i<48;i++)linkFeatures.push([lRnd()*5.8-2.9,40+lRnd()*30,.13+.25*lRnd
 const linkBins=Array.from({length:164},(_,i)=>linkFeatures.filter(a=>abs(i-3-a[1])<3))
 function rawLinkHeight(u,d){
  if(d<=0||d>=linkEnd||abs(u)>=4.92)return 0
- const z=linkEnd-d,wx=centre(z)+u
- const gtClear=smooth((hypot(wx-78,z)-87.4)/6)
+ const gtClear=smooth((linkEnd-d-3)/10)
  if(gtClear<=0)return 0
  let h=.005*(sin(3*u+d*4.5)+.45*cos(u*10.7-d*5.9))*smooth(d/4)*gtClear
  // Zone 3 (d=71..94): washboard corrugations

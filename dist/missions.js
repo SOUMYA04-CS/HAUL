@@ -2,9 +2,9 @@ import {pathAt,locate,wrap,total,bridge} from './course.js'
 import {garageDistance} from './garage.js'
 import {T,pi} from './parts.js'
 export const jobs=[
- {name:'Rice sacks',from:[30,'GT Market'],to:[110,'Curzon Gate'],par:35},
- {name:'Steel rods',from:[45,'GT Road'],to:[300,'Rail flyover'],par:60},
- {name:'Vegetables',from:[30,'GT Market'],to:[800,'NH 19'],par:120}]
+ {name:'Rice sacks',from:[45,'GT Market'],to:[205,'Curzon Gate'],par:40},
+ {name:'Lyangcha boxes',from:[45,'GT Market'],to:[1085,'Saktigarh Village'],par:125},
+ {name:'Steel rods',from:[1085,'Saktigarh'],to:[1690,'Palsit Village'],par:95}]
 export const score=(time,hits,par)=>Math.max(100,Math.round(1000-hits*150-Math.max(0,time-par)*3))
 // Pure state machine, so it can be tested without a browser.
 export function tracker(){

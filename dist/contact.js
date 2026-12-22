@@ -9,7 +9,7 @@ export function body(x,z,yaw,w,l,y=0,height=2){
 export function truckBody(t,p=t){
  const offset=t.L/2-t.rear
  const x=p.x+offset*sin(p.yaw),z=p.z+offset*cos(p.yaw)
- const level=abs(locate(x,z).offset)<9.6?bridge(-z):0
+ const level=abs(locate(x,z).offset)<9.6?bridge(-z,x):0
  return body(x,z,p.yaw,1.28,t.L/2,level,3.8)
 }
 export function intersects(a,b){

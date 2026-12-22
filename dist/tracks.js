@@ -82,7 +82,7 @@ export function createTracks(scene,maxMarks=240){
    const len=Math.min(1.35,t.trackDist+.18)
    t.trackDist=0
    const cs=Math.cos(t.yaw),sn=Math.sin(t.yaw)
-   const y=Math.abs(locate(t.x,t.z).offset)<10?bridge(-t.z):0
+   const y=Math.abs(locate(t.x,t.z).offset)<10?bridge(-t.z,t.x):0
    for(const side of [-1,1]){
     const wx=t.x+side*.907*cs
     const wz=t.z-side*.907*sn

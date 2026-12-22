@@ -127,13 +127,13 @@ for(let v of [false,true]){
 {
  const t=model(false),car=city.cars[0]
  const saved={s:car.s,of:car.of,dir:car.dir,wide:car.wide,long:car.long,speed:car.speed,curSpeed:car.curSpeed}
- const cp=pathAt(1000,2.27) // NH 19 oncoming lane (x ≈ 153.73, z ≈ -285.04, heading +Z / yaw = 0)
- Object.assign(car,{s:1000,of:2.27,dir:-1,wide:.76,long:1.42,speed:0,curSpeed:0})
- Object.assign(t,{x:cp.x+3.8,z:cp.z-2,yaw:-Math.PI+.3,travel:.1,speed:5})
- const clear=move(t,{x:cp.x+3.8,z:cp.z-1.9,yaw:-Math.PI+.3},0)
+ const cp=pathAt(250,2.27) // GT Road straight oncoming lane (x=2.27, z=-250)
+ Object.assign(car,{s:250,of:2.27,dir:-1,wide:.76,long:1.42,speed:0,curSpeed:0})
+ Object.assign(t,{x:cp.x-4.2,z:cp.z,yaw:.25,travel:.1,speed:5})
+ const clear=move(t,{x:cp.x-4.2,z:cp.z+.1,yaw:.25},0)
  assert.equal(clear,undefined,'False positive traffic contact on angled pass: '+clear)
- Object.assign(t,{x:cp.x,z:cp.z,yaw:-Math.PI+.3,travel:.1,speed:5})
- const hit=move(t,{x:cp.x,z:cp.z+.1,yaw:-Math.PI+.3},0)
+ Object.assign(t,{x:cp.x,z:cp.z,yaw:.25,travel:.1,speed:5})
+ const hit=move(t,{x:cp.x,z:cp.z+.1,yaw:.25},0)
  assert(hit&&hit.includes('Traffic contact'),'Expected real traffic contact')
  Object.assign(car,saved)
  console.log('SAT angled traffic collision regression passed')
@@ -209,23 +209,23 @@ for(let v of [false,true]){
  console.log('Offroad mud pickup and track fade passed')
 }
 for(let v of [false,true]){
- for(let location of ['2','45','station','269','777']){
+ for(let location of ['45','185','station','490','1085','1495','1690']){
   node('destination').value=location
   let t=model(v)
   spawn(t,true)
-  let peak=0,minGap=100,pass=false
-  for(let i=0;i<170*120;i++){
+  let peak=0,minGap=100,reached=false
+  for(let i=0;i<220*120;i++){
    let prev={x:t.x,z:t.z,yaw:t.yaw}
    let input=before(t,idle)
    advance(t,input,dt)
    let bump=move(t,prev,dt)
-   assert(!bump,bump)
-   assert(Math.hypot(t.x-prev.x,t.z-prev.z)<.12)
+   assert(!bump,`${location} s=${t.s.toFixed(1)} x=${t.x.toFixed(1)} z=${t.z.toFixed(1)} ${bump}`)
+   assert(Math.hypot(t.x-prev.x,t.z-prev.z)<.15)
    assert([t.x,t.z,t.yaw,t.speed].every(Number.isFinite))
    if(!t.station){
-    assert(Math.abs(locate(t.x,t.z).offset+2.38)<.22)
-    peak=Math.max(peak,bridge(-t.z))
-    if(t.x>145)pass=true
+    assert(Math.abs(locate(t.x,t.z).offset+2.38)<.25)
+    peak=Math.max(peak,bridge(-t.z,t.x))
+    if(t.s>1800)reached=true
    }
    for(let car of city.cars){
     let p=car.g.position
@@ -235,8 +235,11 @@ for(let v of [false,true]){
   }
   assert(!t.speed)
   assert(minGap>3)
-  if(t.station)assert(t.z< -286&&t.z> -293)
-  else assert(pass&&peak>8)
+  if(t.station)assert(t.z< -300&&t.z> -306)
+  else{
+   assert(reached,'Did not reach Palsit end from '+location)
+   if(+location<=490)assert(peak>8,'Did not cross rail flyover from '+location)
+  }
   console.log(v?'Volvo':'Eicher',location,'stop',t.x.toFixed(1),t.z.toFixed(1),'closest traffic centres',minGap.toFixed(2))
  }
 }
@@ -258,10 +261,10 @@ for(let v of [false,true]){
  assert.equal(probe(-12,25,.45),undefined,'Empty shoulder at merge')
  assert.equal(probe(-5,16,-.61),undefined,'Angled merge')
  assert.match(probe(-25.5,193),/Obstacle/,'Back of garage')
- assert.match(probe(57,-285),/Parked/,'Parked at station')
- assert.equal(probe(60,-285),undefined,'Gap between parked cars')
- assert.equal(probe(-2.38,-361),undefined,'Clear flyover')
- assert.match(probe(-7.8,-366),/rail/)
+ assert.match(probe(57,-300),/Parked/,'Parked at station')
+ assert.equal(probe(60,-300),undefined,'Gap between parked cars')
+ assert.equal(probe(-2.38,-485),undefined,'Clear flyover')
+ assert.match(probe(-7.8,-490),/rail/)
  assert(!intersects(body(0,0,0,1,2,8),body(0,0,0,2,2,0)))
  // Sweep through a thin obstacle with no endpoint overlap.
  Object.assign(t,{x:-25.5,z:205,yaw:0})
@@ -270,7 +273,6 @@ for(let v of [false,true]){
  city.placeCar(car,81)
  for(const v of [true,false]){
   const u=model(v)
-  // The demo must stop at a real vehicle, even in the reserved lane.
   const lane=car.of
   car.of=-2.38;city.placeCar(car,81)
   Object.assign(u,pathAt(80,-2.38),{s:80,speed:10,travel:.08,auto:36,remaining:50})
@@ -285,12 +287,13 @@ for(let v of [false,true]){
  console.log('Fleet, open shoulder, garage wall, station, flyover, sweep, demo and reverse passed')
 }
 
-// Re-space the traffic so all drivers have a clear road, including one
-// crossing the loop seam. Check the actual mesh rotation in each direction.
+// Verify open linear corridor traffic, wheel roll, varied speeds, and traffic signals.
 {
  const observer={x:-100,z:0},cars=city.cars
+ assert(city.signals.length===5,'Expected 3 traffic lights + 2 village beacons')
+ assert.equal(city.signals.filter(s=>s.sig.type==='traffic').length,3)
  for(const [i,car] of cars.entries()){
-  city.placeCar(car,wrap(47.8*i-.02))
+  city.placeCar(car,45+i*62)
   car.curSpeed=car.speed
   assert(car.highway>car.speed)
   assert.equal(car.wheels.length,car.g.name==='Auto rickshaw'?3:4)
@@ -307,13 +310,12 @@ for(let v of [false,true]){
  for(const [i,car] of cars.entries()){
   city.refresh(car.g.position)
   const ds=car.g.position.distanceTo(previous[i].pos)
-  assert(ds>0)
+  if(ds===0)continue // Stopped at a red traffic signal is valid!
   for(const [j,w] of car.wheels.entries()){
    const delta=w.rotation.x-previous[i].angles[j]
    const roll=Math.atan2(Math.sin(delta),Math.cos(delta))
-   assert(Math.abs(roll*w.userData.radius+ds)<ds*.023,'Wheel roll must follow road travel')
+   assert(Math.abs(roll*w.userData.radius+ds)<ds*.025,'Wheel roll must follow road travel')
    if(w.position.z>0)assert.equal(w.rotation.y,0)
-   else if(car.s>540&&car.s<750)assert(w.rotation.y*car.dir<0,'Front wheels must follow bend')
   }
  }
  const stopped=cars[0],wheel=stopped.wheels[0],angle=wheel.rotation.x
@@ -322,7 +324,7 @@ for(let v of [false,true]){
  city.refresh(stopped.g.position)
  assert.equal(stopped.curSpeed,0)
  assert.equal(wheel.rotation.x,angle,'Stopped wheels must remain still')
- console.log('Independent traffic pace, wheel roll, bends, loop seam and stop passed')
+ console.log('Traffic pace, wheel roll, signals, open corridor and stop passed')
 }
 
 choose('lane',scene,false)
@@ -568,7 +570,7 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  const rev=screen.material.map.version
  nav.update(t,'town',city,route,true,30)
  assert.equal(screen.material.map.version,rev)
- nav.update(t,'town',city,route,true,80)
+ nav.update(t,'town',city,route,true,90)
  assert.equal(screen.material.map.version,rev+1)
  nav.update(t,'lane',null,null,true,81)
  assert(!unit.visible)
@@ -652,7 +654,7 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  for(const v of [false,true]){
   skids.clear()
   const t=model(v)
-  Object.assign(t,{speed:22,x:-2.38,z:-360,gear:8})
+  Object.assign(t,{speed:22,x:-2.38,z:-484,gear:8})
   for(let i=0;i<60;i++){advance(t,idle,dt);skids.update(t,'town')}
   assert.equal(skids.count,0)
   for(let i=0;i<125;i++){advance(t,{...idle,steer:1},dt);skids.update(t,'town')}

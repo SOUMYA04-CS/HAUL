@@ -17,8 +17,8 @@ export function skidStrength(t,front){
 function ground(mode,x,z){
  if(mode==='flat')return 0
  if(mode==='lane')return height(x,-z)
- if(onLinkRoad(x,z)&&Math.hypot(x-78,z)>87.4)return linkHeight(x,z)
- return Math.abs(locate(x,z).offset)<9.6?bridge(-z):0
+ if(onLinkRoad(x,z))return linkHeight(x,z)
+ return Math.abs(locate(x,z).offset)<9.6?bridge(-z,x):0
 }
 
 // Six continuous strips in a single reusable geometry. Samples follow

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>HAUL — Burdwan Drive</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 32'%3E%3Cpath fill='%23f25821' d='M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z'/%3E%3C/svg%3E"><link rel="stylesheet" href="pad.css?v=4"><link rel="preload" href="./fmx-full.glb.gz?v=3" as="fetch" crossorigin></head>
+<title>HAUL — Burdwan Drive</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 32'%3E%3Cpath fill='%23f25821' d='M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z'/%3E%3C/svg%3E"><link rel="stylesheet" href="pad.css?v=5"><link rel="preload" href="./fmx-full.glb.gz?v=3" as="fetch" crossorigin></head>
 <body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol viewBox="0 0 24 24" id="cam"><path d="M4 6.5h3L9 4h6l2 2.5h3q2 0 2 2V18q0 2-2 2H4q-2 0-2-2V8.5q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
@@ -46,7 +46,7 @@
 <div class="progressLine"><i id="fill"></i></div>
 <div id="motion"><div><b id="travel">0</b> mm<small>Peak travel</small></div><div><b id="bounce">0</b> mm<small>Cab motion</small></div><div><b id="lean">0</b>°<small>Cab roll</small></div></div>
 <svg id="trace" viewBox="0 0 240 34" preserveAspectRatio="none" aria-label="Vertical cab movement"><path d="M0 17H240" stroke="#bdc5d0" stroke-dasharray="4 4" stroke-width="1"/><path id="plot" stroke="#e95118" stroke-width="2"/></svg>
-<div id="trip"><select id="destination" aria-label="Jump to location"><option value="garage" selected>Garage</option><option value="2">GT Market</option><option value="45">GT Road</option><option value="87">Curzon Gate</option><option value="station">Rail station</option><option value="269">Flyover</option><option value="777">NH 19</option></select><select id="pace" aria-label="Suspension test speed"><option value="10">10 km/h</option><option value="20" selected>20 km/h</option><option value="30">30 km/h</option><option value="40">40 km/h</option></select><button id="tour" class="dark" title="Start engine (E)">Start engine</button></div>
+<div id="trip"><select id="destination" aria-label="Jump to location"><option value="garage" selected>Garage</option><option value="45">GT Market</option><option value="185">Curzon Gate</option><option value="station">Rail station</option><option value="490">Rail flyover</option><option value="1085">Saktigarh</option><option value="1495">Palsit Toll</option><option value="1690">Palsit Village</option></select><select id="pace" aria-label="Suspension test speed"><option value="10">10 km/h</option><option value="20" selected>20 km/h</option><option value="30">30 km/h</option><option value="40">40 km/h</option></select><button id="tour" class="dark" title="Start engine (E)">Start engine</button></div>
 </section>
 <section id="instruments">
 <div id="tach"><svg id="ticks" viewBox="0 0 218 168"></svg>
@@ -87,4 +87,4 @@
 </dialog>
 <div id="loading">Preparing trucks…</div>
 <script>function fail(msg){let el=document.getElementById('loading');el.hidden=false;el.textContent='Unable to load the test pad. '+msg}window.onerror=(msg,url,n)=>fail(msg+' ('+n+')');window.onunhandledrejection=e=>fail(e.reason?.message||'Reload to try again.')</script>
-<script type="module" src="./main.js?v=4"></script></body></html>
+<script type="module" src="./main.js?v=5"></script></body></html>

@@ -1,5 +1,5 @@
 import {T,group,mat,mesh,box,canvas,decal,pi,black,orange,white,bake} from './parts.js'
-import {height,grid,build,pathAt,total,bridge,zones} from './course.js'
+import {height,grid,build,pathAt,total,highwayStart,bridge,zones,signals} from './course.js'
 const {cos,sin,abs,min,max,round,floor}=Math
 export function surface(w,h,fn){
  let m=canvas(w,h,fn);m.transparent=false;m.depthWrite=true;m.map.anisotropy=4
@@ -96,12 +96,23 @@ export function streets(root){
   c.fillStyle='#ffbd41';for(let x of [252,260])c.fillRect(x-2,0,4,512)
   if(hwy){c.fillStyle='#9ea39e';c.fillRect(245,0,22,512);for(let j=0;j<16;j++){c.fillStyle=j%2?'#292c2b':'#ffb832';c.fillRect(248,j*32,16,32)}}
  }))
- const n=80
+ // Reduced segment count (72 optimized strips) spanning the full 1915 m open corridor.
+ const n=72
  for(let k=0;k<n;k++){
   let st=k*total/n
-  sheet(root,maps[+(st>530&&st<1390)],8,14,(i,j)=>{
-   let s=(k+j/14)*total/n,p=pathAt(s,i*2.25-9)
-   return [p.x,bridge(-p.z),p.z]
+  const segs=st>highwayStart-40&&st<highwayStart+220?10:6
+  sheet(root,maps[+(st>=highwayStart)],4,segs,(i,j)=>{
+   let s=(k+j/segs)*total/n,p=pathAt(s,i*4.5-9)
+   return [p.x,bridge(-p.z,p.x),p.z]
   })
+ }
+ // Zebra crossings painted cleanly at every traffic signal and village crossing.
+ const stripe=mat(0xeef1ea,.85,0)
+ for(const sig of signals){
+  const p=pathAt(sig.s),y=bridge(-p.z,p.x)+.025
+  const zg=group(root,p.x,y,p.z);zg.rotation.y=p.yaw
+  for(let x=-7.2;x<=7.2;x+=1.8)box(zg,stripe,x,0,0,.92,.02,3.4)
+  box(zg,stripe,0,0,2.7,17.2,.02,.42)
+  box(zg,stripe,0,0,-2.7,17.2,.02,.42)
  }
 }

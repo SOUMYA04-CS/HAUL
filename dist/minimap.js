@@ -1,10 +1,19 @@
 import {T,group,box,cyl,line,decal,black,steel,deep,iron,bake} from './parts.js'
-import {total,pathAt} from './course.js'
+import {total,pathAt,places} from './course.js'
 import {exitLength,exitPose} from './garage.js'
-const points=(d,fn)=>Array.from({length:Math.ceil(d/3)+1},(_,i)=>fn(i*d/Math.ceil(d/3)))
-const ring=points(total,s=>pathAt(s)),link=points(exitLength,exitPose)
-const branch=[{x:0,z:-201},{x:41,z:-201},{x:41,z:-292}]
-const locations=[[-25.5,190,'Garage'],[0,-35,'Market'],[0,-118,'Gate'],[41,-300,'Station'],[0,-362,'Flyover'],[156,-448,'NH 19']]
+const points=(d,fn)=>Array.from({length:Math.ceil(d/8)+1},(_,i)=>fn(i*d/Math.ceil(d/8)))
+const route=points(total,s=>pathAt(s)),link=points(exitLength,exitPose)
+const branch=[{x:0,z:-292},{x:41,z:-292},{x:41,z:-328}]
+const locations=[
+ [-25.5,190,'Garage'],
+ [0,-65,'Market'],
+ [0,-205,'Curzon Gate'],
+ [41,-328,'Station'],
+ [0,-490,'Flyover'],
+ [pathAt(places.saktigarh).x,pathAt(places.saktigarh).z,'Saktigarh'],
+ [pathAt(places.toll).x,pathAt(places.toll).z,'Toll Plaza'],
+ [pathAt(places.palsit).x,pathAt(places.palsit).z,'Palsit']
+]
 // Frame the centre console and instruments together in portrait mode.
 export function cockpitFrame(aspect,city){
  const fov=aspect<1?94:Math.max(78,Math.min(87,93-8*aspect))
@@ -24,7 +33,6 @@ export function navigatorMap(button,canvas){
   unit.name='Navigation tablet'
   unit.visible=false
   const body=group(unit)
-  // Short pedestal above the centre console, angled towards the right-hand seat.
   box(body,black,.061,2.37,.817,.132,.033,.111,.012)
   line(body,iron,[.061,2.369,.825],[.051,2.467,.913],.021)
   cyl(body,steel,.051,2.467,.913,.032,.078,'x',20)
@@ -71,11 +79,11 @@ export function navigatorMap(button,canvas){
    active.screen.visible=cockpit
    last=-Infinity
   }
-  if(now-last<65)return
+  if(now-last<80)return
   last=now
-  const size=200,scale=overview?.211:.84
+  const size=200,scale=overview?.128:.72
   ctx.setTransform(canvas.width/size,0,0,canvas.height/size,0,0)
-  let X=x=>100+scale*(x-(overview?62:t.x)),Z=z=>100+scale*(z-(overview?-204:t.z))
+  let X=x=>100+scale*(x-(overview?590:t.x)),Z=z=>100+scale*(z-(overview?-310:t.z))
   ctx.fillStyle='#142731';ctx.fillRect(0,0,200,200)
   ctx.lineJoin=ctx.lineCap='round'
   function path(pts,width,color){
@@ -84,31 +92,34 @@ export function navigatorMap(button,canvas){
    ctx.stroke()
   }
   const rect=(x,z,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(X(x),Z(z),w*scale,h*scale)}
-  for(let i=0;i<16;i++){
-   rect(-38,-i*13-12,26,10,'#2f4550')
-   if(i<14)rect(12,-i*13-12,20,10,'#2f4550')
+  // Burdwan city block tint & railway tracks
+  rect(-36,-360,26,355,'#2f4550');rect(12,-360,20,355,'#2f4550')
+  rect(13,-345,75,65,'#304752')
+  // Rural village tints for Saktigarh & Palsit
+  for(const vs of [places.saktigarh,places.palsit]){
+   const vp=pathAt(vs)
+   rect(vp.x-60,vp.z-38,120,76,'#214239')
   }
-  for(let i=0;i<6;i++)for(let x of [-100,-4])rect(x,62+i*24,59,22,'#1e3b38')
-  rect(-36,158,20,42,'#49625e')
-  rect(13,-304,75,106,'#304752')
-  for(let z of [-363,-357])path([{x:-100,z},{x:275,z}],1.7,'#80939b')
-  const w=overview?5:15
-  path(ring,w+2,'#9daeb4');path(link,w*.65+2,'#9daeb4')
-  path(ring,w,'#50646e');path(link,w*.65,'#50646e');path(branch,w*.69,'#50646e')
-  path(ring,1.3,'#f1c777')
+  for(let z of [-494,-485])path([{x:-100,z},{x:275,z}],1.6,'#80939b')
+  const w=overview?4:13
+  path(route,w+2,'#9daeb4');path(link,w*.65+2,'#9daeb4')
+  path(route,w,'#50646e');path(link,w*.65,'#50646e');path(branch,w*.69,'#50646e')
+  path(route,1.3,'#f1c777')
   for(let [x,z,label] of locations){
    let px=X(x),pz=Z(z)
    if(px<5||px>195||pz<9||pz>190)continue
-   ctx.fillStyle='#f8e1a1';ctx.beginPath();ctx.arc(px,pz,3.1,0,Math.PI*2);ctx.fill()
-   ctx.font=cockpit?(overview?'bold 15px Arial':'bold 17px Arial'):'bold 13px Arial'
-   ctx.textAlign=px>(cockpit?115:137)||overview&&x<=0?'right':'left'
-   const gap=cockpit&&!overview&&Math.abs(px-100)<12&&Math.abs(pz-100)<16?15:9
+   ctx.fillStyle='#f8e1a1';ctx.beginPath();ctx.arc(px,pz,2.9,0,Math.PI*2);ctx.fill()
+   ctx.font=cockpit?(overview?'bold 12px Arial':'bold 16px Arial'):(overview?'bold 10px Arial':'bold 12px Arial')
+   ctx.textAlign=px>132?'right':'left'
+   const gap=8
    const tx=px+(ctx.textAlign==='left'?gap:-gap)
    ctx.lineWidth=3;ctx.strokeStyle='#13252f';ctx.strokeText(label,tx,pz+4);ctx.fillStyle='#fff';ctx.fillText(label,tx,pz+4)
   }
   if(!overview)for(let car of city.cars){
    const p=car.g.position
-   ctx.fillStyle='#99dee5';ctx.beginPath();ctx.arc(X(p.x),Z(p.z),cockpit?3.3:2.4,0,Math.PI*2);ctx.fill()
+   const px=X(p.x),pz=Z(p.z)
+   if(px<0||px>200||pz<0||pz>200)continue
+   ctx.fillStyle='#99dee5';ctx.beginPath();ctx.arc(px,pz,cockpit?3.1:2.2,0,Math.PI*2);ctx.fill()
   }
   if(target){
    const tp=pathAt(target.s,-2.38),tx=X(tp.x),tz=Z(tp.z)
@@ -128,15 +139,15 @@ export function navigatorMap(button,canvas){
   }
   ctx.save()
   ctx.translate(X(t.x),Z(t.z));ctx.rotate(-t.yaw)
-  if(overview)ctx.scale(.72,.72)
-  else if(cockpit)ctx.scale(1.15,1.15)
+  if(overview)ctx.scale(.65,.65)
+  else if(cockpit)ctx.scale(1.1,1.1)
   ctx.fillStyle='#ff561e';ctx.strokeStyle='#fff';ctx.lineWidth=2.5
   ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,6);ctx.lineTo(-9,10);ctx.closePath();ctx.fill();ctx.stroke()
   ctx.restore()
   ctx.fillStyle='#0c1821';ctx.beginPath();ctx.arc(18,18,13,0,Math.PI*2);ctx.fill()
   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 13px Arial';ctx.fillText('N',18,23)
-  ctx.fillStyle='#fff';ctx.fillRect(145,185,scale*(overview?200:50),2)
-  ctx.font=cockpit?'bold 13px Arial':'bold 11px Arial';ctx.fillText(overview?'200 m':'50 m',166,180)
+  ctx.fillStyle='#fff';ctx.fillRect(142,185,scale*(overview?400:50),2)
+  ctx.font=cockpit?'bold 12px Arial':'bold 11px Arial';ctx.fillText(overview?'400 m':'50 m',165,180)
   if(cockpit)atlas.needsUpdate=true
  }
  return {mount,update,tap,toggle}

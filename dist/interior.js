@@ -85,37 +85,37 @@ function display(t){
   }
   text(v?'FMX':'EICHER',512,25,27,powered?accent:'#434c54')
   if(powered){
-   text(speed,468,91,87);text('km/h',581,103,26,accent)
-   text(gear,v?866:667,v?115:87,v?70:43,'#84edc8')
+   text(speed,468,80,82);text('km/h',581,92,24,accent)
+   text(gear,v?866:667,v?115:78,v?70:42,'#84edc8')
    const fuelCol=t.fuel<10?'#ff7355':accent
-   text(fuel+' / '+t.fuelCap+' L',448,149,fuel.length>5?29:35,fuelCol)
-   text(temp,649,149,35,t.temp>103?'#ff7355':'#b3eaff')
-   c.fillStyle='#34434d';c.fillRect(326,172,372,20)
-   c.fillStyle=fuelCol;c.fillRect(326,172,372*t.fuel/t.fuelCap,20)
+   text(fuel+' / '+t.fuelCap+' L',448,134,fuel.length>5?27:32,fuelCol)
+   text(temp,649,134,32,t.temp>103?'#ff7355':'#b3eaff')
+   c.fillStyle='#34434d';c.fillRect(326,154,372,16)
+   c.fillStyle=fuelCol;c.fillRect(326,154,372*t.fuel/t.fuelCap,16)
   }else{
    text('OFF',512,115,38,'#4f5963')
   }
   if(!v&&powered){
    const odoKm=14826+Math.floor((t.trip||0)/1000)
    const tripKm=((t.trip||0)/1000).toFixed(1)
-   text('ODO '+String(odoKm).padStart(6,'0')+' km   ·   TRIP '+tripKm+' km',512,212,19,'#ffd78c')
+   text('ODO '+String(odoKm).padStart(6,'0')+' km   ·   TRIP '+tripKm+' km',512,184,18,'#ffd78c')
    const warn=(wx,wy,lbl,on,col='#ff5748')=>{
     c.fillStyle=on?col:'#202830'
     c.font='bold 14px Arial';c.textAlign='center';c.textBaseline='middle'
     c.fillText(lbl,wx,wy)
    }
    const lowRpm=t.ignition!=='running'||rpm<300
-   warn(362,246,'BAT',bulbCheck||lowRpm)
-   warn(422,246,'OIL',bulbCheck||lowRpm)
-   warn(482,246,'ENG',bulbCheck||(t.temp??32)>103,'#ff9f1c')
-   warn(542,246,'ABS',bulbCheck,'#ff9f1c')
-   warn(602,246,'(P)',bulbCheck||!!t.handbrake)
-   warn(662,246,'WIP',bulbCheck||(t.wiperMode||0)>0||t.washer>0,'#38bdf8')
-   warn(378,274,'FUEL',bulbCheck||(t.fuel??30)<20,'#ff9f1c')
-   warn(445,274,'TEMP',bulbCheck||(t.temp??32)>100)
-   warn(512,274,'AIR!',bulbCheck||(t.air??8.2)<5.5)
-   warn(582,274,'AXLE↑',bulbCheck||(t.lift||0)>.5,'#fbbf24')
-   warn(648,274,'FAN',bulbCheck||(t.fanSpeed||0)>0,'#38bdf8')
+   warn(362,210,'BAT',bulbCheck||lowRpm)
+   warn(422,210,'OIL',bulbCheck||lowRpm)
+   warn(482,210,'ENG',bulbCheck||(t.temp??32)>103,'#ff9f1c')
+   warn(542,210,'ABS',bulbCheck,'#ff9f1c')
+   warn(602,210,'(P)',bulbCheck||!!t.handbrake)
+   warn(662,210,'WIP',bulbCheck||(t.wiperMode||0)>0||t.washer>0,'#38bdf8')
+   warn(378,234,'FUEL',bulbCheck||(t.fuel??30)<20,'#ff9f1c')
+   warn(445,234,'TEMP',bulbCheck||(t.temp??32)>100)
+   warn(512,234,'AIR!',bulbCheck||(t.air??8.2)<5.5)
+   warn(582,234,'AXLE↑',bulbCheck||(t.lift||0)>.5,'#fbbf24')
+   warn(648,234,'FAN',bulbCheck||(t.fanSpeed||0)>0,'#38bdf8')
   }
   for(const s of both){
    c.save();c.translate(512+s*132,26);c.scale(s,1)

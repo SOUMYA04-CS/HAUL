@@ -381,7 +381,7 @@ function face(p,t){
   const jet=group(mHost,nx,2.06,-.042)
   jet.visible=false
   for(const dx of [-.06,0,.06]){
-   line(jet,sprayMat,[0,0,0],[dx,.28,-.068],.006)
+   line(jet,sprayMat,[0,0,0],[dx,.32,.068],.007)
   }
   t.washerJets.push(jet)
  }

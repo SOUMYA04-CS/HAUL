@@ -1,6 +1,7 @@
 import {initBrakes} from './brakes.js'
 import {initElectrical,updateElectrical,chargeBatteriesState,coolStarterState,serviceElectricalState,setBatteryTimeScale} from './electrical.js'
 import {getSpec} from './specs.js'
+import {initFailures,isFailureActive,getFailureSeverity,getActiveFailures,repairAllFailures} from './failures.js'
 
 // Gameplay estimates, not tyre inflation guidance. Rows run front to back.
 // Looking forward, a dual row reads left outer, left inner, right inner, right outer.
@@ -23,6 +24,8 @@ export function instruments(v){
   // Lubrication system (gameplay-estimated capacity, viscosity, temp & pressure)
   oil:spec.oilCap,oilCap:spec.oilCap,oilTemp:ambient,oilQuality:100,
   oilBar:0,oilViscosity:1.36,coldOilDrag:0,oilLow:false,oilLevelLow:false,lubeDerate:1,engineRunTime:0,
+  // Extensible mechanical failure configurations & active fault states (dist/failures.js)
+  ...initFailures(),
   // Tyre wear, usage tracking & maintenance status
   tyreWear:100,operatingHours:0,odometerKm:0,kmSinceService:0,hoursSinceService:0,
   kmSinceOilService:0,hoursSinceOilService:0,maintenanceStatus:'OK'}
@@ -70,6 +73,19 @@ export function updateInstruments(t,dt,speed,ax){
  const rpmFrac=running?clamp((t.rpm||0)/spec.redlineRpm,0,1.15):0
  const coolCap=t.coolantCap||spec.coolantCap
  const oilCap=t.oilCap||spec.oilCap
+ // Time-based fluid leakage (strictly proportional to dt, never frame count)
+ const coolLeakSev=getFailureSeverity(t,'coolantLeak')
+ if(coolLeakSev>0&&dt>0){
+  const coolPress=running?(1+clamp(((t.temp??ambient)-ambient)/70,0,1)*.65):.35
+  const leakLps=(spec.coolantLeakMaxLps??.18)*coolLeakSev*coolPress
+  t.coolant=Math.max(0,(t.coolant??coolCap)-leakLps*dt)
+ }
+ const oilLeakSev=getFailureSeverity(t,'oilLeak')
+ if(oilLeakSev>0&&dt>0){
+  const oilPressFac=running?(.75+clamp((t.oilBar||0)/spec.oilReliefBar,0,1)*.85):.25
+  const oilLeakLps=(spec.oilLeakMaxLps??.14)*oilLeakSev*oilPressFac
+  t.oil=Math.max(0,(t.oil??oilCap)-oilLeakLps*dt)
+ }
  const coolantFrac=clamp((t.coolant??coolCap)/coolCap,0,1)
  const oilFrac=clamp((t.oil??oilCap)/oilCap,0,1)
  // Dual-circuit brake air pressure is managed by dist/brakes.js.
@@ -94,8 +110,10 @@ export function updateInstruments(t,dt,speed,ax){
  const tempNow=t.temp??ambient
  const thermo=clamp((tempNow-spec.thermostatOpenTemp)/Math.max(1,spec.thermostatFullTemp-spec.thermostatOpenTemp),0,1)
  t.thermostatOpen=thermo
- const fanCmd=running?clamp((tempNow-spec.fanOnTemp)/Math.max(1,spec.fanFullTemp-spec.fanOnTemp),0,1):0
- t.coolingFan=(t.coolingFan||0)+(fanCmd-(t.coolingFan||0))*Math.min(1,dt*2.5)
+ const fanFailSev=getFailureSeverity(t,'radiatorFanFailure')
+ const fanEff=fanFailSev>=.95?0:clamp(1-fanFailSev,0,1)
+ const fanCmd=running?clamp((tempNow-spec.fanOnTemp)/Math.max(1,spec.fanFullTemp-spec.fanOnTemp),0,1)*fanEff:0
+ t.coolingFan=fanEff===0?0:(t.coolingFan||0)+(fanCmd-(t.coolingFan||0))*Math.min(1,dt*2.5)
  const thermalMass=.30+.70*coolantFrac
  const heatIn=running?(1.55+engLoad*(2.65+1.55*rpmFrac)+Math.max(0,load-1)*.85*(.3+.7*engLoad)+(t.lugging||0)*1.45+(t.engineWear||0)*1.2+lubeDeficit*2.4):0
  const blockCool=(tempNow-ambient)*(.0085+.0004*absSpeed)
@@ -246,7 +264,12 @@ export function getMaintenanceStatus(t){
  if(t.oilLevelLow||oilPct<spec.oilLowFrac*100)warnings.push('Low oil level')
  if(oilQual<25)warnings.push('Degraded oil')
  if(t.batDead||t.batLow)warnings.push('Low battery')
- if(t.altFault)warnings.push('Alternator fault')
+ if(isFailureActive(t,'batteryDeterioration'))warnings.push('Battery deterioration')
+ if(t.altFault||isFailureActive(t,'alternatorFailure'))warnings.push('Alternator fault')
+ if(isFailureActive(t,'starterFailure'))warnings.push('Starter motor failure')
+ if(isFailureActive(t,'coolantLeak'))warnings.push('Coolant leak')
+ if(isFailureActive(t,'oilLeak'))warnings.push('Oil leak')
+ if(isFailureActive(t,'radiatorFanFailure'))warnings.push('Radiator fan failure')
  if(hasPuncture||tyrePct<25)warnings.push('Tyre service')
  if(brakePct<25||(t.airLeak||0)>0)warnings.push('Brake service')
  if(enginePct<65)warnings.push('Engine wear')
@@ -256,7 +279,7 @@ export function getMaintenanceStatus(t){
  const due=!overdue&&(kmSrv>=spec.serviceIntervalKm*.85||hrSrv>=spec.serviceIntervalHours*.85||kmOil>=spec.oilIntervalKm*.85||hrOil>=spec.oilIntervalHours*.85)
  const status=warnings.length?'WARN':overdue?'OVERDUE':due?'DUE':'OK'
  return {
-  status,warnings,
+  status,warnings,activeFailures:getActiveFailures(t),
   components:{engine:enginePct,oil:Math.min(oilPct,oilQual),coolant:coolPct,battery:batPct,brakes:brakePct,tyres:hasPuncture?0:tyrePct,clutch:clutchPct,gearbox:gearboxPct},
   operatingHours:t.operatingHours||0,odometerKm:t.odometerKm||0,
   kmSinceService:kmSrv,hoursSinceService:hrSrv,
@@ -272,6 +295,7 @@ export function serviceTruck(t){
  t.temp=Math.min(t.temp,86);t.overheating=false;t.criticalOverheat=false;t.thermalDerate=1
  replaceEngineOil(t)
  t.kmSinceService=0;t.hoursSinceService=0
+ repairAllFailures(t)
  repairTyres(t)
  serviceElectricalState(t)
  t.maintenanceStatus=getMaintenanceStatus(t).status

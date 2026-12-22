@@ -1,8 +1,10 @@
 import {getSpec} from './specs.js'
 import {updateElectrical,resolveBatteryPackState} from './electrical.js'
 import {getMaintenanceStatus} from './telemetry.js'
+import {extractFailureState,applyFailureState,hasDiagnosticFailure} from './failures.js'
 
-export const CONDITION_SAVE_VERSION=1
+export const CONDITION_SAVE_VERSION=2
+const SUPPORTED_SAVE_VERSIONS=new Set([1,2])
 const KEY_PREFIX='haul-condition-v1-'
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
 const finite=(v,fallback)=>typeof v==='number'&&Number.isFinite(v)?v:fallback
@@ -41,7 +43,8 @@ export function extractVehicleCondition(t){
   kmSinceService:Math.max(0,finite(t.kmSinceService,0)),
   hoursSinceService:Math.max(0,finite(t.hoursSinceService,0)),
   kmSinceOilService:Math.max(0,finite(t.kmSinceOilService,0)),
-  hoursSinceOilService:Math.max(0,finite(t.hoursSinceOilService,0))
+  hoursSinceOilService:Math.max(0,finite(t.hoursSinceOilService,0)),
+  failures:extractFailureState(t)
  }
 }
 
@@ -51,12 +54,16 @@ export function applyVehicleCondition(t,raw){
  const coolCap=t.coolantCap||spec.coolantCap
  const oilCap=t.oilCap||spec.oilCap
  if(typeof raw.fuel==='number'&&Number.isFinite(raw.fuel))t.fuel=clamp(raw.fuel,0,t.fuelCap||350)
+ // Restore failure configs & active faults first so battery/alternator derived quantities stay consistent
+ applyFailureState(t,raw.failures)
  if(typeof raw.coolant==='number'&&Number.isFinite(raw.coolant))t.coolant=clamp(raw.coolant,0,coolCap)
  if(typeof raw.oil==='number'&&Number.isFinite(raw.oil))t.oil=clamp(raw.oil,0,oilCap)
  if(typeof raw.oilQuality==='number'&&Number.isFinite(raw.oilQuality))t.oilQuality=clamp(raw.oilQuality,0,100)
  if(typeof raw.batHealth==='number'&&Number.isFinite(raw.batHealth))t.batHealth=clamp(raw.batHealth,20,100)
  const batHealth=clamp(t.batHealth??100,20,100)
- const effCap=Math.max(1,spec.batCapacityAh*(batHealth/100))
+ const batDet=t.failures?.batteryDeterioration?.active?clamp(finite(t.failures.batteryDeterioration.severity,.7),0,1):0
+ const effHealth=batDet>0?clamp(batHealth*(1-.75*batDet),20,100):batHealth
+ const effCap=Math.max(1,spec.batCapacityAh*(effHealth/100))
  const hasBat=typeof raw.batCharge==='number'&&Number.isFinite(raw.batCharge)
  const hasS1=typeof raw.bat1Charge==='number'&&Number.isFinite(raw.bat1Charge)
  const hasS2=typeof raw.bat2Charge==='number'&&Number.isFinite(raw.bat2Charge)
@@ -88,7 +95,7 @@ export function applyVehicleCondition(t,raw){
   t.batAh=pack.batAh
  }
  if(typeof raw.altHealth==='number'&&Number.isFinite(raw.altHealth))t.altHealth=clamp(raw.altHealth,0,1)
- if(typeof raw.altFault==='boolean')t.altFault=raw.altFault
+ if(typeof raw.altFault==='boolean'&&!(t.failures?.alternatorFailure?.active&&t.failures.alternatorFailure.severity>=.95))t.altFault=raw.altFault
  if(typeof raw.batTimeScale==='number'&&Number.isFinite(raw.batTimeScale)&&raw.batTimeScale>0)t.batTimeScale=raw.batTimeScale
  if(typeof raw.engineWear==='number'&&Number.isFinite(raw.engineWear))t.engineWear=clamp(raw.engineWear,0,1)
  if(typeof raw.clutchWear==='number'&&Number.isFinite(raw.clutchWear))t.clutchWear=clamp(raw.clutchWear,0,1)
@@ -127,7 +134,7 @@ export function applyVehicleCondition(t,raw){
 }
 
 export function saveVehicleCondition(t,storage=defaultStorage()){
- if(!storage||!t||t.diagnosticMode)return false
+ if(!storage||!t||t.diagnosticMode||hasDiagnosticFailure(t))return false
  const key=storageKeyFor(t.v)
  const payload={
   version:CONDITION_SAVE_VERSION,
@@ -151,7 +158,7 @@ export function loadVehicleCondition(t,storage=defaultStorage()){
  if(rawText==null||rawText==='')return {ok:true,restored:false,reason:'missing'}
  let parsed
  try{parsed=JSON.parse(rawText)}catch{return {ok:false,restored:false,reason:'corrupt-json'}}
- if(!parsed||typeof parsed!=='object'||parsed.version!==CONDITION_SAVE_VERSION||parsed.truck!==truckKey(t.v)||!parsed.condition||typeof parsed.condition!=='object'||Array.isArray(parsed.condition)){
+ if(!parsed||typeof parsed!=='object'||!SUPPORTED_SAVE_VERSIONS.has(parsed.version)||parsed.truck!==truckKey(t.v)||!parsed.condition||typeof parsed.condition!=='object'||Array.isArray(parsed.condition)){
   return {ok:false,restored:false,reason:'invalid-schema'}
  }
  applyVehicleCondition(t,parsed.condition)
@@ -170,7 +177,7 @@ export function createConditionSaver(intervalSec=5,storage=defaultStorage()){
  const saver={
   saveCount:0,
   flush(t){
-   if(!t||t.diagnosticMode)return false
+   if(!t||t.diagnosticMode||hasDiagnosticFailure(t))return false
    const cond=extractVehicleCondition(t)
    const sig=JSON.stringify(cond)
    const key=storageKeyFor(t.v)
@@ -180,7 +187,7 @@ export function createConditionSaver(intervalSec=5,storage=defaultStorage()){
    return ok
   },
   tick(t,dt){
-   if(!t||t.diagnosticMode)return false
+   if(!t||t.diagnosticMode||hasDiagnosticFailure(t))return false
    elapsed+=Math.max(0,dt||0)
    if(elapsed<intervalSec)return false
    elapsed=0

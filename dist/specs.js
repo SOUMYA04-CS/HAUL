@@ -52,6 +52,7 @@ export const SPECS = {
   // Gameplay-estimated cooling, lubrication & maintenance interval parameters (not manufacturer specs)
   coolantCap: 34,
   coolantLowFrac: 0.60,
+  coolantLeakMaxLps: 0.18,
   thermostatOpenTemp: 82,
   thermostatFullTemp: 92,
   fanOnTemp: 93,
@@ -65,6 +66,7 @@ export const SPECS = {
   oilReliefBar: 5.8,
   oilHighTemp: 118,
   oilMaxTemp: 142,
+  oilLeakMaxLps: 0.14,
   serviceIntervalKm: 20000,
   serviceIntervalHours: 500,
   oilIntervalKm: 10000,
@@ -131,6 +133,7 @@ export const SPECS = {
   // Gameplay-estimated cooling, lubrication & maintenance interval parameters (not manufacturer specs)
   coolantCap: 40,
   coolantLowFrac: 0.60,
+  coolantLeakMaxLps: 0.21,
   thermostatOpenTemp: 80,
   thermostatFullTemp: 90,
   fanOnTemp: 91,
@@ -144,6 +147,7 @@ export const SPECS = {
   oilReliefBar: 6.0,
   oilHighTemp: 120,
   oilMaxTemp: 145,
+  oilLeakMaxLps: 0.18,
   serviceIntervalKm: 25000,
   serviceIntervalHours: 600,
   oilIntervalKm: 12000,

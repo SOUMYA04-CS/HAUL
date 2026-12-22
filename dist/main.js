@@ -794,9 +794,9 @@ $('direction').textContent=t.dir<0?'M1':'R'
    $('altVal').style.color=(t.altFault||(!t.alternator&&t.ignition==='running'))?'#d93829':''
   }
   if($('starterVal')){
-   const st=t.starterOverheated?'HOT!':t.starterState==='cranking'?'CRANK':t.starterState==='click'?'CLICK':Math.round(t.starterTemp??32)+' °C'
+   const st=t.starterState==='failed'?'FAIL':t.starterOverheated?'HOT!':t.starterState==='cranking'?'CRANK':t.starterState==='click'?'CLICK':Math.round(t.starterTemp??32)+' °C'
    $('starterVal').textContent=st
-   $('starterVal').style.color=(t.starterOverheated||t.starterState==='click')?'#d93829':''
+   $('starterVal').style.color=(t.starterState==='failed'||t.starterOverheated||t.starterState==='click')?'#d93829':''
   }
   if($('oilVal')){
    $('oilVal').textContent=(t.oilBar??0).toFixed(1)+' bar'

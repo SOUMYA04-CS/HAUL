@@ -1,4 +1,5 @@
 import {getSpec} from './specs.js'
+import {isFailureActive,getFailureSeverity} from './failures.js'
 
 const {min,max}=Math
 const clamp=(x,lo,hi)=>min(hi,max(lo,x))
@@ -67,22 +68,32 @@ export function setBatteryTimeScale(t,scale){
  return t.batTimeScale
 }
 
+// Effective battery health & OCV degradation from physical batHealth + active batteryDeterioration failure.
+function effectiveBatteryCondition(t){
+ const baseHealth=clamp(t.batHealth??100,20,100)
+ const detSev=getFailureSeverity(t,'batteryDeterioration')
+ const effHealth=detSev>0?clamp(baseHealth*(1-.75*detSev),20,100):baseHealth
+ const ocvPenalty=detSev*1.6
+ return {baseHealth,detSev,effHealth,ocvPenalty}
+}
+
 // Recharges only the 24 V battery pack; leaves starter thermal/fault state and hardware health intact.
 export function chargeBatteriesState(t){
  const spec=getSpec(t.v)
- const health=clamp(t.batHealth??100,20,100)
- const ocv1=cellOpenVolt(100),ocv2=ocv1-.05
+ const {effHealth,ocvPenalty}=effectiveBatteryCondition(t)
+ const ocv1=max(0,cellOpenVolt(100)-ocvPenalty*.5),ocv2=max(0,cellOpenVolt(100)-.05-ocvPenalty*.5)
  const pack=ocv1+ocv2
  t.bat1Charge=100;t.bat2Charge=100;t.batCharge=100;t._lastBatCharge=100
- t.batAh=spec.batCapacityAh*(health/100)
+ t.batAh=max(1,spec.batCapacityAh*(effHealth/100))
  t.bat1=ocv1;t.bat2=ocv2;t.batOpenVolt=pack;t.battery=pack
- t.batLow=false;t.batDead=false;t.busPower=1
+ t.batLow=pack<23.2;t.batDead=false;t.busPower=clamp((pack-18.5)/(23.8-18.5),.22,1)
 }
 
-// Independent starter motor cooling / thermal reset (separate from battery charging).
+// Independent starter motor cooling / thermal reset (separate from battery charging & starter failure repair).
 export function coolStarterState(t){
  t.starterTemp=AMBIENT;t.starterOverheated=false
- t.starterState='idle';t.starterClickTimer=0;t.starterCrankTime=0;t.starterFailed=''
+ t.starterState=isFailureActive(t,'starterFailure')?'failed':'idle'
+ t.starterClickTimer=0;t.starterCrankTime=0;t.starterFailed=''
 }
 
 // Full workshop electrical maintenance (restores battery health, alternator, charge & starter).
@@ -95,8 +106,8 @@ export function serviceElectricalState(t){
 // Resolve synchronized 24 V series pack state without mutating t.
 export function resolveBatteryPackState(t){
  const spec=getSpec(t.v)
- const health=clamp(t.batHealth??100,20,100)
- const effCap=max(1,spec.batCapacityAh*(health/100))
+ const {baseHealth:health,effHealth}=effectiveBatteryCondition(t)
+ const effCap=max(1,spec.batCapacityAh*(effHealth/100))
  const cur=clamp(t.batCharge??100,0,100)
  const hasS1=typeof t.bat1Charge==='number'&&Number.isFinite(t.bat1Charge)
  const hasS2=typeof t.bat2Charge==='number'&&Number.isFinite(t.bat2Charge)
@@ -131,6 +142,10 @@ function syncPackSoc(t){
 export function canCrankStarter(t){
  const spec=getSpec(t.v)
  syncPackSoc(t)
+ if(isFailureActive(t,'starterFailure')){
+  t.starterState='failed'
+  return {ok:false,state:'failed',reason:'Starter motor failed · Repair starter'}
+ }
  const temp=t.starterTemp??AMBIENT
  if(t.starterOverheated||temp>=spec.starterOverheatTemp){
   t.starterOverheated=true
@@ -139,7 +154,8 @@ export function canCrankStarter(t){
  }
  const soc1=clamp(t.bat1Charge??100,0,100)
  const soc2=clamp(t.bat2Charge??100,0,100)
- const openVolt=cellOpenVolt(soc1)+max(0,cellOpenVolt(soc2)-.05)
+ const {ocvPenalty}=effectiveBatteryCondition(t)
+ const openVolt=max(0,cellOpenVolt(soc1)+max(0,cellOpenVolt(soc2)-.05)-ocvPenalty)
  const minSoc=min(soc1,soc2)
  if(openVolt<spec.starterClickVolt||minSoc<=6){
   t.starterState='click'
@@ -149,15 +165,17 @@ export function canCrankStarter(t){
  return {ok:true,state:'cranking',reason:''}
 }
 
-// Normalized cranking speed (1.0 = healthy crisp start; slower as loaded bus voltage sags).
+// Normalized cranking speed (1.0 = healthy crisp start; slower as loaded bus voltage sags or battery deteriorates).
 export function crankRate(t){
  const spec=getSpec(t.v)
+ const detSev=getFailureSeverity(t,'batteryDeterioration')
  const bus=t.battery??25.2
  const soc=clamp(t.batCharge??100,0,100)
- if(soc>=85&&bus>=21.0)return 1
+ if(soc>=85&&bus>=21.0&&detSev<=0)return 1
  const voltFrac=clamp((bus-spec.starterMinVolt)/(21.2-spec.starterMinVolt),0,1)
  const socFrac=clamp((soc-15)/70,0,1)
- return clamp(.42+.58*min(voltFrac,socFrac),.42,1)
+ const healthFrac=clamp(1-detSev*.65,.35,1)
+ return clamp(.42+.58*min(voltFrac,socFrac,healthFrac),.42,1)
 }
 
 // 24 V dual-battery series pack, RPM-dependent regulated alternator & starter motor physics.
@@ -170,13 +188,13 @@ export function updateElectrical(t,dt){
  const soc1=clamp(t.bat1Charge??100,0,100)
  const soc2=clamp(t.bat2Charge??100,0,100)
  const soc=(soc1+soc2)*.5
- const health=clamp(t.batHealth??100,20,100)
+ const {effHealth,ocvPenalty}=effectiveBatteryCondition(t)
 
- // 1. Series pack open-circuit voltage & internal resistance (rises at low SoC & aged health)
- const ocv1=cellOpenVolt(soc1),ocv2=max(0,cellOpenVolt(soc2)-.05)
+ // 1. Series pack open-circuit voltage & internal resistance (rises at low SoC & deteriorated health)
+ const ocv1=max(0,cellOpenVolt(soc1)-ocvPenalty*.5),ocv2=max(0,cellOpenVolt(soc2)-.05-ocvPenalty*.5)
  const openVolt=ocv1+ocv2
  const d=1-soc/100
- const packOhm=spec.batInternalOhm*(100/health)*(1+1.15*d*d)
+ const packOhm=spec.batInternalOhm*(100/effHealth)*(1+1.15*d*d)
 
  // 2. Consumer loads (24 V commercial truck amps) & starter inrush
  const busAlive=running||(!t.batDead&&soc>1)
@@ -194,7 +212,9 @@ export function updateElectrical(t,dt){
  const loadAmps=accessoryAmps+starterAmps
 
  // 3. Alternator RPM-dependent output & voltage regulator
- const altHealth=t.altFault?0:clamp(t.altHealth??1,0,1)
+ const altFailSev=getFailureSeverity(t,'alternatorFailure')
+ const altFailMult=altFailSev>=.95?0:clamp(1-altFailSev,0,1)
+ const altHealth=t.altFault?0:clamp((t.altHealth??1)*altFailMult,0,1)
  const rpm=t.rpm||0
  const altActive=running&&rpm>=spec.altCutInRpm&&altHealth>.05
  const rpmFactor=altActive?clamp((rpm-spec.altCutInRpm*.85)/(1550-spec.altCutInRpm*.85),0,1):0
@@ -221,7 +241,7 @@ export function updateElectrical(t,dt){
  busVolt=clamp(busVolt,0,29.5)
 
  // 5. State-of-charge integration (physically consistent Ah integration at batTimeScale = 1)
- const effCap=max(1,spec.batCapacityAh*(health/100))
+ const effCap=max(1,spec.batCapacityAh*(effHealth/100))
  const timeScale=Number.isFinite(t.batTimeScale)&&t.batTimeScale>0?t.batTimeScale:(spec.batTimeScale??GAMEPLAY_BAT_TIME_SCALE)
  const chargeEff=spec.batChargeEff??.9
  const peukert=starterAmps>0?1.35:1
@@ -232,27 +252,34 @@ export function updateElectrical(t,dt){
  const next2=clamp(soc2+effDelta,0,100)
  const nextSoc=(next1+next2)*.5
 
- // 6. Starter thermal model, overheat lockout & mid-crank voltage collapse guard
+ // 6. Starter thermal model, mechanical failure guard, overheat lockout & mid-crank voltage collapse
  t.starterClickTimer=max(0,(t.starterClickTimer||0)-dt)
+ const starterBroken=isFailureActive(t,'starterFailure')
  if(cranking){
-  t.starterState='cranking'
-  t.starterCrankTime=(t.starterCrankTime||0)+dt
-  const heatRate=11.5+(starterAmps/spec.starterAmps)*6.5
-  t.starterTemp=min(165,(t.starterTemp??AMBIENT)+heatRate*dt)
-  if(t.starterTemp>=spec.starterOverheatTemp){
-   t.starterOverheated=true;t.starterState='overheated'
+  if(starterBroken){
+   t.starterState='failed'
    t.ignition='off';t.crank=0;t.rpm=0
-   t.starterFailed='Starter motor overheated · Let it cool'
-  }else if(busVolt<spec.starterMinVolt||nextSoc<=2){
-   t.starterState='click';t.starterClickTimer=.35
-   t.ignition='off';t.crank=0;t.rpm=0
-   t.starterFailed='Battery voltage collapsed while cranking'
+   t.starterFailed='Starter motor failed · Repair starter'
+  }else{
+   t.starterState='cranking'
+   t.starterCrankTime=(t.starterCrankTime||0)+dt
+   const heatRate=11.5+(starterAmps/spec.starterAmps)*6.5
+   t.starterTemp=min(165,(t.starterTemp??AMBIENT)+heatRate*dt)
+   if(t.starterTemp>=spec.starterOverheatTemp){
+    t.starterOverheated=true;t.starterState='overheated'
+    t.ignition='off';t.crank=0;t.rpm=0
+    t.starterFailed='Starter motor overheated · Let it cool'
+   }else if(busVolt<spec.starterMinVolt||nextSoc<=2){
+    t.starterState='click';t.starterClickTimer=.35
+    t.ignition='off';t.crank=0;t.rpm=0
+    t.starterFailed='Battery voltage collapsed while cranking'
+   }
   }
  }else{
   const tempNow=t.starterTemp??AMBIENT
   t.starterTemp=max(AMBIENT,tempNow-(tempNow-AMBIENT)*spec.starterCoolRate*dt)
   if(t.starterOverheated&&t.starterTemp<=spec.starterOverheatTemp-25)t.starterOverheated=false
-  t.starterState=t.starterOverheated?'overheated':t.starterClickTimer>0?'click':'idle'
+  t.starterState=starterBroken?'failed':t.starterOverheated?'overheated':t.starterClickTimer>0?'click':'idle'
  }
 
  // 7. Publish telemetry & voltage-sensitive bus power factor

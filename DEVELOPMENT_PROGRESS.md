@@ -2,7 +2,7 @@
 
 - **Repository:** `https://github.com/SOUMYA04-CS/HAUL`
 - **Working directory:** `~/HAUL-wip`
-- **Branch:** `mechanical-upgrade-wip` (base: `origin/main` at `daf8a50`)
+- **Active branch:** `phase-4-failures` (approved baseline: `99e6e32`; earlier history on `mechanical-upgrade-wip` / `phase-3-electrical`)
 - **Merge policy:** Do **not** merge into `main` until all upgrades have been tested and approved.
 
 ---
@@ -46,30 +46,47 @@
 
 ---
 
-## Phase 3 — Electrical Systems & Maintenance (Checkpoint A Approved, Checkpoint B Implemented)
+## Phase 3 — Electrical Systems & Maintenance (Approved — baseline `99e6e32`)
 
-### Checkpoint A — Electrical System, Battery, Alternator & Starter Motor (Approved — baseline `b861371`)
+### Checkpoint A — Electrical System, Battery, Alternator & Starter Motor (Approved)
 - [x] **24 V electrical architecture (`dist/electrical.js`, `dist/specs.js`, `dist/telemetry.js`):** Dual 12 V series Exide battery bank (`130 Ah` Eicher / `170 Ah` Volvo) with open-circuit voltage curve, SoC/health-dependent internal resistance, per-consumer current loads, voltage-regulated RPM-dependent alternator (`80 A` / `28.2 V` Eicher, `110 A` / `28.4 V` Volvo), charge-acceptance tapering near full SoC, and configurable `batTimeScale` (physically consistent Ah integration at multiplier `1` + accelerated gameplay default).
 - [x] **Starter motor physics & crank interlocks (`dist/electrical.js`, `dist/physics.js`, `dist/drive.js`):** High-current cranking draw with terminal voltage sag, sluggish cranking on weak batteries, mid-crank voltage-collapse abort, dead-battery solenoid click lockout, and starter thermal buildup/overheat protection isolated from battery charging (`coolStarter()` vs `chargeBatteries()`).
 - [x] **Voltage-aware lighting, cab systems, audio & telemetry (`dist/lights.js`, `dist/interior.js`, `dist/eicherInterior.js`, `dist/diesel.js`, `dist/index.html`, `dist/main.js`):** Headlight, beam, indicator, dome, fan, and wiper dimming/cutoff under low voltage or depleted batteries; starter cranking whine and solenoid click synthesis; live Pack SoC, Alternator amps, and Starter temperature readouts.
 - [x] Dedicated regression suite: `test-phase3a.js` (11 tests, approved at commit `b861371`).
 
-### Checkpoint B — Cooling, Lubrication, Maintenance & Condition Persistence (Implemented — pending local verification)
+### Checkpoint B — Cooling, Lubrication, Maintenance & Condition Persistence (Approved — baseline `99e6e32`)
 - [x] **Cooling system (`dist/specs.js`, `dist/telemetry.js`, `dist/drivetrain.js`):** Truck-specific gameplay-estimated coolant capacities (`34 L` Eicher / `40 L` Volvo), RPM/load/cargo/lugging/wear heat generation, progressive thermostat opening, speed airflow & radiator fan cooling, low-coolant and overheating warnings, boil-off above critical overheat, and progressive power derating (`thermalDerate`) and `engineWear` accumulation under critical overheating while preserving normal operating temperature stability.
 - [x] **Lubrication system (`dist/specs.js`, `dist/telemetry.js`, `dist/drivetrain.js`):** Gameplay-estimated oil capacities (`24 L` Eicher / `32 L` Volvo), oil temperature with thermal inertia, cold-start viscosity effects (`oilViscosity`, `coldOilDrag`), RPM-dependent relief-capped oil pressure (`oilBar`), oil-pressure loss under low oil level or high oil temperature, oil quality degradation, and progressive `engineWear` and `lubeDerate` protection under insufficient lubrication.
 - [x] **Individual maintenance & usage tracking (`dist/telemetry.js`, `dist/index.html`, `dist/main.js`):** Separate `chargeBatteries()`, `refillCoolant()`, `replaceEngineOil()`, `repairTyres()`, and full workshop `serviceTruck()` operations that never unintentionally repair unrelated components; tracks `operatingHours`, `odometerKm`, `kmSinceService`, `hoursSinceService`, `kmSinceOilService`, `hoursSinceOilService`, and `getMaintenanceStatus()`.
 - [x] **Versioned condition persistence & reset separation (`dist/storage.js`, `dist/physics.js`, `dist/main.js`):** Independent per-truck versioned `localStorage` persistence (`haul-condition-v1-eicher` / `haul-condition-v1-volvo`) with schema/bounds validation, graceful corrupted-save fallback, throttled `createConditionSaver()` (never saves every physics frame), and explicit separation between ordinary resets (preserving persistent wear/damage), clean diagnostic test resets (`Brake`/`Turn` tests), and explicit maintenance.
 - [x] **Telemetry & dash warnings (`dist/index.html`, `dist/main.js`, `dist/interior.js`):** Displays coolant level & temperature, oil level, oil temperature, oil pressure, and maintenance status in the existing telemetry panel plus `Refill cool` / `Change oil` controls while preserving both truck interiors.
-- [x] Dedicated regression suite: `test-phase3b.js` (wired into `npm test`; pending local execution).
+- [x] Dedicated regression suite: `test-phase3b.js` (11/11 passed locally; approved at `99e6e32` with battery persistence synchronization fix).
+
+---
+
+## Phase 4 — Individually Configurable Mechanical Failures (Checkpoint 4A Implemented)
+
+### Checkpoint 4A — Extensible Failure Manager & Core Electrical/Thermal/Lubrication Faults (Branch: `phase-4-failures`, pending local verification)
+- [x] **Failure manager (`dist/failures.js`):** Independent per-truck configuration (`enabled`, `probability` 0–100% defaulting to `0%`, `active`, `severity`, `diagnostic`) with manual diagnostic activation (`activateDiagnosticFailure()`), independent repair (`repairFailure()`), and configuration-only probability storage (no random scheduling until Phase 5).
+- [x] **Six core faults integrated with existing physics (`dist/electrical.js`, `dist/telemetry.js`, `dist/specs.js`, `dist/interior.js`, `dist/main.js`):**
+  1. `batteryDeterioration` — degrades open-circuit voltage, effective capacity, internal resistance, and cranking speed/collapse threshold.
+  2. `alternatorFailure` — reduces or stops charging according to severity without stopping a running engine.
+  3. `starterFailure` — blocks cranking (and aborts active cranking) without stopping an already running engine.
+  4. `coolantLeak` — time-based (`dt`-proportional) coolant loss driving existing low-coolant, overheating, derating, and wear physics.
+  5. `oilLeak` — time-based (`dt`-proportional) oil loss driving existing oil-pressure drop, warning, derating, and wear physics.
+  6. `radiatorFanFailure` — disables/reduces radiator fan cooling while preserving natural speed-based airflow and thermostat/block cooling.
+- [x] **Persistence & diagnostic isolation (`dist/storage.js`):** Extended versioned condition storage (`CONDITION_SAVE_VERSION = 2`) with backward compatibility for Phase 3B (`v1`) saves, independent per-truck failure configs/states, ordinary reset preservation, and strict isolation of diagnostic fault testing from saved conditions.
+- [x] Dedicated regression suite: `test-phase4a.js` (wired into `npm test`; pending local execution).
+- [ ] **Checkpoints 4B / 4C (Not started):** Remaining mechanical failures and failure-configuration UI remain untouched.
 
 ---
 
 ## Original Eight-Phase Roadmap
 
-- [x] **1. Engine, gearbox and brakes.** (Completed + review fixes; `test-phase1.js`.)
-- [x] **2. Suspension and vehicle dynamics.** (Completed + targeted corrections; `test-phase2.js`.)
-- [x] **3. Electrical systems and maintenance.** (Checkpoint A approved at `b861371` + Checkpoint B implemented; `test-phase3a.js` & `test-phase3b.js` — Checkpoint B pending local test run.)
-- [ ] **4. Individually configurable mechanical failures.**
+- [x] **1. Engine, gearbox and brakes.** (Approved; `test-phase1.js`.)
+- [x] **2. Suspension and vehicle dynamics.** (Approved; `test-phase2.js`.)
+- [x] **3. Electrical systems and maintenance.** (Approved at `99e6e32`; `test-phase3a.js`, `test-phase3b.js`.)
+- [~] **4. Individually configurable mechanical failures.** (Checkpoint 4A implemented on `phase-4-failures`; `test-phase4a.js` pending local execution. Checkpoints 4B/4C not started.)
 - [ ] **5. Failure probability and simulation logic.**
 - [ ] **6. Diagnostics and garage repairs.**
 - [ ] **7. Existing visual corrections.**

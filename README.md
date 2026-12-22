@@ -24,6 +24,12 @@ npm test
 
 See [UPGRADE.md](UPGRADE.md) for what changed in this build and [HANDOFF.md](HANDOFF.md) for full controls and architecture notes.
 
+## Eicher Pro 6048 XP model
+
+Select **1** for the Eicher. Press **F** to inspect the bumper, **L** for the headlights and **X** for the hazard lights. Drag to examine the clear covers, split reflectors and amber indicators from different angles.
+
+`dist/eicher.js` builds a separate 3D model using profiles drawn from two reference photos. Its dimensions are estimates. The sprung cab carries the curved windscreen, split side windows, door mirrors and grille. The bumper, lamp housings, steps and front wheel arches stay on the chassis. The lenses, bulbs and reflector bowls use separate materials in `dist/lights.js`. The cab uses the existing right-hand-drive interior, wheels and cargo body.
+
 ## Volvo FMX model
 
 [volvo fmx](https://sketchfab.com/3d-models/volvo-fmx-3bce8f6c34c44b5ba06ebbc8c3880a0e) by [yarifmx](https://sketchfab.com/socolouy) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The adaptation in `dist/fmx-full.glb.gz` retains all 555,856 source triangles. The positions and normals are 32-bit floats. Gzip only compresses the download. The duplicate left-hand-drive seats and wheel remain in the asset and are hidden in the game so the existing right-hand-drive cockpit works.

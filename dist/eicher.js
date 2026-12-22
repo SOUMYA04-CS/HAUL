@@ -1,0 +1,410 @@
+// Eicher Pro 6048 XP. Original parametric model based on the two supplied
+// reference photos. Dimensions in metres, +Y up, -Z towards the road ahead.
+import {T,pi,both,mat,decal,group,mesh,box,cyl,tor,line,path,side,label,black,rubber,iron,deep,chrome,steel,orange,white,diskLogo} from './parts.js'
+import {halos} from './lights.js'
+import {addMirror} from './mirrors.js'
+
+const bright=mat(0xe5e8eb,.21,.48),nickel=mat(0xb3bec6,.26,.57),shadow=mat(0x080a0c,.79,0)
+const graphite=mat(0x22262c,.37,.27),reveal=mat(0x770d15,.42,.16),satin=mat(0x32373d,.35,.45)
+const {abs,cos,sin,min,max,sign,hypot}=Math
+const pair=half=>[...half,...half.slice().reverse().map(([x,y])=>[-x,y])]
+const flip=(s,points)=>points.map(([x,y])=>[s*x,y])
+const scale=(pts,k)=>{const x=pts.reduce((a,b)=>a+b[0],0)/pts.length,y=pts.reduce((a,b)=>a+b[1],0)/pts.length
+ return pts.map(([u,v])=>[x+(u-x)*k,y+(v-y)*k])}
+const rect=(x,y,w,h)=>[[x-w/2,y-h/2],[x+w/2,y-h/2],[x+w/2,y+h/2],[x-w/2,y+h/2]]
+function outline(pts,r){
+ const shape=new T.Shape()
+ for(let i=0;i<pts.length;i++){
+  const [x,y]=pts[i]
+  function toward([a,b]){
+   const f=min(.48,r/(hypot(a-x,b-y)||1))
+   return [x+(a-x)*f,y+(b-y)*f]
+  }
+  const start=toward(pts[(i+pts.length-1)%pts.length])
+  if(i)shape.lineTo(...start);else shape.moveTo(...start)
+  if(r)shape.quadraticCurveTo(x,y,...toward(pts[(i+1)%pts.length]))
+ }
+ shape.closePath()
+ return shape
+}
+
+// The same developed sheet coordinates locate the paint, rubber seals,
+// lenses and window cutouts. Split triangles at each bend station so no
+// long triangle bridges a corner, even across an aperture or a bevel.
+function fold(start,radius,nose,lean=0){
+ const end=start+radius*pi/2,cuts=[]
+ for(const s of both)for(let j=0;j<=16;j++)cuts.push(s*(start+(end-start)*j/16))
+ cuts.sort((a,b)=>a-b)
+ function point(u,y,d=0){
+  const a=max(0,min(pi/2,(abs(u)-start)/radius))
+  return [sign(u)*(min(abs(u),start)+(radius-d)*sin(a)),y,
+   nose+radius-(radius-d)*cos(a)+max(0,abs(u)-end)+lean*(y-2.08)]
+ }
+ function bend(geo){
+  const {position:p,normal:n}=geo.attributes,positions=[],normals=[]
+  function emit(v){
+   const [u,y,d,nx,ny,nz]=v
+   const a=sign(u)*max(0,min(pi/2,(abs(u)-start)/radius))
+   const X=nx*cos(a)-nz*sin(a),Z=nx*sin(a)+nz*cos(a),Y=ny-lean*Z
+   const L=hypot(X,Y,Z)||1
+   positions.push(...point(u,y,d));normals.push(X/L,Y/L,Z/L)
+  }
+  function fan(poly){
+   for(let j=2;j<poly.length;j++){emit(poly[0]);emit(poly[j-1]);emit(poly[j])}
+  }
+  const vertex=i=>[p.getX(i),p.getY(i),p.getZ(i),n.getX(i),n.getY(i),n.getZ(i)]
+  for(let i=0;i<p.count;i+=3){
+   let poly=[vertex(i),vertex(i+1),vertex(i+2)]
+   const lo=min(poly[0][0],poly[1][0],poly[2][0]),hi=max(poly[0][0],poly[1][0],poly[2][0])
+   for(const cut of cuts){
+    if(cut<=lo||cut>=hi)continue
+    const left=[],right=[]
+    let a=poly[poly.length-1]
+    for(const b of poly){
+     if((a[0]-cut)*(b[0]-cut)<0){
+      const f=(cut-a[0])/(b[0]-a[0]),mid=a.map((v,k)=>v+(b[k]-v)*f)
+      left.push(mid);right.push(mid)
+     }
+     if(b[0]<=cut)left.push(b)
+     if(b[0]>=cut)right.push(b)
+     a=b
+    }
+    fan(left);poly=right
+   }
+   fan(poly)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+  g.setAttribute('uv',new T.BufferAttribute(new Float32Array(positions.length/3*2),2))
+  return g
+ }
+ function sheet(parent,m,pts,z,depth,round=.015,bevel=.004,holes=[]){
+  const contour=outline(pts,round)
+  for(const [hole,r] of holes)contour.holes.push(outline(hole,r))
+  const g=new T.ExtrudeGeometry(contour,{depth,steps:1,curveSegments:5,bevelEnabled:!!bevel,
+   bevelSegments:4,bevelSize:bevel,bevelThickness:bevel})
+  g.translate(0,0,z)
+  return mesh(parent,bend(g),m)
+ }
+ // A single optical surface avoids stacking transparent front/back faces.
+ function cover(parent,m,pts,z,r){
+  const g=new T.ShapeGeometry(outline(pts,r),8).toNonIndexed()
+  g.scale(1,1,-1)
+  const p=g.attributes.position
+  for(let i=0;i<p.count;i+=3){
+   const x=p.getX(i),y=p.getY(i)
+   p.setXY(i,p.getX(i+1),p.getY(i+1));p.setXY(i+1,x,y)
+  }
+  g.translate(0,0,z)
+  return mesh(parent,bend(g),m)
+ }
+ return {sheet,cover,point}
+}
+const bumper=fold(1.046,.159,-.089)
+const lower=fold(.955,.222,.036)
+const top=fold(.955,.222,.036,.228)
+const arcEnd=.955+.222*pi/2
+const sideU=(z,y)=>arcEnd+z-.258-.228*(y-2.08)
+const windowCoords=pts=>pts.map(([z,y])=>[sideU(z,y),y])
+const lamp=[[.777,.661],[1.007,.912],[1.053,.934],[1.233,.966],[1.226,.787],[1.171,.718],[1.066,.683],[.93,.658]]
+const port=[[.201,.844],[.684,.844],[.584,.73],[.21,.73]]
+const slot=[[.204,.681],[.541,.681],[.459,.588],[.206,.588]]
+const cornerVent=[[.392,1.114],[.771,1.114],[.753,1.014],[.387,1.014]]
+const fog=Array.from({length:48},(_,i)=>[1.122+.073*cos(i*pi/24),.58+.073*sin(i*pi/24)])
+
+// Each optical bowl has a stepped, faceted parabolic return around its bulb.
+// The outer clear cover and the indicator remain independent of the emitters.
+function bowl(p,t,s,quad,x,y){
+ const g=new T.BufferGeometry(),positions=[]
+ const at=(u,v)=>{
+  const mix=k=>(1-v)*(quad[0][k]*(1-u)+quad[1][k]*u)+v*(quad[3][k]*(1-u)+quad[2][k]*u)
+  return bumper.point(s*mix(0),mix(1),.022+.042*(1-(u-.5)**2*2-(v-.5)**2*2))
+ }
+ for(let i=0;i<10;i++)for(let j=0;j<6;j++){
+  const u=i/10,v=j/6,a=at(u,v),b=at(u+.1,v),c=at(u+.1,v+1/6),d=at(u,v+1/6)
+  for(const pt of s===1?[a,d,b,b,d,c]:[a,b,d,b,c,d])positions.push(...pt)
+ }
+ g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ g.setAttribute('uv',new T.BufferAttribute(new Float32Array(positions.length/3*2),2))
+ g.computeVertexNormals()
+ mesh(p,g,t.headReflector)
+ const bulb=group(p,...bumper.point(s*x,y,.036))
+ bulb.rotation.y=-s*max(0,(x-1.046)/.159)
+ cyl(bulb,steel,0,0,0,.019,.019,'z',24)
+ cyl(bulb,t.headEmitter,0,0,-.012,.013,.016,'z',20)
+ tor(bulb,bright,0,0,-.021,.013,.002,'z',28)
+}
+function headlamp(p,t,s){
+ const outline=flip(s,lamp)
+ bumper.sheet(p,shadow,scale(outline,1.04),.073,.013,.027)
+ bumper.sheet(p,nickel,scale(outline,.935),.066,.008,.023,.002)
+ bumper.sheet(p,graphite,outline,.003,.068,.023,.002,[[scale(outline,.942),.022]])
+ const hi=[[.97,.791],[1.105,.797],[1.135,.928],[1.035,.908]]
+ const lo=[[.824,.682],[.98,.683],[1.087,.783],[.922,.784]]
+ for(const [q,x,y] of [[hi,1.067,.849],[lo,.962,.73]]){
+  bowl(p,t,s,q,x,y)
+  path(p,bright,[...q,q[0]].map(([u,v])=>bumper.point(s*u,v,.018)),.004)
+ }
+ const corner=[[1.012,.688],[1.117,.717],[1.198,.799],[1.205,.941],[1.151,.933],[1.123,.799]]
+ bumper.sheet(p,bright,flip(s,corner),.032,.008,.011,.002)
+ for(let i=0;i<12;i++){
+  const u=1.067+i*.011
+  const y=.71+(u-1.067)*.56
+  line(p,i%2?nickel:chrome,bumper.point(s*u,y,.022),bumper.point(s*(u+.007),u<1.133?y+.023:.914,.022),.003)
+ }
+ path(p,chrome,[[.99,.681],[1.111,.793],[1.144,.929]].map(([u,v])=>bumper.point(s*u,v,.012)),.006)
+ bumper.sheet(p,t.flash[s],flip(s,[[1.109,.744],[1.159,.766],[1.187,.81],[1.133,.803]]),.012,.006,.012,.002)
+ bumper.cover(p,t.headGlass,scale(outline,.965),-.001,.023)
+ const pod=group(p,...bumper.point(s*1.122,.58,.009))
+ pod.rotation.y=-s*.478
+ cyl(pod,rubber,0,0,.016,.075,.053,'z',48)
+ tor(pod,graphite,0,0,-.011,.062,.009,'z',48)
+ cyl(pod,t.fogGlass,0,0,-.011,.054,.006,'z',48)
+ tor(pod,iron,0,0,-.014,.043,.002,'z',40)
+}
+export function eicherBumper(t,p){
+ const red=t.paint
+ box(p,shadow,0,.895,.329,2.16,.93,.582,.061)
+ box(p,black,0,.422,.213,2.287,.139,.512,.047)
+ const upper=pair([[.761,1.187],[.842,1.222],[1.57,1.257],[1.57,.985],[.813,.964],[.765,.948]])
+ const bottom=pair([[.761,.933],[.813,.95],[1.57,.971],[1.57,.494],[1.138,.473],[.45,.467]])
+ const high=[[rect(0,1.064,.712,.1),.045]],low=[],lamps=[]
+ for(const s of both){
+  high.push([flip(s,cornerVent),.036])
+  low.push([flip(s,port),.032],[flip(s,slot),.031])
+  lamps.push([flip(s,lamp),.025],[flip(s,fog),0])
+ }
+ bumper.sheet(p,red,upper,.002,.069,.019,.006,high)
+ bumper.sheet(p,red,bottom,0,.069,.024,.006,[...low,...lamps])
+ bumper.sheet(p,reveal,pair([[.79,1.012],[1.516,1.045],[1.516,.967],[1.22,.959],[.792,.934]]),.018,.053,.015)
+ for(const [hole,r] of [...high,...low]){
+  bumper.sheet(p,shadow,scale(hole,1.026),.059,.015,r,.002)
+ }
+ for(let i=-17;i<=17;i++)box(p,black,i*.044,.845,-.037,.006,.6,.009)
+ for(const s of both){
+  for(let [x,y] of [[.456,.638],[.489,1.062],[.616,1.062],[.528,.783]])cyl(p,iron,s*x,y,-.045,.013,.011,'z',8)
+  headlamp(p,t,s)
+ }
+ bumper.sheet(p,bright,pair([[.751,.917],[.693,.864]]),-.009,.011,.009,.002)
+ for(let i=-4;i<=4;i++)cyl(p,steel,i*.151,.891,-.102,.0035,.004,'z',10)
+ box(p,black,0,.702,-.098,.379,.112,.024,.009)
+ label(p,'WB 23 K 6048',0,.702,-.112,.36,.097,pi,'#151718','#ffc12b','bold 82px Arial')
+ for(const s of both){
+  box(p,black,s*.85,1.258,.29,.487,.15,.284,.031)
+  box(p,iron,s*.392,1.25,.06,.042,.146,.055)
+  cyl(p,steel,s*.39,1.251,.022,.012,.018,'z',12)
+ }
+ for(let j=-4;j<=4;j++)box(p,iron,0,1.25+j*.012,.044,1.49,.005,.019)
+ stepsAndArches(p,t)
+ halos(t,p)
+}
+
+function stepsAndArches(p,t){
+ const arch=[[.712,.476],[.729,1.02],[.945,1.249],[1.047,1.311],[1.941,1.311],[2.174,1.208],[2.238,.955],[2.249,.727],[2.135,.704],[2.082,.935],[1.893,1.123],[1.102,1.123],[.9,.93],[.855,.489]]
+ for(const s of both){
+  const x=s*1.101
+  const wing=outline(arch,.089)
+  const geo=new T.ExtrudeGeometry(wing,{depth:.26,bevelSegments:6,bevelSize:.025,bevelThickness:.025,curveSegments:9})
+  geo.translate(0,0,-.13);geo.rotateY(-pi/2)
+  mesh(p,geo,t.paint,x)
+  side(p,orange,[[.968,1.22],[1.077,1.263],[2.042,1.263],[2.098,1.222]],s*1.259,.006,.003)
+  box(p,rubber,x,1.168,1.48,.292,.11,.897,.046)
+  // Inboard wheel well and step return, behind the steering envelope.
+  side(p,black,[[.706,.54],[.706,1.354],[2.234,1.354],[2.234,.56],[2.067,.56],[1.96,.928],[1.798,1.055],[1.211,1.055],[.977,.874],[.903,.54]],s*.801,.058,.012)
+  box(p,shadow,s*1.01,1.306,1.468,.21,.126,1.851,.041)
+  box(p,t.paint,s*1.112,.916,.381,.151,.857,.083,.023)
+  box(p,t.paint,s*1.097,.919,.62,.09,.812,.41,.029)
+  box(p,rubber,x,.615,2.183,.26,.38,.054,.012)
+  box(p,reveal,s*.973,.906,.558,.222,.782,.483,.042)
+  box(p,t.paint,s*1.094,.494,.572,.251,.077,.392,.026)
+  for(let j=0;j<3;j++){
+   const y=.538+j*.271
+   box(p,black,s*1.128,y,.573,.227,.056,.388,.017)
+   box(p,iron,s*1.169,y+.023,.573,.159,.019,.373,.008)
+   for(let i=0;i<10;i++)box(p,rubber,s*1.178,y+.034,.416+i*.035,.135,.005,.012)
+  }
+ }
+}
+
+// The fixed bumper and sprung cab are separate rigid assemblies. Window
+// apertures go through the skin so the cockpit has real sightlines.
+function shell(p,t){
+ const paint=t.paint
+ const glass=t.glass=mat(0x12212b,.11,.31,{transparent:true,opacity:.79,side:T.DoubleSide,depthWrite:false})
+ glass.userData.glass=true
+ lower.sheet(p,paint,pair([[3.443,2.08],[3.443,1.43],[3.32,1.356],[1.96,1.356],[1.85,1.317],[.816,1.307]]),0,.069,.044,.006)
+ box(p,paint,0,1.561,1.273,2.238,.442,2.31,.073)
+ box(p,paint,0,2.26,2.397,2.351,1.751,.19,.085)
+ box(p,paint,0,1.916,.171,2.166,.316,.186,.032)
+ const wind=pair([[1.074,3.097],[1.133,2.137],[.78,2.121]])
+ const panes=[[wind,.066]]
+ for(const s of both){
+  const quarter=[[.306,2.134],[.53,3.088],[.743,3.088],[.737,2.157],[.63,2.127]]
+  const main=[[.775,2.182],[.781,3.088],[1.54,3.088],[1.662,3.015],[1.662,2.186]]
+  const berth=[[1.796,2.169],[1.796,3.045],[2.201,3.045],[2.289,2.932],[2.289,2.225],[2.202,2.154]]
+  for(const pts of [quarter,main,berth])panes.push([flip(s,windowCoords(pts)),.05])
+ }
+ top.sheet(p,paint,pair([[sideU(2.397,3.16),3.16],[sideU(2.397,2.08),2.08]]),0,.066,.019,.005,panes)
+ for(const [pts,r] of panes){
+  const outer=scale(pts,1.029),inner=scale(pts,.959)
+  top.sheet(p,black,outer,-.004,.051,r,.002,[[inner,r]])
+  top.cover(p,glass,pts,.004,r)
+ }
+ // Rolled roof with a transverse crown, rain gutters and pressed ribs.
+ roof(p,paint)
+ for(const s of both){
+  box(p,black,s*1.172,3.112,1.431,.032,.019,1.835,.008)
+  box(p,paint,s*1.182,3.137,1.431,.052,.031,1.852,.014)
+  box(p,iron,s*.878,3.295,.687,.087,.053,.15,.023)
+  box(p,white,s*.878,3.301,.633,.071,.047,.058,.019)
+ }
+ cyl(p,rubber,-.68,3.309,.774,.032,.041)
+ line(p,black,[-.68,3.316,.774],[-.68,3.575,.897],.005)
+}
+function roof(p,paint){
+ const coords=[],indices=[]
+ const corners=12,span=24,half=2*(corners+1)+span-1
+ // Sweep the eaves up to the crown. Each section has four radiused corners.
+ const crown=x=>.05*(1-(x/1.185)**2)
+ const ring=(inset,y)=>{
+  const w=1.185-inset,r=.206-inset,z0=.242+inset,z1=2.49-inset
+  const first=coords.length/3
+  for(let j=0;j<4;j++){
+   const cx=j===0||j===3?w-r:-w+r,cz=j<2?z1-r:z0+r
+   for(let i=0;i<=corners;i++){
+    const a=(j+i/corners)*pi/2,x=cx+r*cos(a)
+    coords.push(x,y+crown(x),cz+r*sin(a))
+   }
+   const s=j===0?-1:1
+   if(j%2===0)for(let i=1;i<span;i++){
+    const x=s*(w-r)*(2*i/span-1)
+    coords.push(x,y+crown(x),cz-s*r)
+   }
+  }
+  const n=coords.length/3-first
+  if(first)for(let i=0;i<n;i++){
+   const a=first+i,b=first+(i+1)%n
+   indices.push(a-n,a,b,b,b-n,a-n)
+  }
+  return first
+ }
+ ring(.04,3.061)
+ ring(.006,3.094)
+ for(let i=0;i<=10;i++){
+  const a=pi/2*i/10
+  ring(.147*(1-cos(a)),3.121+.141*sin(a))
+ }
+ // Join the two long runs across the top. Each corner is a quarter fan.
+ const k=ring(.174,3.265)
+ const left=k+corners+span,right=left+half
+ for(let j=0;j<span;j++){
+  const a=k+corners+j,b=right-j
+  indices.push(a,b,a+1,a+1,b,b-1)
+ }
+ for(const a of [right,left]){
+  const mid=coords.length/3,x=coords[a*3]
+  coords.push(x,3.265+crown(x),1.38)
+  for(let j=0;j<2*corners+1;j++){
+   const c=k+(a-k+j)%(2*half),d=k+(a-k+j+1)%(2*half)
+   indices.push(mid,d,c)
+  }
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(coords,3))
+ g.setAttribute('uv',new T.BufferAttribute(new Float32Array(coords.length/3*2),2))
+ g.setIndex(indices);g.computeVertexNormals()
+ mesh(p,g,paint)
+ for(let i=-4;i<=4;i++){
+  const x=i*.214
+  box(p,paint,x,3.268+crown(x),1.425,.092,.023,1.466,.011)
+ }
+}
+// Raised block lettering and the recessed grille below the service panel.
+function lettering(p){
+ const E=[[0,0],[0,10],[7,10],[7,8],[2,8],[2,6],[6,6],[6,4],[2,4],[2,2],[7,2],[7,0]]
+ const I=[[2.4,0],[2.4,10],[4.6,10],[4.6,0]]
+ const C=[[1,0],[0,1],[0,9],[1,10],[6,10],[7,9],[7,7],[5,7],[5,8],[2,8],[2,2],[5,2],[5,3],[7,3],[7,1],[6,0]]
+ const H=[[0,0],[0,10],[2,10],[2,6],[5,6],[5,10],[7,10],[7,0],[5,0],[5,4],[2,4],[2,0]]
+ const R=[[0,0],[0,10],[6,10],[7,9],[7,5],[5,4],[7,0],[4.6,0],[3,4],[2,4],[2,0]]
+ ;[E,I,C,H,E,R].forEach((glyph,i)=>{
+  const coords=pts=>pts.map(([x,y])=>[(2.5-i)*.14-(x-3.5)*.0095,1.508+y*.0095])
+  lower.sheet(p,bright,coords(glyph),-.11,.015,.003,.0015,i===5?[[coords(rect(3.5,7,3,2)),.002]]:[])
+ })
+}
+function face(p,t){
+ const bonnet=pair([[1.045,2.017],[1.016,1.847],[.795,1.491],[.723,1.341]])
+ lower.sheet(p,reveal,bonnet,-.012,.022,.048,.003)
+ lower.sheet(p,t.paint,scale(bonnet,.981),-.022,.024,.044,.006)
+ const grille=pair([[.702,1.821],[.759,1.852],[.963,1.869],[.81,1.614],[.606,1.535],[.542,1.386]])
+ lower.sheet(p,deep,grille,-.052,.046,.039,.009)
+ lower.sheet(p,graphite,scale(grille,.965),-.065,.038,.036,.008)
+ lower.sheet(p,shadow,pair([[.708,1.806],[.628,1.645]]),-.079,.021,.026,.003)
+ lower.sheet(p,satin,pair([[.684,1.793],[.623,1.665]]),-.086,.026,.013,.004)
+ lower.sheet(p,nickel,pair([[.692,1.813],[.682,1.798]]),-.089,.018,.004,.001)
+ lower.sheet(p,iron,pair([[.61,1.637],[.563,1.493]]),-.094,.036,.019,.004)
+ for(const s of both){
+  const vent=flip(s,[[.043,1.482],[.511,1.482],[.48,1.419],[.04,1.419]])
+  lower.sheet(p,shadow,vent,-.079,.022,.016,.003)
+  for(let j=0;j<10;j++)box(p,black,s*(.069+.044*j),1.447,-.045,.009,.043,.007)
+  lower.sheet(p,t.drl,flip(s,[[.789,1.424],[1.287,1.48],[1.287,1.429],[.755,1.37]]),-.012,.017,.006,.002)
+ }
+ lettering(p)
+ cyl(p,black,0,1.731,-.067,.093,.043,'z',48).scale.x*=1.31
+ tor(p,nickel,0,1.731,-.092,.086,.006,'z',54).scale.x=1.32
+ diskLogo(p,false,0,1.731,-.089,.113)
+ label(p,'Pro 6048 XP',-.804,1.941,-.001,.361,.086,pi,'#f5eeee','','italic bold 86px Arial')
+ label(p,'NON STOP',.826,1.941,-.001,.275,.076,pi)
+ for(const s of both){
+  const x=.497*s
+  box(p,black,x,2.043,-.001,.143,.056,.072,.017)
+  box(p,graphite,x,2.049,-.032,.114,.044,.027,.009)
+  const a=x+.248
+  cyl(p,black,a,2.071,.002,.029,.08,'z')
+  path(p,black,[[a,2.071,-.033],[a-.07,2.105,-.037],top.point(x-.023,2.209,-.069)],.011)
+  const blade=(u,d)=>top.point(x+u,2.203-u*.041,d)
+  line(p,black,blade(-.437,-.028),blade(.437,-.028),.011)
+  path(p,graphite,[blade(-.342,-.036),blade(-.191,-.059),blade(.172,-.059),blade(.342,-.036)],.009)
+ }
+}
+
+function doors(p,t){
+ t.mirrors=[]
+ for(const s of both){
+  const x=s*1.182
+  const seam=[[.281,2.079],[.516,3.115],[1.561,3.115],[1.697,3.051],[1.728,2.971],[1.728,1.672],[1.13,1.367],[.331,1.358],[.277,1.423],[.281,2.079]]
+  path(p,reveal,seam.map(([z,y])=>[x,y,z]),.006)
+  const stamp=[[.366,1.607],[.366,1.904],[.423,1.967],[1.529,1.967],[1.647,1.859],[1.626,1.724],[1.082,1.507],[.459,1.507]]
+  side(p,reveal,stamp,x,.008,.006)
+  side(p,t.paint,scale(stamp,.966),x+s*.001,.011,.008)
+  side(p,orange,[[.588,1.47],[1.129,1.47],[1.056,1.418],[.588,1.418]],x,.011,.003)
+  box(p,black,x+s*.012,1.826,1.566,.036,.089,.257,.025)
+  box(p,graphite,x+s*.043,1.84,1.564,.037,.041,.252,.013)
+  cyl(p,chrome,x+s*.028,1.748,1.663,.019,.025,'x')
+  cyl(p,black,x+s*.042,1.748,1.663,.009,.009,'x')
+  label(p,'E I C H E R',x+s*.019,1.888,1.166,.361,.089,s*pi/2)
+  box(p,black,x,1.444,.489,.063,.087,.168,.021)
+  box(p,t.flash[s],x+s*.035,1.444,.489,.034,.063,.137,.018)
+  box(p,black,s*1.15,2.477,2.402,.115,.941,.129,.045)
+  for(let i=0;i<18;i++)box(p,iron,s*1.205,2.116+i*.043,2.405,.011,.021,.097,.004)
+  decal(p,t.blinkGlow[s],s*1.24,1.444,.489,.413,.363,s*pi/2)
+  const u=s*1.407
+  box(p,black,x,2.063,.668,.088,.085,.167,.021)
+  box(p,black,x,3.112,.703,.069,.064,.131,.016)
+  path(p,black,[[x,3.125,.703],[s*1.36,3.139,.604],[u,3.125,.563],[u,3.093,.545],[u,2.126,.545],[u,2.09,.559],[s*1.361,2.063,.594],[x,2.063,.666]],.016)
+  for(const [y,h] of [[2.734,.454],[2.341,.259]]){
+   const g=group(p,u,y,.655);g.rotation.y=-s*.22
+   box(g,black,0,0,0,.261,h,.177,.048)
+   box(g,graphite,0,0,-.063,.218,h-.046,.073,.033)
+   cyl(g,black,0,0,-.112,.054,.051,'z',28)
+   cyl(g,iron,0,0,-.137,.026,.011,'z',20)
+   box(g,nickel,0,0,.093,.226,h-.043,.018,.008)
+   addMirror(t,g,s,h>.3?'rear':'wide',.222,h-.047,.106)
+  }
+ }
+}
+export function eicherCab(t,p){
+ shell(p,t)
+ face(p,t)
+ doors(p,t)
+}

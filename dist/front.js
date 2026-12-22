@@ -1,7 +1,7 @@
-import {pi,tau,both,mat,group,box,cyl,tor,line,path,panel,side,label,decal,canvas,black,rubber,iron,plastic,deep,rim,chrome,steel,white,lens,grille} from './parts.js'
+import {pi,both,mat,box,cyl,tor,line,path,panel,label,black,iron,plastic,deep,chrome,steel,lens,grille} from './parts.js'
 
 const alloy=mat(0xabb1b7,.28,.54),bezel=mat(0x1c2026,.29,.52),guard=mat(0x393e45,.42,.38)
-const lip=mat(0x6a1416,.4,.22), polished=mat(0xf1f6fa,.13,.64),shade=mat(0x485660,.25,.44)
+const polished=mat(0xf1f6fa,.13,.64),shade=mat(0x485660,.25,.44)
 const mirrorX=(s,xy)=>xy.map(([x,y])=>[s*x,y])
 function inset(points,f){
  let mx=0,my=0
@@ -13,10 +13,10 @@ function bolt(p,x,y,z,r=.012){
  cyl(p,alloy,x,y,z-.007,r,.012,'z',6)
  cyl(p,iron,x,y,z-.015,r*.43,.005,'z',6)
 }
-function plate(p,t,y,z){
+function plate(p,y,z){
  box(p,black,0,y,z,.496,.139,.029,.009)
  box(p,alloy,0,y,z-.015,.474,.124,.006)
- label(p,t.v?'WB 25 F 0411':'WB 23 K 6048',0,y,z-.021,.465,.117,pi,'#191a19','#ffc327','bold 89px Arial')
+ label(p,'WB 25 F 0411',0,y,z-.021,.465,.117,pi,'#191a19','#ffc327','bold 89px Arial')
  for(let s of both)bolt(p,s*.222,y+.002,z-.023,.006)
 }
 function projector(p,m,x,y,z,r){
@@ -27,64 +27,6 @@ function projector(p,m,x,y,z,r){
  cyl(p,m,x,y,z-.026,r*.565,.012,'z',22,r*.64)
  tor(p,chrome,x,y,z-.031,r*.58,.0026,'z',18)
  box(p,lens,x+.009,y+r*.284,z-.034,r*.42,.006,.002)
-}
-function vent(p,points,z,m=lip){
- panel(p,m,points,z,.013,false,.006)
- let pts=inset(points,.949)
- panel(p,deep,pts,z-.012,.006,false,.004)
- let left=Math.min(...pts.map(a=>a[0])),right=Math.max(...pts.map(a=>a[0]))
- let y=pts.reduce((a,b)=>a+b[1]/pts.length,0)
- for(let i=left+.09;i<right-.081;i+=.059)box(p,black,i,y,z-.018,.012,.073,.006)
- box(p,iron,(left+right)/2,y-.009,z-.021,(right-left)*.74,.008,.007)
-}
-export function eicher(p,t){
- const m=t.paint
- // Swept body-coloured fairing with three upper vents and two split rows below.
- box(p,black,0,.465,.235,2.287,.133,.472,.029)
- box(p,m,0,.799,.226,2.382,.549,.476,.047)
- box(p,m,0,1.183,.266,2.434,.208,.554,.039)
- box(p,black,0,1.305,.279,2.196,.083,.37)
- box(p,bezel,0,1.065,.158,2.351,.033,.338,.011)
- for(let i=-4;i<=4;i++)box(p,iron,i*.186,1.31,.074,.035,.083,.077)
- for(let x of [-.562,0,.562]){
-  let w=x===0?.333:.184
-  vent(p,[[x-w,1.233],[x+w,1.233],[x+w-.017,1.136],[x+w-.041,1.12],[x-w+.044,1.12],[x-w+.02,1.139]],-.022)
- }
- panel(p,lip,[[-.792,1.044],[.792,1.044],[.728,.957],[-.728,.957]],-.023,.016)
- panel(p,polished,[[-.77,1.033],[.77,1.033],[.724,.966],[-.724,.966]],-.037,.011,false,.004)
- box(p,alloy,0,.976,-.045,1.438,.018,.011)
- for(let s of both){
-  const sym=(xy)=>mirrorX(s,xy)
-  vent(p,sym([[.196,.931],[.692,.931],[.61,.803],[.222,.803],[.187,.845]]),-.033)
-  vent(p,sym([[.169,.736],[.568,.736],[.485,.602],[.222,.602],[.178,.656]]),-.03)
-  box(p,m,s*.517,.773,-.029,.577,.041,.037,.009)
-  for(let y of [.594,.751,.936])bolt(p,s*.133,y,-.043,.008)
-  // Sealed headlamp cassette, mirrored reflector facets and amber corner strip.
-  const xy=sym([[.744,.667],[.948,.961],[1.151,1.014],[1.156,.747],[1.093,.679]])
-  panel(p,lip,xy,-.03,.048,false,.011)
-  panel(p,black,inset(xy,.957),-.061,.018,false,.006)
-  panel(p,polished,inset(xy,.88),-.078,.018,false,.004)
-  panel(p,steel,inset(xy,.792),-.092,.008)
-  for(let j=0;j<5;j++){
-   let x=1.024+.022*j
-   line(p,alloy,[x*s,.729,-.099],[(x+.016)*s,.936+.006*j,-.099],.004)
-  }
-  line(p,polished,[s*.815,.703,-.104],[s*.969,.925,-.104],.011)
-  projector(p,t.headGlass,s*1.038,.865,-.113,.082)
-  projector(p,t.headGlass,s*.931,.765,-.11,.052)
-  let flash=t.flash[s]
-  panel(p,flash,sym([[1.015,.709],[1.103,.725],[1.129,.754],[1.129,.795],[1.058,.781]]),-.113,.016,false,.004)
-  for(let x of [1.069,1.094,1.115])box(p,flash,s*x,.754,-.127,.012,.04,.011)
-  cyl(p,lip,s*1.064,.592,-.018,.098,.056,'z',32)
-  cyl(p,black,s*1.064,.592,-.047,.085,.043,'z',32)
-  projector(p,t.fogGlass,s*1.064,.592,-.075,.058)
-  box(p,iron,s*.731,.455,-.003,.331,.037,.079,.01)
-  for(let k=0;k<3;k++)box(p,black,s*(.635+.09*k),.454,-.044,.036,.018,.008)
-  box(p,rubber,s*1.199,.997,.233,.038,.013,.427)
-  box(p,flash,s*1.197,.85,.127,.033,.065,.152,.015)
- }
- box(p,m,0,.774,-.064,.287,.364,.047,.008)
- plate(p,t,.78,-.106)
 }
 export function volvo(p,t){
  const m=t.paint
@@ -134,5 +76,5 @@ export function volvo(p,t){
   for(let j=0;j<2;j++)bolt(p,s*(1.18-j*.202),.673,-.1,.01)
   box(p,t.flash[s],s*1.252,1.147,.273,.02,.067,.166,.009)
  }
- plate(p,t,.855,-.218)
+ plate(p,.855,-.218)
 }

@@ -1,30 +1,29 @@
-import {eicher,volvo} from './front.js'
+import {eicherBumper,eicherCab} from './eicher.js'
+import {volvo} from './front.js'
 import {addMirror,auxiliaryMirrors} from './mirrors.js'
 import {halos} from './lights.js'
-import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,panel,side,label,decal,bake,black,rubber,iron,plastic,deep,rim,chrome,steel,orange,white,lens,red,diskLogo,grille} from './parts.js'
-const foil=mat(0xc2d1dd,.12,.65),light=mat(0xeaf8ff,.23,.27,{emissive:0x8799a4}), graphite=mat(0x20242b,.37,.38),darkGrey=mat(0x101319,.38,.04)
+import {T,pi,both,V,mat,group,box,cyl,line,path,panel,side,label,black,rubber,iron,plastic,deep,rim,chrome,steel,diskLogo,grille} from './parts.js'
+const foil=mat(0xc2d1dd,.12,.65),graphite=mat(0x20242b,.37,.38),darkGrey=mat(0x101319,.38,.04)
 export function bumper(t,p){
-let {v,paint:m}=t
+if(!t.v)return eicherBumper(t,p)
 box(p,deep,0,1.134,.491,2.19,.72,.62,.09)
 box(p,black,0,.539,.394,2.274,.211,.74,.061)
 box(p,black,0,.954,.73,1.845,.559,.612,.074)
 box(p,iron,0,.542,.71,1.425,.182,.657,.035)
 for(let s of both)box(p,rubber,s*.994,.983,1.439,.349,.194,.973,.072)
-if(v)volvo(p,t)
-else eicher(p,t)
+volvo(p,t)
 halos(t,p)
 for(let s of both){
 let f=[[.736,.56],[.758,.979],[1.04,1.251],[1.877,1.251],[2.176,.982],[2.215,.676],[2.113,.655],[2.025,.973],[1.81,1.14],[1.132,1.14],[.91,.933],[.844,.56]]
-side(p,v?iron:m,f,s*1.099,.304,.021)
-if(!v)side(p,orange,[[.951,1.155],[1.047,1.24],[1.862,1.24],[1.963,1.155]],s*1.264,.009)
+side(p,iron,f,s*1.099,.304,.021)
 box(p,deep,s*1.051,.851,.48,.213,.71,.532)
 for(let j=0;j<3;j++){box(p,iron,s*1.115,.482+j*.268,.529,.243,.073,.519,.01)
 box(p,steel,s*1.223,.501+j*.268,.529,.038,.034,.49)
 for(let z=.322;z<.771;z+=.055)box(p,black,s*1.244,.5+j*.268,z,.006,.017,.028)}
 }}
 export function exterior(t,p){
-const {v,paint:m}=t
-let W=v?1.237:1.16,H=v?3.328:3.268,back=v?2.367:2.488
+if(!t.v)return eicherCab(t,p)
+const m=t.paint,W=1.237,H=3.328,back=2.367
 let glass=t.glass=mat(0x354654,.13,.34,{transparent:true,opacity:.64,side:T.DoubleSide,depthWrite:false})
 glass.userData.glass=true
 box(p,m,0,1.589,1.251,W*2,.463,2.322,.059)
@@ -32,7 +31,7 @@ box(p,m,0,1.899,.221,W*2,.466,.265,.052)
 for(let s of both)box(p,m,s*(W-.056),1.936,1.338,.112,.447,back-.267,.026)
 box(p,m,0,1.934,back-.133,W*2,.43,.182,.034)
 t.mirrors=[]
-if(v)auxiliaryMirrors(t,p)
+auxiliaryMirrors(t,p)
 box(p,m,0,1.427,1.597,W*2,.364,back-1.597,.064)
 box(p,m,0,2.563,back-.086,W*2,1.352,.171,.046)
 box(p,m,0,H-.098,(back+.32)/2,W*2,.202,back-.27,.085)
@@ -44,7 +43,6 @@ wind(glass,2.599,.221,2*W-.126,1.077,.012,0)
 wind(black,2.104,.089,2*W-.098,.088,.049,.019)
 wind(black,3.087,.323,2*W-.109,.073,.071,.017)
 wind(darkGrey,2.043,.075,2*W-.156,.065,.077,.019)
-if(v){
 wind(graphite,3.122,.205,2.488,.159,.342,.034)
 wind(steel,3.123,.022,2.375,.046,.011)
 for(let x of [-1.083,-.233,0,.233,1.083])box(p,t.drl,x,3.219,.205,.086,.049,.143,.012)
@@ -58,20 +56,6 @@ box(p,iron,0,1.464,.07,1.89,.232,.144,.048)
 grille(p,0,1.461,-.008,1.16,.139)
 label(p,'V O L V O',.756,1.483,-.017,.293,.079,pi)
 label(p,'FMX',-.759,1.483,-.016,.233,.102,pi,'#efefef','','italic bold 86px Arial')
-}else{
-let shape=[[-1.017,1.872],[1.017,1.872],[.866,1.609],[.657,1.534],[.571,1.412],[-.571,1.412],[-.657,1.534],[-.866,1.609]]
-panel(p,black,shape,.073,.073,false,.009)
-panel(p,iron,[[-.723,1.834],[.723,1.834],[.62,1.673],[-.62,1.673]],.021,.022)
-for(let s of both){
-for(let j=0;j<4;j++)line(p,plastic,[s*(.669+j*.023),1.615+j*.072,.018],[s*(.838+j*.04),1.653+j*.072,.018],.027,.022)
-line(p,white,[s*.839,1.451,.061],[s*1.135,1.489,.069],.034,.018)
-}
-diskLogo(p,false,0,1.751,-.029,.127)
-label(p,'E I C H E R',0,1.573,.003,1.014,.164,pi)
-label(p,'Pro 6048 XP',-.827,1.966,.061,.455,.101,pi,'#ffffff','','italic bold 86px Arial')
-label(p,'NON STOP',.854,1.957,.062,.29,.077,pi)
-for(let x of [-.41,-.17,.17,.41])box(p,steel,x,1.46,.029,.151,.021,.03)
-}
 for(let s of both){
 const x=s*W
 // Swept A-pillar, split door surround and quarter light.
@@ -88,8 +72,9 @@ side(p,m,[[.228,1.48],[.846,1.482],[1.044,1.352],[1.726,1.352],[1.84,1.492],[1.8
 box(p,deep,x+s*.016,1.839,1.581,.058,.103,.272,.022)
 box(p,plastic,x+s*.045,1.85,1.589,.043,.046,.241,.018)
 cyl(p,rim,x+s*.069,1.835,1.668,.013,.018,'x')
-label(p,v?'460':'E I C H E R',x+s*.022,1.893,v?2.062:.953,v?.289:.433,.095,s*pi/2,v?'#262c32':'white')
-if(v){label(p,'D 1 1',x+s*.023,1.786,2.061,.223,.074,s*pi/2,'#21272b');box(p,black,x,3.181,1.924,.104,.173,.753,.039)}
+label(p,'460',x+s*.022,1.893,2.062,.289,.095,s*pi/2,'#262c32')
+label(p,'D 1 1',x+s*.023,1.786,2.061,.223,.074,s*pi/2,'#21272b')
+box(p,black,x,3.181,1.924,.104,.173,.753,.039)
 box(p,black,x,1.473,.397,.065,.084,.172,.012)
 box(p,t.flash[s],x+s*.036,1.473,.397,.047,.055,.128,.008)
 // Exterior mirrors and support tubes

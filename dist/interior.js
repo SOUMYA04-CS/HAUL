@@ -87,7 +87,8 @@ box(g,rubber,x,1.924,.998,.092,.159,.043,.008).rotation.x=-.39
 for(let y=0;y<4;y++)box(g,iron,x,1.897+y*.027,1.032-y*.009,.082,.006,.01)}
 
 box(g,v?vinyl:pearl,0,2.616,v?2.175:2.297,2.226,1.22,.067)
-box(g,pearl,0,3.118,1.307,2.272,.084,1.937)
+// Set the headliner inside the rolled front corners of the Eicher roof.
+box(g,pearl,0,3.118,v?1.307:1.337,2.272,.084,v?1.937:1.877,v?0:.036)
 box(g,main,0,3.02,.569,2.223,.156,.464,.052)
 box(g,vinyl,0,2.975,.51,.472,.07,.193,.021)
 for(let s of both){

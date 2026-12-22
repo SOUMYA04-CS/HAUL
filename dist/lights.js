@@ -23,15 +23,17 @@ export function lamps(t){
  let warm=t.v?0xe5f6ff:0xffe6ad
  t.headlights=false;t.signal=0;t.phase=0;t.turned=false
  t.headGlass=bulb(0x8396a3,warm,warm,2.3)
- if(t.v){
-  // Keep the cover clear while the lamps behind it light up.
-  Object.assign(t.headGlass,{transparent:true,opacity:.24,depthWrite:false,roughness:.095,metalness:.08})
-  if(t.fmx){
-   t.headGlass.userData.power=.15
-   t.headReflector=bulb(0xc0cbd1,warm,warm,2.5)
-  }
+ // Keep the cover clear while the lamps behind it light up.
+ Object.assign(t.headGlass,{transparent:true,opacity:.24,depthWrite:false,roughness:.095,metalness:.08})
+ if(!t.v){
+  t.headGlass.userData.power=.08
+  t.headReflector=bulb(0xd4dadf,0xffefd0,warm,1.35)
+  t.headEmitter=bulb(0xfff6da,0xfff8e2,warm,3)
+ }else if(t.fmx){
+  t.headGlass.userData.power=.15
+  t.headReflector=bulb(0xc0cbd1,warm,warm,2.5)
  }
- t.fogGlass=bulb(0x758695,0xffecbf,0xffe1a1,1.1)
+ t.fogGlass=bulb(t.v?0x758695:0x20242a,0xffecbf,0xffe1a1,1.1)
  t.drl=bulb(0xb0bdc8,0xe9faff,0xe1f6ff,1.65)
  t.tail=bulb(0x87131a,0xf52816,0xc80905,.52)
  t.flash={};t.blinkGlow={};t.glow=glow(t.v?'201,233,255':'255,220,148')
@@ -46,10 +48,13 @@ export function halos(t,p,cab=p){
    decal(cab,t.glow,s*1.034,.90,.057,.69,.58,pi-s*.50)
    decal(cab,t.blinkGlow[s],s*1.08,1.176,.094,.42,.34,pi-s*.50)
    decal(cab,t.blinkGlow[s],s*1.268,1.065,.557,.34,.27,s*pi/2)
+  }else if(t.v){
+   decal(p,t.glow,s*1.088,1.064,-.213,.822,.748,pi)
+   decal(p,t.blinkGlow[s],s*1.097,1.192,-.21,.574,.478,pi)
+   decal(p,t.blinkGlow[s],s*1.278,1.147,.273,.413,.363,s*pi/2)
   }else{
-   decal(p,t.glow,s*(t.v?1.088:1.038),t.v?1.064:.865,t.v?-.213:-.167,.822,.748,pi)
-   decal(p,t.blinkGlow[s],s*(t.v?1.097:1.077),t.v?1.192:.749,t.v?-.21:-.164,.574,.478,pi)
-   decal(p,t.blinkGlow[s],s*1.278,t.v?1.147:.85,t.v?.273:.127,.413,.363,s*pi/2)
+   decal(p,t.glow,s*1.006,.803,-.109,.822,.748,pi)
+   decal(p,t.blinkGlow[s],s*1.151,.778,-.074,.342,.293,pi-s*.58)
   }
   decal(p,t.blinkGlow[s],s*1.036,.919,t.L-.007,.61,.54)
   // Side repeater on the underrun guard.
@@ -74,6 +79,7 @@ export function syncLights(t,now){
  if(t.flags===bit)return false
  t.flags=bit
  for(let m of [t.headGlass,t.fogGlass,t.drl,t.tail])power(m,t.headlights)
+ if(t.headEmitter)power(t.headEmitter,t.headlights)
  if(t.headReflector)power(t.headReflector,t.headlights)
  t.glow.visible=t.headlights
  for(let s of both){

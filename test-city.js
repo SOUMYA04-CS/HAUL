@@ -450,6 +450,32 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
    if(w.i)assert(w.guard.children.some(o=>o.geometry===fmx['guard'+w.i+(w.s<0?'L':'R')]))
   }
  }else {exterior(t,skin);bake(skin)}
+ if(!v){
+  assert(t.headGlass.transparent&&!t.headGlass.depthWrite&&t.headGlass.opacity>0&&t.headGlass.opacity<.5)
+  assert(skin.children.some(o=>o.material===t.glass))
+  assert(!skin.children.some(o=>o.material===t.headGlass))
+  for(const obj of [...base.children,...skin.children]){
+   for(const key of ['position','normal'])assert(obj.geometry.attributes[key].array.every(Number.isFinite))
+  }
+  // Trace the high and low beams on both sides. A paint layer or grille
+  // crossing the aperture must fail even when the lens is transparent.
+  base.updateWorldMatrix(true,true)
+  for(const s of [-1,1])for(const [x,y] of [[.89,.721],[1.035,.855]]){
+   const start=base.localToWorld(new T.Vector3(s*x,y,-.35))
+   const ray=new T.Raycaster(start,new T.Vector3(0,0,1),0,.45)
+   const hits=ray.intersectObject(base).filter(h=>!h.object.material.isMeshBasicMaterial)
+   assert.equal(hits[0]?.object.material===t.headGlass,true,'Missing Eicher lens')
+   assert.equal(hits[1]?.object.material===t.headReflector,true,'Eicher reflector obscured')
+  }
+  t.headlights=true;syncLights(t,0)
+  assert(t.headEmitter.emissiveIntensity>t.headReflector.emissiveIntensity&&t.headReflector.emissiveIntensity>1)
+  assert(t.headGlass.emissiveIntensity<.1&&!t.flash[1].emissiveIntensity)
+  t.headlights=false;t.signal=-1;syncLights(t,0)
+  assert(!t.headEmitter.emissiveIntensity&&!t.headReflector.emissiveIntensity)
+  assert(t.flash[-1].emissiveIntensity&&!t.flash[1].emissiveIntensity)
+  t.signal=0;syncLights(t,0)
+  console.log('Eicher high and low beam apertures, clear lenses and independent indicators passed')
+ }
  interior(t,cab)
  assert.equal(t.mirrors.length,v?7:4)
  if(v)assert(t.mirrors.find(m=>m.kind==='front').center.x>.6,'Mirror belongs on driver’s right')
@@ -464,11 +490,7 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
    assert(kerb.target.y===0&&kerb.target.x*s>1.3&&kerb.target.z<2)
   }
  }
- if(parts){
-  const {createMirrorRenderer}=await import('./dist/mirrors.js')
-  const front=t.mirrors.find(m=>m.kind==='front')
-  assert(front.target.z<0&&front.target.y===0)
-  t.inside=cab
+ if(!v||parts){
   t.glass.visible=false
   cab.updateWorldMatrix(true,true)
   const eye=cab.localToWorld(new T.Vector3(.598,2.704,1.809))
@@ -479,6 +501,13 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
     'Blocked driver sightline to '+m.s+' '+m.kind)
   }
   t.glass.visible=true
+ }
+ if(parts){
+  const {createMirrorRenderer}=await import('./dist/mirrors.js')
+  const front=t.mirrors.find(m=>m.kind==='front')
+  assert(front.target.z<0&&front.target.y===0)
+  t.inside=cab
+  const eye=cab.localToWorld(new T.Vector3(.598,2.704,1.809))
   const driver=new T.PerspectiveCamera(79,1.85,.025,500)
   driver.position.copy(eye);driver.rotateX(-.358);driver.updateMatrixWorld()
   const views=[],output={width:900,height:460}

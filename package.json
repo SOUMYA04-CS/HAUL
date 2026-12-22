@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "python3 -m http.server 8080 --directory dist",
-    "test": "node check.js && node test-road.js && node test-city.js && node test-missions.js && node test-camera.js"
+    "test": "node check.js && node test-telemetry.js && node test-road.js && node test-city.js && node test-missions.js && node test-camera.js"
   },
   "dependencies": {
     "three": "0.170.0",

@@ -1,3 +1,4 @@
+import {fuelText,temperature} from './telemetry.js'
 import {advanceTipper,resetTipper,maxTip} from './tipper.js'
 import {createMirrorRenderer} from './mirrors.js'
 import {createSkids} from './skid.js'
@@ -218,6 +219,7 @@ function startEngine(){
  notice(gameConnected?'RT to drive · X / A to shift':matchMedia('(pointer:coarse)').matches?'Drive to leave · − / + to shift':'W to drive · J / K to shift')
 }
 function toggleAuto(){
+ if(truck.ignition==='empty'){resetBoth();return}
  if(truck.ignition!=='running'){startEngine();return}
  if(mode==='flat')return
  if(truck.auto||truck.ride?.auto){
@@ -278,6 +280,8 @@ if(abs(truck.speed)>.02||truck.run){notice('Stop before shifting');return}
 truck.guided=false;truck.auto=0;truck.dir*=-1;truck.gear=1;dirty=true;notice(truck.dir<0?'Reverse selected':'Drive selected')
 }
 function toggleHUD(){
+ showTelemetry(false)
+
  const hide=document.body.classList.toggle('minimal')
  const label=hide?'Show interface':'Hide interface'
  $('hideUI').title=label+' (H)'
@@ -303,6 +307,7 @@ function toggleNeutral(){
 function toggleTipper(){
  if(!truck.v){
   if(truck.ignition!=='running'){notice('Start the engine first');return}
+  if(abs(truck.speed)>.05){notice('Stop before changing cargo');return}
   const steps=[0,8000,16000,24000]
   const next=steps[(steps.indexOf(truck.payload??16000)+1)%steps.length]
   setLoad(truck,next)
@@ -318,7 +323,14 @@ function toggleTipper(){
  notice(raising?'Raising hydraulic tipper':'Lowering hydraulic tipper')
  dirty=true;hud()
 }
-const actions={KeyH:toggleHUD,KeyG:()=>{if(mode==='town')navigation.toggle()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyU:toggleTipper,KeyE:startEngine,KeyP:toggleAuto,KeyT:()=>surface(mode==='town'?'lane':mode==='lane'?'flat':'town'),KeyF:inspect,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),KeyB:()=>togglePanel()}
+function showTelemetry(open=$('telemetry').hidden){
+ $('telemetry').hidden=!open
+ $('telemetryBtn').setAttribute('aria-expanded',open)
+ dirty=true
+}
+$('closeTelemetry').onclick=()=>showTelemetry(false)
+$('telemetryBtn').onclick=()=>showTelemetry()
+const actions={KeyI:()=>showTelemetry(),KeyH:toggleHUD,KeyG:()=>{if(mode==='town')navigation.toggle()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyU:toggleTipper,KeyE:startEngine,KeyP:toggleAuto,KeyT:()=>surface(mode==='town'?'lane':mode==='lane'?'flat':'town'),KeyF:inspect,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),KeyB:()=>togglePanel()}
 function help(){if(!$('guide').open){clear();$('guide').showModal()}}
 $('info').onclick=help
 $('guide').querySelector('.close').onclick=()=>$('guide').close()
@@ -374,7 +386,7 @@ addEventListener('blur',clear)
 document.addEventListener('visibilitychange',()=>{clear();time=performance.now();visible=!document.hidden;dirty=true})
 addEventListener('keydown',e=>{
 if($('guide').open||e.ctrlKey||e.metaKey||e.altKey)return
-if(e.code==='Escape')closePanel()
+if(e.code==='Escape'){closePanel();showTelemetry(false)}
 if(e.code==='Space'||e.key.startsWith('Arrow'))e.preventDefault()
 steerKeys[e.code]=1;if(!e.repeat)actions[e.code]?.()
 })
@@ -396,9 +408,12 @@ else{pan-=dx*.006;alt=clamp(alt+dy*.005,camMode===1?.12:.012,1.45)}
 dirty=true}
 canvas.onpointerup=e=>{
 pointers.delete(e.pointerId)
-if(moved<5&&camMode===2&&mode==='town'&&!pointers.size){
+if(moved<5&&camMode===2&&!pointers.size){
  const pointer=new T.Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight)
- if(navigation.tap(truck,camera,pointer))dirty=true
+ if(mode==='town'&&navigation.tap(truck,camera,pointer)){dirty=true;return}
+ const ray=new T.Raycaster()
+ ray.setFromCamera(pointer,camera)
+ if(ray.intersectObjects([truck.cluster,truck.tyreScreen]).length)showTelemetry()
 }
 if(moved<5&&camMode===0&&!focus&&mode==='flat'){
 let ray=new T.Raycaster;ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},camera)
@@ -420,7 +435,7 @@ function audio(){
  notice(a.on?'Engine sound on':'Engine sound off')
 }
 function sound(){
- if(audioKit?.on)audioKit.update(truck,camMode===2,truck.ignition!=='off'&&visible&&!$('guide').open)
+ if(audioKit?.on)audioKit.update(truck,camMode===2,truck.ignition!=='off'&&truck.ignition!=='empty'&&visible&&!$('guide').open)
 }
 function gamepad(){
 let g;try{g=Array.from(navigator.getGamepads?.()||[]).find(x=>x?.connected)}catch{}
@@ -480,14 +495,24 @@ let t=truck;readings(t);job.draw(t,mode)
  }
 $('speed').textContent=round(abs(t.speed)*3.6);$('gear').textContent=displayGear(t)
 $('direction').textContent=t.dir<0?'M1':'R'
- const cap=t.fuelCap||(t.v?290:350),fuel=clamp(t.fuel??30,0,cap),temp=clamp(t.temp??32,20,115),air=clamp(t.air??8.2,0,10)
- const fuelCol=fuel<20?'#d93829':fuel<45?'#e69500':'#149f8a'
- const tempCol=temp>103?'#d93829':temp>96?'#e69500':temp<65?'#3b82f6':'#149f8a'
- const airCol=air<5.5?'#d93829':air<7?'#e69500':'#149f8a'
- $('fuelBar').style.width=(fuel/cap*100)+'%';$('fuelBar').style.background=fuelCol;$('fuelVal').textContent=fuel.toFixed(1)+' L'
- $('fuelVal').title=`${fuel.toFixed(1)} / ${cap} L · ${t.kmpl||(t.v?2.75:3.5)} km/L`
- $('tempBar').style.width=clamp((temp-20)/95*100,0,100)+'%';$('tempBar').style.background=tempCol;$('tempVal').textContent=round(temp)+'°'
- $('airBar').style.width=air*10+'%';$('airBar').style.background=airCol;$('airVal').textContent=air.toFixed(1)
+ const fuel=fuelText(t)+' / '+t.fuelCap+' L',coolant=temperature(t)
+ const color=t.fuel<10?'#d93829':t.fuel<45?'#e69500':'#149f8a'
+ const fill=t.fuel/t.fuelCap*100+'%'
+ $('fuelBar').style.width=fill;$('fuelBar').style.background=color
+ $('fuelVal').textContent=fuel;$('tempVal').textContent=coolant
+ $('tyreVal').textContent=Math.min(...t.tyres.flat().map(r=>r.bar)).toFixed(1)+' bar'
+ if(!$('telemetry').hidden){
+  $('truckName').textContent=t.v?'Volvo FMX D11':'Eicher Pro 6048 XP'
+  $('diesel').textContent=fuel;$('coolant').textContent=coolant
+  $('brakeAir').textContent=t.air.toFixed(1)+' bar'
+  $('fuelFill').style.width=fill;$('fuelFill').style.background=color
+  const canvas=$('pressures'),version=t.tyreScreen.material.map.version
+  if(canvas.dataset.version!==idx+'-'+version){
+   canvas.getContext('2d').drawImage(t.pressureCanvas,0,0)
+   canvas.dataset.version=idx+'-'+version
+   canvas.setAttribute('aria-label',t.tyres.map((row,i)=>'Axle '+(i+1)+' left to right '+row.map(r=>r.bar.toFixed(1)).join(', ')+' bar').join('. '))
+  }
+ }
 ticks.forEach((p,i)=>p.setAttribute('stroke',i<t.rpm/40?'#f25821':i>53?'#e9a58d':'#99a5af'))
 for(let [id,on,lit] of [['left',t.signal===-1,t.flags&1],['right',t.signal===1,t.flags&2],['hazard',t.signal===2,t.signal===2&&(t.flags&1)],['lamps',t.headlights,t.headlights]]){
  let b=$(id);b.setAttribute('aria-pressed',!!on);b.classList.toggle('lit',!!lit)
@@ -521,13 +546,15 @@ if(t.ignition==='off'&&control.gas&&!t.prompted){notice('Start the engine first'
 if(!control.gas)t.prompted=false
 let x=t.x,z=t.z,yaw=t.yaw,old=t.result
 control=before(t,control)
+const hadFuel=t.fuel>0
 advance(t,control,dt)
+if(hadFuel&&!t.fuel)notice('Out of fuel · Reset for 30 L')
 let warning=move(t,{x,z,yaw},dt)
 if(warning){notice(warning);job.hit()}
 tyreTracks.update(t,mode)
 if(mode==='town')job.update(t,dt);else job.cancel('Job cancelled: left Burdwan')
 if(mode==='town'&&$('destination').value==='garage'&&!t.guided&&t.z<=0)$('destination').value='45'
-advance(other,{gas:0,brake:0,steer:0},dt)
+if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt)
  for(let u of trucks){
   u.lever.update(dt)
   if(u.updateTipper){
@@ -542,7 +569,10 @@ advance(other,{gas:0,brake:0,steer:0},dt)
  settleGrip(t);Object.assign(t,{x,z,yaw,speed:0,travel:0,run:null,record:null,pedal:0});notice('Truck contact · Q to shift or R to reset')}
  skids.update(t,mode)
  }
- function loop(now){
+function idleReadout(t){
+ return [fuelText(t),temperature(t),t.air.toFixed(1),t.tyreScreen.material.map.version].join()
+}
+function loop(now){
  let delta=clamp((now-time)/1000,0,renderer.gpu?.12:.285);time=now
  gamepad()
  let i=input(),t=truck,other=trucks[1-idx]
@@ -551,12 +581,18 @@ advance(other,{gas:0,brake:0,steer:0},dt)
  const tipping=trucks.some(u=>u.updateTipper&&(u.tipGoal!==u.tip||u.gateMoving))
  const lifting=trucks.some(u=>u.updateLiftAxle&&abs((u.liftGoal||0)-(u.lift||0))>1e-4)
  if(mode==='town'||tipping||lifting||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||t.lever.moving||other.lever.moving||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true
+// Simulate idle on quiet pads without forcing continuous 3D redraws.
+accum+=delta
+const old=!dirty&&idleReadout(t)
+while(accum>=1/120){simulate(1/120,i);accum-=1/120}
+if(!dirty){
+ t.pressureUpdate()
+ dirty=old!==idleReadout(t)
+}
 if(dirty){
 if(!renderer.gpu&&(mode==='town'||t.speed||t.run||i.gas||i.brake||i.steer||pointers.size||abs(t.dipVel)>.001)){
 if(!quick){quick=true;resize()}
 clearTimeout(settle);settle=setTimeout(()=>{quick=false;resize()},290)}
-accum+=delta
-while(accum>=1/120){simulate(1/120,i);accum-=1/120}
 for(let u of trucks)syncLights(u,now)
 trucks.forEach(pose);render();hud()}
 }

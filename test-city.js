@@ -77,6 +77,23 @@ city.root.traverse(o=>{
 assert.equal(roadIntrusions,0,'Found '+roadIntrusions+' mesh vertices intruding into curved city loop road')
 console.log('City curve kerb and farm-field clearance passed')
 console.log('Link road and market clearance passed')
+// Respawning traffic must wait for an occupied entry, then continue once clear.
+{
+ const {truckBody,intersects}=await import('./dist/contact.js')
+ for(const car of city.cars.slice(0,2)){
+  const saved=car.s,speed=car.curSpeed
+  const entry=car.dir>0?20:total-26,bound=car.dir>0?total-22:16
+  const parked=Object.assign(model(false),pathAt(entry,car.of))
+  city.placeCar(car,bound);car.curSpeed=10
+  city.animate(1/120,parked)
+  assert(!intersects(truckBody(parked),car.box))
+  assert.equal(car.s,bound)
+  city.animate(1/120,exitPose(0))
+  assert.equal(car.s,entry)
+  city.placeCar(car,saved);car.curSpeed=speed
+ }
+ console.log('Occupied highway entries on both ends passed')
+}
 let idle={gas:0,brake:0,steer:0},dt=1/120
 node('destination').value='garage'
 for(let v of [false,true]){
@@ -214,10 +231,15 @@ for(let v of [false,true]){
   let t=model(v)
   spawn(t,true)
   let peak=0,minGap=100,reached=false
-  for(let i=0;i<220*120;i++){
+  for(let i=0;i<280*120;i++){
    let prev={x:t.x,z:t.z,yaw:t.yaw}
+   const nose=t.s+t.rear
    let input=before(t,idle)
    advance(t,input,dt)
+   if(!t.station)for(const ref of city.signals){
+    if(ref.sig.type==='traffic'&&ref.phase==='red'&&nose<ref.sig.s)
+     assert(nose+t.travel<ref.sig.s,'Demo ran a red at '+ref.sig.name)
+   }
    let bump=move(t,prev,dt)
    assert(!bump,`${location} s=${t.s.toFixed(1)} x=${t.x.toFixed(1)} z=${t.z.toFixed(1)} ${bump}`)
    assert(Math.hypot(t.x-prev.x,t.z-prev.z)<.15)
@@ -496,6 +518,13 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
   t.glass.visible=false
   cab.updateWorldMatrix(true,true)
   const eye=cab.localToWorld(new T.Vector3(.598,2.704,1.809))
+  for(const screen of [t.tyreScreen,t.cluster]){
+   for(const x of [-.44,.44])for(const y of [-.42,.42]){
+    const target=screen.localToWorld(new T.Vector3(x,y,0))
+    const hits=new T.Raycaster(eye,target.sub(eye).normalize()).intersectObject(cab)
+    assert.equal(hits.find(h=>h.object.material!==t.glass)?.object===screen,true,'Dashboard corner obscured')
+   }
+  }
   for(const m of t.mirrors){
    const dir=cab.localToWorld(m.center.clone()).sub(eye).normalize()
    const hits=new T.Raycaster(eye,dir).intersectObject(cab)

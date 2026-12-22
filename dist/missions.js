@@ -1,4 +1,4 @@
-import {pathAt,locate,wrap,total,bridge} from './course.js'
+import {pathAt,locate,bridge} from './course.js'
 import {garageDistance} from './garage.js'
 import {T,pi} from './parts.js'
 export const jobs=[
@@ -32,15 +32,15 @@ export function tracker(){
  s.ahead=t=>{
   const depot=garageDistance(t.x,t.z)
   if(depot!==null)return Math.round(depot+s.target()[0])
-  return Math.round(wrap(s.target()[0]-locate(t.x,t.z).s+total))
+  return Math.round(s.target()[0]-locate(t.x,t.z).s)
  }
  s.direction=t=>{
   const depot=garageDistance(t.x,t.z)
   if(depot!==null)return {inDepot:true,dist:Math.round(depot+s.target()[0]),near:false}
-  const delta=wrap(s.target()[0]-locate(t.x,t.z).s+total/2)-total/2
-  if(Math.abs(delta)<12)return {inDepot:false,dist:Math.round(delta),near:true}
-  if(delta<0&&delta>-90)return {inDepot:false,dist:Math.round(delta),near:false,back:true}
-  return {inDepot:false,dist:Math.round(wrap(s.target()[0]-locate(t.x,t.z).s+total)),near:false}
+  // The highway ends at a turnaround. Do not wrap a missed stop to the far end.
+  const delta=s.target()[0]-locate(t.x,t.z).s
+  const near=Math.abs(delta)<12
+  return {inDepot:false,dist:Math.round(delta),near,back:!near&&delta<0}
  }
  return s
 }

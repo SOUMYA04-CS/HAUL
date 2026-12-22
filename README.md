@@ -20,7 +20,7 @@ You can also upload the `dist/` folder directly to any static host (GitHub Pages
 npm test
 ```
 
-(Runs `check.js`, `test-road.js`, `test-city.js`, `test-missions.js`, and `test-camera.js`.)
+(Runs `check.js`, `test-telemetry.js`, `test-road.js`, `test-city.js`, `test-missions.js`, and `test-camera.js`.)
 
 See [UPGRADE.md](UPGRADE.md) for what changed in this build and [HANDOFF.md](HANDOFF.md) for full controls and architecture notes.
 
@@ -37,6 +37,21 @@ Select **1** for the Eicher. Press **F** to inspect the bumper, **L** for the he
 To rebuild from the original Sketchfab GLB, run `python3 tools/fit-fmx.py path/to/volvo_fmx.glb` at the repository root with NumPy and SciPy installed. The script is specific to this model's mesh order. It fits the frame to the existing wheel positions, retains the right-hand mirror arms, separates the clear covers from the reflectors and indicators, rigs the guards and omits unused texture coordinates. Keep the geometry intact when making future edits.
 
 `dist/fmx.js` reads the bundled indexed GLB and adds inner panels behind the cab seams. The cab follows its suspension and the tipper pivots independently on the chassis. If the asset fails to load, the original procedural cab remains available.
+
+## Instruments and truck physics
+
+Press **I** or tap the large gauges or tyre monitor in Cockpit to enlarge the live readings. Tap the fuel gauge outside the cab for the same view. Press **I**, **Esc** or the close button to dismiss it. The gauge shows litres remaining and fitted tank capacity. **R** resets the truck with 30 L. Running dry cuts engine power while allowing the truck to coast and brake.
+
+| Truck | Fitted tank | Cruise estimate | Tyres |
+| --- | ---: | ---: | ---: |
+| Eicher Pro 6048 XP | 350 L | 4.0 km/L | 16 |
+| Volvo FMX D11 8×4 | 315 L | 2.75 km/L | 12 |
+
+The [Eicher specification](https://www.eichertrucksandbuses.com/heavy-duty-trucks/haulage/pro-6048xp) and the [FMX 11 8×4 specification, R315S56](https://device.report/m/834e12e04ae5ad452339b884613297c158cc34a8fba452ba1a03499a938c5a1f) describe the single tanks used here. Other configurations exist. The estimates in `dist/telemetry.js` assume 60 km/h at the default payload on level ground. They use the midpoint of the [Eicher mileage range](https://trucks.cardekho.com/en/trucks/eicher/pro-6048xp/specifications) and a [comparable FMX 460 8×4 tipper range](https://www.trucksbuses.com/trucks/tipper/volvo-fmx-460-8-4-20-3-cu-m/mileage) as a proxy for the D11. Consumption varies with acceleration, speed, grade, engine speed, load and idling.
+
+The tyre monitor shows individual simulated gauge pressures in bar from front to rear. Read twin rows from left outer through left inner, right inner and right outer. Tyres warm during driving and braking and cool when stationary. The separate brake air reading is the reservoir pressure. Engine temperature is simulated coolant temperature in °C. These gameplay values are estimates and should not be used for servicing a real vehicle.
+
+With the Eicher stationary and the engine running, **U** cycles cargo weight. The pusher axle lifts under 10 t of cargo and clears small bumps. Reset restores 16 t and lowers the axle. With the Volvo, **U** operates the tipper outside the garage.
 
 ## Dashboard navigation
 

@@ -21,3 +21,9 @@ for(let i=0;i<jobs.length;i++){
  m.start(i);m.update({...at(0),auto:36},.01);assert.equal(m.stage,'idle')
 }
 console.log('missions passed')
+
+// A missed pickup on an open road is behind the player at any distance.
+const missed=tracker();missed.start(0)
+assert.equal(missed.ahead(at(145)),-100)
+assert(missed.direction(at(145)).back)
+assert.equal(missed.direction(at(1495)).dist,-1450)

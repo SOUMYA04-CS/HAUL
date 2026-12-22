@@ -145,7 +145,21 @@ export function navigatorMap(button,canvas){
    ctx.fillRect(-w*.95,-2.5,w*1.9,5);ctx.strokeRect(-w*.95,-2.5,w*1.9,5)
    ctx.restore()
   }
-  // Live traffic light & village beacon dots (synced directly with 3D signal state)
+  // Landmark dots & non-overlapping labels
+  for(const loc of locations){
+   const px=X(loc.x),pz=Z(loc.z)
+   if(px<6||px>194||pz<10||pz>188)continue
+   if(!signals.some(sig=>{const p=pathAt(sig.s);return Math.hypot(p.x-loc.x,p.z-loc.z)<1})){
+    ctx.fillStyle='#f8e1a1';ctx.beginPath();ctx.arc(px,pz,overview?2.4:3,0,Math.PI*2);ctx.fill()
+   }
+   ctx.font=cockpit?(overview?'bold 10px Arial':'bold 15px Arial'):(overview?'bold 9.5px Arial':'bold 11.5px Arial')
+   ctx.textAlign=loc.align
+   const rightEdge=overview&&px<72&&loc.align==='right'
+   if(rightEdge)ctx.textAlign='left'
+   const tx=px+(rightEdge?10:loc.dx),ty=pz+loc.dy
+   ctx.lineWidth=3;ctx.strokeStyle='#13252f';ctx.strokeText(loc.label,tx,ty);ctx.fillStyle='#fff';ctx.fillText(loc.label,tx,ty)
+  }
+  // Draw the signals after the labels so a shared landmark cannot hide their colour.
   const clock=now*.001
   for(const [i,sig] of signals.entries()){
    const sp=pathAt(sig.s),sx=X(sp.x),sz=Z(sp.z)
@@ -154,16 +168,6 @@ export function navigatorMap(button,canvas){
    const dotCol=ph==='red'?'#ff3b30':ph==='green'?'#22c55e':ph==='amber'?'#ffb020':'#526068'
    ctx.fillStyle='#0c1821';ctx.beginPath();ctx.arc(sx,sz,overview?2.6:3.6,0,Math.PI*2);ctx.fill()
    ctx.fillStyle=dotCol;ctx.beginPath();ctx.arc(sx,sz,overview?1.7:2.4,0,Math.PI*2);ctx.fill()
-  }
-  // Landmark dots & non-overlapping labels
-  for(const loc of locations){
-   const px=X(loc.x),pz=Z(loc.z)
-   if(px<6||px>194||pz<10||pz>188)continue
-   ctx.fillStyle='#f8e1a1';ctx.beginPath();ctx.arc(px,pz,overview?2.4:3,0,Math.PI*2);ctx.fill()
-   ctx.font=cockpit?(overview?'bold 10px Arial':'bold 15px Arial'):(overview?'bold 9.5px Arial':'bold 11.5px Arial')
-   ctx.textAlign=loc.align
-   const tx=px+loc.dx,ty=pz+loc.dy
-   ctx.lineWidth=3;ctx.strokeStyle='#13252f';ctx.strokeText(loc.label,tx,ty);ctx.fillStyle='#fff';ctx.fillText(loc.label,tx,ty)
   }
   // NH 19 route shield in overview mode
   if(overview){

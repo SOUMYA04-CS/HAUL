@@ -112,9 +112,9 @@ if(isLift)liftParts.shadows.push(sh)
 for(let j=0;j<4;j++)box(beam,iron,s*.598,.665-R+j*.028,0,.135,.022,.88-j*.135)
 if(isLift){
  // Pneumatic lift-axle air bellows sitting between the axle bracket and chassis rail.
- const bag=cyl(root,black,s*.598,.83,z-.24,.105,.24,'y',18)
+ const bag=cyl(root,black,s*.598,.83,z-.24,.105,.236,'y',18)
  cyl(root,steel,s*.598,.96,z-.24,.118,.024,'y',18)
- cyl(root,steel,s*.598,.70,z-.24,.118,.024,'y',18)
+ cyl(beam,steel,s*.598,.70-R,-.24,.118,.024,'y',18)
  liftParts.bellows.push(bag)
 }
 line(p,steel,[s*.65,.58,z],[s*.65,1,z+.26],.043)
@@ -136,7 +136,7 @@ if(liftParts){
   for(const b of liftParts.beams)b.position.y=R+dy
   for(const pv of liftParts.pivots)pv.position.y=R+dy
   for(const sh of liftParts.shadows){sh.scale.set(1.18*sc,1.22*sc,1);sh.material.opacity=Math.max(.28,1-l*.62)}
-  for(const bag of liftParts.bellows){bag.scale.y=1-l*.38;bag.position.y=.83+dy*.5}
+  for(const bag of liftParts.bellows){bag.scale.y=.236-dy;bag.position.y=.83+dy*.5}
  }
  t.updateLiftAxle()
 }

@@ -1,67 +1,108 @@
+import {fuelText,temperature} from './telemetry.js'
+import {displayGear} from './drivetrain.js'
 import {buildLever} from './lever.js'
 import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,panel,side,label,decal,bake,canvas,black,rubber,iron,plastic,deep,rim,chrome,steel,orange,white,lens,red,diskLogo} from './parts.js'
 const cloth=mat(0x343338,.96,0),vinyl=mat(0x27292b,.81,.02),pearl=mat(0xb6b1a9,.86,.01),blue=mat(0x567689,.72,0),leather=mat(0x181b1f,.71,.01)
+function pressureDisplay(t){
+ const m=canvas(960,440),c=m.map.image.getContext('2d')
+ m.transparent=false;m.depthWrite=true;m.toneMapped=false
+ let last=''
+ function text(value,x,y,size,col='#f3fcff'){
+  c.font='bold '+size+'px Arial';c.fillStyle=col;c.textAlign='center';c.textBaseline='middle';c.fillText(value,x,y)
+ }
+ const accent=t.v?'#7fddff':'#ffc564'
+ t.pressureCanvas=m.map.image
+ t.pressureUpdate=()=>{
+  const lifted=!t.v&&t.lift>.9
+  const key=t.tyres.map(row=>row.map(r=>r.bar.toFixed(1)).join()).join('/')+lifted
+  if(last===key)return
+  last=key
+  c.fillStyle='#06121c';c.fillRect(0,0,960,440)
+  c.fillStyle='#142d3e';c.fillRect(0,0,960,64)
+  text('LEFT',216,34,34,accent);text('TYRES  /  bar',480,34,33);text('RIGHT',744,34,34,accent)
+  const h=368/t.tyres.length
+  t.tyres.forEach((row,i)=>{
+   const y=68+(i+.5)*h,up=i===2&&lifted
+   c.fillStyle=i%2?'#112333':'#0c1c29';c.fillRect(8,y-h/2+2,944,h-4)
+   text(up?'3 ↑':i+1,480,y,40,up?accent:'#9cb4c6')
+   row.forEach(({bar,cold},j)=>{
+    const x=(row.length===2?[215,745]:[110,323,637,850])[j]
+    const color=bar<cold*.8||bar>cold*1.25?'#ff755b':up?'#bed1da':'#66edcc'
+    c.fillStyle=color;c.fillRect(x-68,y-18,7,36)
+    text(bar.toFixed(1),x+10,y,49,color)
+   })
+  })
+  m.map.needsUpdate=true
+ }
+ t.pressureUpdate()
+ return m
+}
 function display(t){
-let m=canvas(1024,350);m.transparent=false;m.depthWrite=true
-let c=m.map.image.getContext('2d'),v=t.v
-let text=(str,x,y,size,col='#e7f4ff',weight=600)=>{c.font=weight+' '+size+'px Arial';c.fillStyle=col;c.textAlign='center';c.textBaseline='middle';c.fillText(str,x,y)}
-function dial(x,y,r,total,n,max,tag,accent){
-let g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'#1d2226');g.addColorStop(.83,'#101419');g.addColorStop(1,'#364151')
-c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=g;c.fill();c.lineWidth=4;c.strokeStyle='#adb3ba';c.stroke()
-c.save();c.translate(x,y);c.rotate(-2.26)
-for(let i=0;i<=50;i++){let l=i%5===0;c.fillStyle=i>42?'#ef5041':accent;c.fillRect(-2,-r+7,l?5:3,l?18:10)
-if(l){c.save();c.translate(0,-r+43);c.rotate(2.26-i*4.52/50);text(''+(i*total/50),0,0,19);c.restore()}
-c.rotate(4.52/50)}
-c.restore();text(tag,x,y+48,17)
-c.save();c.translate(x,y);c.rotate(-2.26+4.52*Math.min(1,n/max));c.fillStyle='#ff4a2e';c.fillRect(-3,-r+24,6,r+2);c.restore()
-c.beginPath();c.arc(x,y,12,0,tau);c.fillStyle='#aba697';c.fill()
-}
-let old=''
-t.instrument=(speed,rpm,gear,brake)=>{
-let key=[speed,Math.round(rpm/25),gear,brake>.1,t.flags,Math.round(t.pedal*20),Math.round(brake*20)].join()
-if(old===key)return;old=key;c.fillStyle=v?'#06101c':'#131518';c.fillRect(0,0,1024,350)
-if(v){
-c.fillStyle='#0e2635';c.fillRect(0,0,1024,48)
-text('VOLVO',110,27,24);text('FMX    /    D11',882,27,22)
-// The tachometer sits inside the rim, with speed and gear above it.
-for(let i=0;i<40;i++){
- c.fillStyle=i>=35?'#e36c50':i<rpm/63?'#31d1f9':'#435966'
- c.fillRect(354+i*8,291,6,i%5?-17:-27)
-}
-text('km/h',512,26,22,'#aac2cf');text(speed,512,92,72)
-text(gear,775,130,59,'#83ecce');text('MANUAL',775,175,20)
-text(Math.round(rpm),249,132,46);text('r/min',249,174,22)
-text('E   ▰ ▰ ▰ ▰ ▰ ▰    F',145,269,20,'#92cdfb');text('82 °C',894,269,27)
-}else{
-dial(204,176,162,30,rpm,3000,'× 100 RPM','#8ec3ff')
-dial(820,176,162,120,speed,140,'km/h','#8ec3ff')
-c.fillStyle='#fdad4a';c.fillRect(396,47,232,102)
-text('EICHER',510,24,25);text(speed,468,90,65,'#35240c')
-text(gear,575,82,37,'#35240c');text('km/h',575,114,20,'#35240c')
-text('E   ▮▮▮▮▮▮   F',512,307,22)}
-for(let s of both){
- c.save();c.translate(512+s*(v?115:108),26);c.scale(s,1)
- c.fillStyle=t.flags&(s<0?1:2)?'#72ff92':'#394649'
- c.fill(new Path2D('M-23 -7 L0 -7 L0 -17 L24 0 L0 17 L0 7 L-23 7 Z'));c.restore()
-}
-if(t.headlights){
- let x=v?697:385,y=v?23:311
- c.strokeStyle='#64deff';c.lineWidth=4;c.beginPath();c.arc(x,y,13,-Math.PI*.5,Math.PI*.5);c.closePath();c.stroke()
- for(let q=-1;q<=1;q++){c.beginPath();c.moveTo(x-6,y+q*8);c.lineTo(x-24,y+q*8+4);c.stroke()}
-}
-if(v){
- for(let [x,amount,color,caption] of [[252,t.pedal,'#58dcca','POWER'],[752,brake,'#ff975a','BRAKE']]){
-  text(caption,x,62,18,amount>.01?color:'#879aa7')
-  for(let i=0;i<16;i++){c.fillStyle=i<amount*16?color:'#233540';c.fillRect(x-80+i*10,78,8,8)}
+ const m=canvas(1024,350),c=m.map.image.getContext('2d'),v=t.v
+ m.transparent=false;m.depthWrite=true;m.toneMapped=false
+ function text(value,x,y,size,col='#eff8ff'){
+  c.font='bold '+size+'px Arial';c.fillStyle=col;c.textAlign='center';c.textBaseline='middle';c.fillText(value,x,y)
  }
-}else{
- for(let [x,amount,color] of [[373,t.pedal,'#50bf90'],[639,brake,'#fc8551']]){
-  for(let i=0;i<12;i++){c.fillStyle=i<amount*12?color:'#30363a';c.fillRect(x-6,154-i*10,12,9)}
+ const accent=v?'#81d8ff':'#ffc261'
+ function dial(x,value,limit,tag,total){
+  c.save();c.translate(x,184);c.rotate(-2.27)
+  for(let i=0;i<=50;i++){
+   c.fillStyle=i>42?'#e95643':i%5?'#56849c':'#cae8ff'
+   c.fillRect(-2,-147,i%5?3:5,i%5?9:16)
+   if(i%5===0){
+    c.save();c.translate(0,-110);c.rotate(2.27-i*4.54/50)
+    text(i*total/50,0,0,22);c.restore()
+   }
+   c.rotate(4.54/50)
+  }
+  c.restore()
+  c.save();c.translate(x,184);c.rotate(-2.27+4.54*Math.min(1,value/limit))
+  c.fillStyle='#ff6549';c.fillRect(-3,-128,6,132);c.restore()
+  c.beginPath();c.arc(x,184,12,0,tau);c.fillStyle='#d8ebf3';c.fill()
+  text(tag,x,257,22)
  }
+ let old=''
+ t.instrument=(speed,rpm,gear,brake)=>{
+  t.pressureUpdate?.();t.statusUpdate?.()
+  const fuel=fuelText(t),temp=temperature(t)
+  const key=[speed,Math.round(rpm/25),gear,brake>.1,t.flags,fuel,temp].join()
+  if(old===key)return
+  old=key
+  c.fillStyle=v?'#041420':'#11161c';c.fillRect(0,0,1024,350)
+  if(v){
+   text('VOLVO',155,38,33,accent);text('FMX   /   D11',870,38,30,accent)
+   text(Math.round(rpm),157,132,58);text('r/min',157,181,29,accent)
+   for(let i=0;i<28;i++){
+    c.fillStyle=i>=24?'#e85640':i<rpm/90?accent:'#355263'
+    c.fillRect(48+i*8,247,6,i%4?-20:-32)
+   }
+   text('MANUAL',868,179,27,accent)
+  }else{
+   dial(165,rpm,3000,'×100 RPM',30);dial(859,speed,140,'km/h',140)
+  }
+  text(v?'FMX':'EICHER',512,25,27,accent)
+  text(speed,468,91,87);text('km/h',581,103,26,accent)
+  text(gear,v?866:667,v?115:87,v?70:43,'#84edc8')
+  const fuelCol=t.fuel<10?'#ff7355':accent
+  text(fuel+' / '+t.fuelCap+' L',448,149,fuel.length>5?29:35,fuelCol)
+  text(temp,649,149,35,t.temp>103?'#ff7355':'#b3eaff')
+  c.fillStyle='#34434d';c.fillRect(326,172,372,20)
+  c.fillStyle=fuelCol;c.fillRect(326,172,372*t.fuel/t.fuelCap,20)
+  for(const s of both){
+   c.save();c.translate(512+s*132,26);c.scale(s,1)
+   c.fillStyle=t.flags&(s<0?1:2)?'#72ff92':'#425761'
+   c.fill(new Path2D('M-24 -8 L0 -8 L0 -18 L24 0 L0 18 L0 8 L-24 8 Z'));c.restore()
+  }
+  if(t.headlights){
+   c.strokeStyle='#64deff';c.lineWidth=4;c.beginPath();c.arc(354,89,15,-pi*.5,pi*.5);c.closePath();c.stroke()
+   for(let q=-1;q<=1;q++){c.beginPath();c.moveTo(348,89+q*9);c.lineTo(330,93+q*9);c.stroke()}
+  }
+  if(brake>.1)text('(!)',v?675:596,v?86:59,28,'#ff7355')
+  if(!t.fuel)text('EMPTY',512,289,45,'#ff7355')
+  m.map.needsUpdate=true
+ }
+ t.instrument(0,t.rpm,displayGear(t),0);return m
 }
-if(brake>.1)text('(!)',v?513:638,318,28,'#ff573f')
-m.map.needsUpdate=true}
-t.instrument(0,650,'D1',0);return m}
 function vent(g,x,y,z,w=.089,h=.135){
 box(g,plastic,x,y,z,w+.024,h+.02,.029,.01)
 box(g,deep,x,y,z+.016,w,h,.012,.005)
@@ -120,18 +161,18 @@ line(g,black,[s*.541-.427,2.336,.216],[s*.543+.41,2.361,.212],.011)
 
 for(let x of [-.929,-.419,-.281])vent(g,x,2.198,.778,.11,.071)
 box(g,main,.59,2.269,.584,.835,.296,.51,.085)
-box(g,black,.599,2.317,.767,.647,.191,.243,.052)
-box(g,plastic,.599,2.314,.876,.619,.184,.055,.02)
-decal(g,display(t),.599,2.32,.906,.548,.176)
-box(g,vinyl,.599,2.436,.786,.656,.022,.263,.01)
-box(g,iron,.599,2.427,.916,.64,.009,.007,.003)
-box(g,steel,.599,2.221,.905,.544,.004,.006)
+box(g,black,.599,2.347,.767,.677,.249,.243,.052)
+box(g,plastic,.599,2.35,.876,.662,.237,.055,.02)
+t.cluster=decal(cab,display(t),.599,2.35,.906,.604,.212)
+box(g,vinyl,.599,2.482,.786,.69,.022,.263,.01)
+box(g,iron,.599,2.472,.916,.675,.009,.007,.003)
+box(g,steel,.599,2.232,.905,.606,.004,.006)
 for(let s of both){
- let x=.599+s*.288
+ let x=.599+s*.319
  box(g,leather,x,2.264,.911,.034,.034,.012,.006)
  label(g,s===1?'SET':'TRIP',x,2.264,.919,.024,.011,0,'#cad1d3')
 }
-for(let x of [.244,.955])vent(g,x,2.278,.863,.063,.149)
+for(let x of [.225,.975])vent(g,x,2.278,.863,.063,.149)
 let center=group(g,-.033,2.184,.81);center.rotation.y=.245
 box(center,plastic,0,0,0,.442,.353,.149,.029)
 box(center,leather,0,-.097,.073,.411,.135,.04,.014)
@@ -141,9 +182,35 @@ box(center,vinyl,0,.112,.065,.455,.207,.062,.015)
 box(g,vinyl,-.366,2.105,.87,.222,.137,.119,.021)
 for(let i=0;i<3;i++)for(let j=0;j<2;j++)box(g,plastic,-.431+i*.067,2.073+j*.057,.938,.055,.044,.035,.009)
 }
+// A separate monitor above the passenger vent clears the shifter and navigation mount.
+const monitor=group(cab,-.615,2.476,.712)
+monitor.rotation.set(-.17,.82,-.13,'YXZ')
+box(g,black,-.615,2.349,.68,.164,.043,.12,.019)
+line(g,iron,[-.615,2.35,.679],[-.635,2.46,.688],.023)
+monitor.scale.setScalar(.945)
+box(monitor,black,0,0,0,.445,.218,.036,.016)
+box(monitor,iron,0,0,.016,.431,.204,.017,.008)
+t.tyreScreen=decal(monitor,pressureDisplay(t),0,0,.026,.415,.19)
 box(center,black,0,.095,.081,.399,.15,.035,.012)
-if(v){let m=canvas(512,240,(c,w,h)=>{c.fillStyle='#111822';c.fillRect(0,0,w,h);c.fillStyle='#fafafa';c.font='bold 22px Arial';c.fillText('Vehicle status',21,38);c.strokeStyle='#5accf4';c.lineWidth=12;c.beginPath();c.arc(106,145,58,.7*pi,2.26*pi);c.stroke();c.fillText('82°C',78,153);c.font='19px Arial';for(let [i,txt] of ['Engine oil       OK','Air pressure   9.8 bar','Battery           27.2 V','Fuel level       82%'].entries())c.fillText(txt,218,83+i*38)})
-decal(center,m,0,.101,.102,.383,.135)}
+if(v){
+ const m=canvas(640,220),c=m.map.image.getContext('2d')
+ m.transparent=false;m.depthWrite=true;m.toneMapped=false
+ let previous
+ t.statusUpdate=()=>{
+  const key=[temperature(t),fuelText(t),t.air.toFixed(1)].join()
+  if(key===previous)return
+  previous=key
+  c.fillStyle='#081b28';c.fillRect(0,0,640,220)
+  c.font='bold 32px Arial';c.textBaseline='middle'
+  for(const [i,[label,value]] of [['Diesel',fuelText(t)+' / '+t.fuelCap+' L'],['Coolant',temperature(t)],['Brake air',t.air.toFixed(1)+' bar']].entries()){
+   c.textAlign='left';c.fillStyle='#87d5fb';c.fillText(label,25,42+i*68)
+   c.textAlign='right';c.fillStyle='#fff';c.fillText(value,615,42+i*68)
+  }
+  m.map.needsUpdate=true
+ }
+ t.statusUpdate()
+ decal(center,m,0,.101,.102,.383,.135)
+}
 else{
  box(center,deep,0,.113,.098,.243,.068,.016,.007)
  label(center,'FM 1    98.3    MHz',0,.119,.112,.202,.037,0,'#f7ac54')

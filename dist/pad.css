@@ -5,7 +5,7 @@ body{margin:0;font:16px Inter,Arial,sans-serif;color:var(--ink);background:#f6f8
 canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 #road{cursor:grab}#road:active{cursor:grabbing}
 svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
-header,.brand,nav,button,.heading,#hints,#hints span,.bars,#runs,#stats,#touch,#touch div{display:flex;align-items:center}
+header,.brand,nav,button,.heading,#hints,#hints span,#runs,#stats,#touch,#touch div{display:flex;align-items:center}
 header{position:fixed;top:var(--gap);left:var(--gap);right:var(--gap);justify-content:space-between;pointer-events:none}
 .brand{font:42px/.9 Haul;letter-spacing:-1px}.brand svg{width:42px;height:32px;color:var(--accent);margin-right:5px}.brand span{border-left:1px solid #2224;margin-left:20px;padding-left:20px;font:500 17px/24px Inter;letter-spacing:-.6px}
 nav{gap:9px;pointer-events:auto}
@@ -19,9 +19,6 @@ nav kbd{font:12px Inter;min-width:20px;height:20px;border-bottom-width:1px;color
 #gear{background:var(--ink);color:#fff;font:700 13px/23px Inter;display:inline-block;min-width:36px;letter-spacing:.2px;border-radius:6px;padding:0 6px}
 #speed{font:82px/.87 Haul;letter-spacing:-2px;padding-right:7px}
 .km{font:700 12px Inter;letter-spacing:1.55px;margin-top:6px;color:#5b646e}
-.bars{justify-content:space-between;gap:8px;margin-top:12px;font:700 9.5px Inter;letter-spacing:.7px;color:#595f68}
-.bars div{width:31%;text-align:center}.bars i,.bars b{height:5px;background:#d5dbe1;border-radius:4px;display:block;margin-bottom:5px}.bars b{background:#149f8a;width:0;transition:width .12s linear,background-color .2s}
-.bars .lbl{display:block}.bars em{display:block;font:700 10px Inter;font-style:normal;color:#1b242c;font-variant-numeric:tabular-nums;margin-top:1px;letter-spacing:0}
 .fleet{position:fixed;right:var(--gap);bottom:var(--gap);display:grid;gap:10px}.truck{position:relative;width:244px;height:82px;padding:8px 14px 8px 8px;justify-content:flex-start;gap:9px;border-radius:17px;background:#fffffff2;border:2px solid transparent;box-shadow:0 4px 18px #2334550c,0 1px 3px #22345611}
 .truck.selected{border-color:var(--accent);box-shadow:0 3px 14px #cd511c14}.truck img{width:89px;height:60px;object-fit:contain}.truck div{text-align:left;flex:1}.truck strong{font:700 17px Inter;letter-spacing:-.55px}.truck span{display:block;font:14px Inter;color:#59616b;margin-top:4px}
 .truck i{width:20px;height:20px;border-radius:100%;border:1px solid #d9dfe2;color:white;display:grid;place-items:center}.truck i svg{visibility:hidden;width:14px;height:14px}.selected i{background:var(--accent);border:0}.selected i svg{visibility:visible}
@@ -308,3 +305,23 @@ body:has(#tests:not([hidden])) #job{display:none}
 @media(max-width:540px) and (max-height:740px){
  .cab #job{left:auto;right:var(--gap);width:48vw}
 }
+
+/* Full-width fuel gauge and a larger, touch-readable copy of the cab monitor. */
+#telemetryBtn{pointer-events:auto;flex-direction:column;align-items:stretch;gap:6px;width:100%;margin-top:8px;padding:6px;height:auto;background:transparent;border:0;box-shadow:none;font:700 10px Inter;letter-spacing:.1px;color:#53616d}
+#telemetryBtn:hover{background:#eef3f5}
+#telemetryBtn span{display:flex;align-items:center;justify-content:space-between}
+#telemetryBtn b{color:#162534;font-size:11px;font-variant-numeric:tabular-nums}
+#telemetryBtn #fuelVal{font-size:14px}
+#telemetryBtn i,.fuelTrack{display:block;background:#d4dfe7;height:10px;border-radius:5px;overflow:hidden}
+#fuelBar,#fuelFill{display:block;height:100%;width:0}
+#telemetry{position:fixed;z-index:12;left:var(--gap);top:50%;transform:translateY(-50%);width:min(420px,94vw,102dvh);padding:12px 15px;background:#08151ff7;color:#f5faff;box-shadow:0 6px 26px #08132352;border-radius:18px;border:1px solid #abc3d24d}
+.statusHead,.statusData{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.statusHead{font-size:16px}
+#closeTelemetry{background:#ffffff15;min-width:32px;height:32px;color:#fff;border-radius:50%}
+.statusData{margin:10px 0;font:500 11px Inter;color:#a5bdcb}
+.statusData b{display:block;margin-top:3px;font:700 clamp(12px,3.7vw,16px) Inter;color:#fff;font-variant-numeric:tabular-nums}
+.fuelTrack{height:9px;background:#314452;margin:6px 0 12px}
+#pressures{position:static;width:100%;height:auto;border-radius:8px}
+.tyreHint{text-align:center;font-size:11px;color:#b6cbd6;margin-top:8px}
+@media(max-height:420px){#telemetry{padding:6px 10px;width:min(92vw,91dvh)}.tyreHint{display:none}.statusData{margin:4px 0}.fuelTrack{margin:5px 0}}
+@media(max-width:450px){#telemetry{left:3vw}}

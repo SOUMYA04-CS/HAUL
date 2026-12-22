@@ -695,8 +695,14 @@ export function cityWorld(scene,gpu){
    if(car.curSpeed>0){
     let next=car.s+car.curSpeed*dir*dt
     // Open linear highway respawn at the opposite end (no circle loop).
-    if(next>total-22){next=20;placeCar(car,next);continue}
-    if(next<16){next=total-26;placeCar(car,next);continue}
+    if(next>total-22||next<16){
+     const entry=dir>0?20:total-26,spawn=carPose(car,entry)
+     const occupied=playerBox&&intersects(playerBox,spawn.box)
+     const queued=cars.some(u=>u!==car&&u.of===of&&abs(u.s-entry)<u.long+car.long+4)
+     if(occupied||queued)car.curSpeed=0
+     else placeCar(car,entry,spawn)
+     continue
+    }
     const candidate=carPose(car,next)
     if((playerBox&&intersects(playerBox,candidate.box))||cars.some(u=>u!==car&&u.of===of&&abs(u.s-next)<16&&intersects(u.box,candidate.box)))car.curSpeed=0
     else placeCar(car,next,candidate,true)

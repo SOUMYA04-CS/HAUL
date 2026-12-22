@@ -36,7 +36,7 @@ export function spawn(t,auto=false){
   }
   t.station?Object.assign(t,{x:41,z:-278,yaw:0}):Object.assign(t,pathAt(+loc,-2.38))
   t.s=t.station?0:+loc
-  if(auto){t.auto=t.station?16:40;t.speed=t.auto/3.6;t.gear=gearFor(t.v,t.auto);t.remaining=max(0,total-40-t.s)}
+  if(auto){t.auto=t.station?16:40;t.speed=demoSpeed(t);t.gear=gearFor(t.v,t.speed*3.6);t.remaining=max(0,total-40-t.s)}
  }
 }
 export function demoExit(t){
@@ -49,13 +49,29 @@ export function ignite(t){
  t.ignition='starting'
  return true
 }
+// Slow the demo for the same lights as the AI cars. Track the cab nose,
+// not the rear axle, and clear the junction if already over the stop line.
+function demoSpeed(t){
+ const cruise=t.auto/3.6
+ if(t.station||t.guided)return cruise
+ for(const light of city.signals){
+  if(light.sig.type!=='traffic'||light.phase==='green')continue
+  const gap=light.sig.s-t.s-t.rear
+  if(gap<=0||gap>52)continue
+  if(light.phase==='amber'&&t.speed>4&&gap<t.speed*t.speed/7.6+5.2)continue
+  return min(cruise,Math.sqrt(5.6*max(0,gap-5.2)))
+ }
+ return cruise
+}
 export function before(t,input){
+ if(t.ignition==='empty')return {...input,gas:0}
  if(t.ignition!=='running')return {gas:0,steer:0,brake:0}
 
  if(input.gas>.09||input.brake>.06||abs(input.steer)>.05){
   if(t.ride){t.ride.stop=false;t.ride.auto=0}
   t.auto=0;t.stop=false;t.guided=false
  }
+ t.demoSpeed=mode==='town'&&t.auto?demoSpeed(t):null
  t.grade=mode==='town'&&abs(locate(t.x,t.z).offset)<9?(bridge(1-t.z,t.x)-bridge(-1-t.z,t.x))*.5*cos(t.yaw):0
  if(t.stop){input={gas:0,steer:0,brake:.56};if(!t.speed)t.stop=false}
  return input
@@ -125,6 +141,13 @@ export function readings(t){
  let q=t.ride,running=!!(q?.auto||t.auto),off=t.ignition!=='running'
  $('tour').classList.toggle('ignite',off)
  $('tour').disabled=t.ignition==='starting'
+ if(t.ignition==='empty'){
+  $('tour').textContent='Reset · 30 L';$('tour').disabled=false
+  $('tour').title='Reset truck and restore 30 L'
+  $('where').textContent='Out of fuel';$('metres').textContent='Reset (R)'
+  $('fill').style.width='0%'
+  return
+ }
  $('tour').title=off?'Start engine (E)':'Start or stop demo (P)'
  if(off){
   $('tour').textContent=t.ignition==='off'?'Start engine':'Starting…'

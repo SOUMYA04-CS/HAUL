@@ -286,12 +286,12 @@ body:has(#tests:not([hidden])) #job{display:none}
 @media(max-width:630px){#steerPad{width:128px;height:54px}#steerThumb{width:38px;margin-left:-19px}}
 @media(max-width:370px){#steerPad{width:108px;padding:0 8px}#steerThumb{width:34px;margin-left:-17px}}
 @media(max-height:540px){#steerPad{width:136px;height:49px}#steerThumb{height:37px;width:40px;margin-left:-20px}}
-/* Volvo FMX hydraulic tipper toggle */
-#tipBtn{padding:0 10px;gap:5px;margin-left:4px;font-size:12px;white-space:nowrap}
-#tipBtn[hidden]{display:none}
-#tipBtn.active{background:#f2a900;color:#14212e}
-#tipBtn span{font-variant-numeric:tabular-nums}
-@media(max-width:630px){#tipBtn{padding:0 7px;font-size:11px}#tipBtn span{display:inline}}
+/* Truck-specific function toggles (Volvo tipper, Eicher lift axle) */
+#tipBtn,#axleBtn{padding:0 10px;gap:5px;margin-left:4px;font-size:12px;white-space:nowrap}
+#tipBtn[hidden],#axleBtn[hidden]{display:none}
+#tipBtn.active,#axleBtn.active{background:#f2a900;color:#14212e}
+#tipBtn span,#axleBtn span{font-variant-numeric:tabular-nums}
+@media(max-width:630px){#tipBtn,#axleBtn{padding:0 7px;font-size:11px}#tipBtn span,#axleBtn span{display:inline}}
 
 /* Leave the dashboard tablet clear of the delivery controls. */
 @media(min-width:541px){

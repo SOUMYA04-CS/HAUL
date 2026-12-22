@@ -15,7 +15,7 @@ import {loadFMX,attachFMX} from './fmx.js'
 import {bumper,exterior} from './cab.js'
 import {chassis,cargo} from './chassis.js'
 import {interior} from './interior.js'
-import {model,reset,advance,clamp,start,overlaps,wheelPose} from './physics.js'
+import {model,reset,advance,clamp,start,overlaps,wheelPose,setLoad,advanceLiftAxle} from './physics.js'
 import {ground,stage} from './render.js'
 const $=id=>document.getElementById(id),canvas=$('road'),pad=$('floor'),scene=new T.Scene()
 const marker=missionMarker(scene),tyreTracks=createTracks(scene),skids=createSkids(scene)
@@ -324,7 +324,7 @@ $('guide').querySelector('.close').onclick=()=>$('guide').close()
 $('guide').onclick=e=>{if(e.target===$('guide')&&e.clientX<$('guide').getBoundingClientRect().left)$('guide').close()}
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{notice('Fullscreen unavailable in this browser')}}
 if(!document.fullscreenEnabled)$('full').hidden=true
-for(let [id,key] of Object.entries({hideUI:'KeyH',lower:'KeyJ',neutral:'KeyN',higher:'KeyK',tipBtn:'KeyU',inspect:'KeyF',lamps:'KeyL',left:'KeyZ',right:'KeyV',hazard:'KeyX',camera:'KeyC',restart:'KeyR',sound:'KeyM',direction:'KeyQ',eicher:'Digit1',volvo:'Digit2',test:'KeyB'}))$(id).onclick=actions[key]
+for(let [id,key] of Object.entries({hideUI:'KeyH',lower:'KeyJ',neutral:'KeyN',higher:'KeyK',tipBtn:'KeyU',axleBtn:'KeyU',inspect:'KeyF',lamps:'KeyL',left:'KeyZ',right:'KeyV',hazard:'KeyX',camera:'KeyC',restart:'KeyR',sound:'KeyM',direction:'KeyQ',eicher:'Digit1',volvo:'Digit2',test:'KeyB'}))$(id).onclick=actions[key]
 document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>b.blur()))
 function closePanel(){dirty=true;$('tests').hidden=true;$('test').classList.remove('open')}
 function togglePanel(){if(document.body.classList.contains('minimal'))toggleHUD();dirty=true;if(!$('tests').hidden)closePanel();else{$('tests').hidden=false;$('test').classList.add('open');hud()}}
@@ -454,24 +454,27 @@ let t=truck;readings(t);job.draw(t,mode)
  const inNeutral=t.ignition==='running'&&!t.gear
  $('neutral').classList.toggle('active',inNeutral)
  $('neutral').setAttribute('aria-pressed',inNeutral)
- const tipEl=$('tipBtn')
+ const tipEl=$('tipBtn'),axleEl=$('axleBtn')
  if(tipEl){
-  tipEl.hidden=false
+  tipEl.hidden=!t.v
   tipEl.disabled=t.ignition!=='running'
   if(t.v){
    const deg=round((t.tip||0)*180/pi),up=(t.tipGoal||0)>.4||deg>2
    tipEl.title=t.ignition==='running'?'Hydraulic tipper (U)':'Start engine to operate hydraulic tipper'
-   tipEl.setAttribute('aria-label','Hydraulic tipper')
    tipEl.classList.toggle('active',up)
    tipEl.setAttribute('aria-pressed',up)
    tipEl.querySelector('span').textContent=deg>1?deg+'°':'Dump'
-  }else{
+  }
+ }
+ if(axleEl){
+  axleEl.hidden=!!t.v
+  axleEl.disabled=t.ignition!=='running'
+  if(!t.v){
    const tonnes=round((t.payload??16000)/1000),lifted=(t.liftGoal??0)>.5||(t.lift??0)>.5
-   tipEl.title=t.ignition==='running'?'Cycle cargo load & lift axle (U)':'Start engine to change cargo load / lift axle'
-   tipEl.setAttribute('aria-label','Cargo load and lift axle')
-   tipEl.classList.toggle('active',lifted)
-   tipEl.setAttribute('aria-pressed',lifted)
-   tipEl.querySelector('span').textContent=`${tonnes}t ${lifted?'↑':'↓'}`
+   axleEl.title=t.ignition==='running'?'Cycle cargo load & lift axle (U)':'Start engine to change cargo load / lift axle'
+   axleEl.classList.toggle('active',lifted)
+   axleEl.setAttribute('aria-pressed',lifted)
+   axleEl.querySelector('span').textContent=`${tonnes}t ${lifted?'↑':'↓'}`
   }
  }
 $('speed').textContent=round(abs(t.speed)*3.6);$('gear').textContent=displayGear(t)

@@ -18,6 +18,7 @@
 <symbol id="emergency" viewBox="0 0 24 24"><path d="M12 3 1.8 20.2h20.4ZM12 9.4 7.9 17H16Z" stroke-width="1.8"/></symbol>
 <symbol id="detail" viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M3 16v5h5m8 0h5v-5M6 10l2-3h8l2 3v6H6zm0 0h12M8 16v1.5m8-1.5v1.5M8 13h1m6 0h1" stroke-width="1.6"/></symbol>
 <symbol id="tipper" viewBox="0 0 24 24"><path d="M3 18h18M4 15l12-6 3 6M8 15v-3.5M18 18a2 2 0 1 1 0-4"/></symbol>
+<symbol id="axle" viewBox="0 0 24 24"><circle cx="12" cy="14" r="5"/><circle cx="12" cy="14" r="1.8"/><path d="M12 3v5M9.5 5.5 12 3l2.5 2.5M4 19h16"/></symbol>
 </defs></svg>
 <canvas id="floor"></canvas><canvas id="road" aria-label="3D truck test pad. Drag to rotate and scroll to zoom."></canvas>
 <header><div class="brand"><svg viewBox="0 0 46 32"><path fill="currentColor" stroke="none" d="M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z"/></svg>HAUL</div>
@@ -29,6 +30,7 @@
 <button id="right" title="Right indicator (V)" aria-label="Right indicator"><svg><use href="#indicator"/></svg></button>
 <button id="inspect" title="Inspect front bumper (F)" aria-label="Inspect front bumper"><svg><use href="#detail"/></svg></button>
 <button id="tipBtn" hidden aria-pressed="false" title="Hydraulic tipper (U)" aria-label="Hydraulic tipper"><svg><use href="#tipper"/></svg><span>Dump</span></button>
+<button id="axleBtn" hidden aria-pressed="false" title="Cargo load &amp; lift axle (U)" aria-label="Cargo load and lift axle"><svg><use href="#axle"/></svg><span>16t ↓</span></button>
 </section>
 <nav>
 <button id="hideUI" aria-label="Hide interface" aria-pressed="false" title="Hide interface (H)"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.3"/><path class="slash" d="M3 3L21 21"/></svg></button>

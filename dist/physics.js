@@ -9,12 +9,13 @@ export function model(v){
 let axes=v?[1.48,3.49,6.04,7.48]:[1.48,3.56,7.02,8.46,9.90],rear=v?6.76:8.46
 return {v,axes,L:v?8.91:11.79,R:v?.553:.52,rear,wheelbase:rear-(axes[0]+axes[1])/2,
 mass:v?23800:30200,tareMass:v?13800:14200,payload:v?10000:16000,liftThreshold:10000,liftMax:.098,
+fuelCap:v?290:350,kmpl:v?2.75:3.5,idleBurn:v?3.5/3600:2.5/3600,
 power:v?559000:455000,traction:v?85200:77400,
 brakeForce:v?148000:174000,response:v?.122:.174,delay:v?.08:.128,
 cg:v?1.49:1.62,load:v?.43:.39,
 ...reset(v)}
 }
-export function reset(v){return {ignition:'running',crank:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:0,liftGoal:0,fuel:100,temp:32,air:v?8.4:8.2,
+export function reset(v){return {ignition:'running',crank:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:0,liftGoal:0,fuel:30,temp:32,air:v?8.4:8.2,
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'
@@ -73,9 +74,11 @@ spring(t,'dip',ax*(v?.0067:.0085)-t.pitchVel*.024,v?11.7:10.1,v?.39:.33,dt)
 spring(t,'heave',ax*(v?.0037:.0046)-t.pitchVel*.042,12.2,.39,dt)
 spring(t,'sway',ay*.009,9.2,.43,dt)
 spring(t,'neck',ax*.009,13.2,.42,dt)
-// Live truck telemetry: fuel consumption, coolant temp, and air brake pressure.
-const burn=(v?.011:.013)*(.32+1.8*t.pedal)*(.7+.3*(t.rev||0))*dt
-t.fuel=clamp((t.fuel??100)-burn,0,100)
+// Live truck telemetry: real-world fuel consumption (litres), coolant temp, and air brake pressure.
+const kmpl=t.kmpl||(v?2.75:3.5),cap=t.fuelCap||(v?290:350),idle=t.idleBurn||(v?3.5/3600:2.5/3600)
+const loadFactor=.82+.5*t.pedal+max(0,t.grade||0)*2.5
+const burnL=(abs(ds)/(kmpl*1000))*loadFactor+idle*(.75+.55*(t.rev||0))*dt
+t.fuel=clamp((t.fuel??30)-burnL,0,cap)
 const tempGoal=88+16*t.pedal+(v?0:2)-min(6,a*.25)
 const tempRate=(t.temp??32)<80?.085:.045
 t.temp=clamp((t.temp??32)+(tempGoal-(t.temp??32))*dt*tempRate,30,115)

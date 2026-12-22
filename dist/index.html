@@ -51,7 +51,7 @@
 <section id="instruments">
 <div id="tach"><svg id="ticks" viewBox="0 0 218 168"></svg>
 <div class="digits"><div id="gear">P</div><div id="speed">0</div><div class="km">KM/H</div></div></div>
-<div class="bars"><div><i><b id="fuelBar"></b></i><span class="lbl">FUEL</span><em id="fuelVal">100%</em></div><div><i><b id="tempBar"></b></i><span class="lbl">TEMP</span><em id="tempVal">32°</em></div><div><i><b id="airBar"></b></i><span class="lbl">AIR</span><em id="airVal">8.2</em></div></div>
+<div class="bars"><div><i><b id="fuelBar"></b></i><span class="lbl">FUEL</span><em id="fuelVal">30.0 L</em></div><div><i><b id="tempBar"></b></i><span class="lbl">TEMP</span><em id="tempVal">32°</em></div><div><i><b id="airBar"></b></i><span class="lbl">AIR</span><em id="airVal">8.2</em></div></div>
 </section>
 <section class="fleet">
 <button id="eicher" class="truck selected"><img id="p0" alt=""><div><strong>Eicher</strong><span>Pro 6048 XP</span></div><i><svg><use href="#ok"/></svg></i></button>
@@ -87,4 +87,4 @@
 </dialog>
 <div id="loading">Preparing trucks…</div>
 <script>function fail(msg){let el=document.getElementById('loading');el.hidden=false;el.textContent='Unable to load the test pad. '+msg}window.onerror=(msg,url,n)=>fail(msg+' ('+n+')');window.onunhandledrejection=e=>fail(e.reason?.message||'Reload to try again.')</script>
-<script type="module" src="./main.js?v=8"></script></body></html>
+<script type="module" src="./main.js?v=9"></script></body></html>

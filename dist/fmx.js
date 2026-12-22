@@ -97,11 +97,10 @@ export function attachFMX(t,base,skin){
    [2.185,1.91],[.4,1.91]],s*1.081,.092)
   box(lining,black,s*1.067,2.057,.302,.074,.161,.246,.012)
   box(lining,black,s*1.084,2.961,1.268,.096,.15,1.588,.02)
-  // Interior faces of the door and B-pillar, around the imported glass.
-  side(lining,plastic,[[.36,1.79],[2.18,1.79],[2.18,3.13],[.35,3.13],
-   [.35,2.57],[.52,2.71],[.77,2.80],[1.368,2.84],[1.368,2.145],
-   [.51,1.94],[.36,1.94]],s*1.157,.056)
-  box(lining,plastic,s*1.116,2.53,.368,.091,1.04,.093,.024).rotation.x=.161
+  // Interior faces of the door and B-pillar, kept behind the yellow FMX A-pillar and upper corner.
+  side(lining,plastic,[[.52,1.79],[2.18,1.79],[2.18,3.13],[.58,3.11],
+   [.48,2.62],[.58,2.72],[.77,2.80],[1.368,2.84],[1.368,2.145],
+   [.56,1.94],[.52,1.94]],s*1.115,.04)
  }
  // Solid backing for the air intake and a recessed radiator behind the grilles.
  const intake=side(lining,black,[[1.104,3.33],[1.322,3.059],[2.202,3.07],[2.174,3.33]],-1.21,.009)

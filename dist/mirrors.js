@@ -7,7 +7,7 @@ const optics={
  rear:{fov:57,size:288,target:s=>V(s*2.52,1.3,7.3)},
  wide:{fov:84,size:168,target:s=>V(s*2.89,.32,4.12)},
  kerb:{fov:54,size:224,target:s=>V(s*2.3,0,1.65)},
- front:{fov:61,size:256,target:()=>V(0,0,-1.55)}
+ front:{fov:76,size:256,target:()=>V(-1.15,0,-1.45)}
 }
 
 function lens(width,height){
@@ -35,7 +35,7 @@ export function addMirror(t,mount,s,kind,width,height,z){
  const center=V(0,0,z).applyMatrix4(mount.matrix)
  const radius=Math.hypot(width*mount.scale.x,height*mount.scale.y)/2
  const eye=center.clone()
- if(kind==='front')eye.set(0,eye.y,-.17)
+ if(kind==='front')eye.set(.72,eye.y,-.16)
  else eye.x=s*Math.max(1.51,Math.abs(eye.x))
  t.mirrors.push({kind,s,center,radius,tex,eye,target:target(s),fov,fresh:-Infinity})
 }
@@ -54,19 +54,20 @@ export function auxiliaryMirrors(t,skin){
   addMirror(t,mount,s,'kerb',width-.027,.132,.043)
  }
  const front=group(skin,.831,2.778,.126)
- front.rotation.set(.18,-.14,0,'YXZ')
+ // Angled downward & across toward the front-left bumper/ground blind spot.
+ front.rotation.set(.26,-.28,0,'YXZ')
  if(t.fmx){
-  // Reorient the existing housing around its centre. The double arms stay fixed.
+  // Reorient the existing housing around its centre. Keep the stalk cleanly behind it.
   const x=V(.871,-.475,-.125).normalize(),y=V(-.446,-.871,.207).cross(x).normalize()
   const source=new T.Matrix4().makeBasis(x,y,V().crossVectors(x,y)).setPosition(.76155,2.75972,.03651)
   const housing=mesh(front,t.fmx.frontMirror,black)
   housing.applyMatrix4(source.invert())
   front.scale.set(1.28,1.32,1)
-  line(skin,black,[.788,2.82,.111],[.80,2.776,.103],.022)
+  line(skin,black,[.81,2.87,.185],[.82,2.79,.16],.017)
   box(front,black,0,0,.025,.317,.15,.028,.014)
   addMirror(t,front,0,'front',.286,.12,.042)
  }else{
-  for(const x of [.90,.76])line(skin,black,[x,3.145,.337],[x,2.80,.12],.017)
+  for(const x of [.90,.76])line(skin,black,[x,3.145,.337],[x,2.80,.16],.017)
   box(front,black,0,0,0,.4,.19,.07,.032)
   addMirror(t,front,0,'front',.366,.158,.039)
  }

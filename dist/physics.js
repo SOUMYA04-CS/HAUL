@@ -1,5 +1,5 @@
 import {instruments,updateInstruments} from './telemetry.js'
-import {powertrain,gearFor} from './drivetrain.js'
+import {powertrain,gearFor,gears} from './drivetrain.js'
 import {grip,settleGrip} from './grip.js'
 import {suspend} from './course.js'
 // SI units. Origin is the centre of the rear group. The two axle groups
@@ -104,8 +104,18 @@ let flatCount=0,flatBias=0
 for(const row of t.tyres||[])for(const [j,ty] of row.entries()){
  if(ty.punctured){flatCount++;flatBias+=j<row.length/2?-1:1}
 }
+// Decay forceful-downshift engine braking and auto-engage the target gear once speed matches
+if((t.engineBrake||0)>0){
+ t.engineBrake=max(0,t.engineBrake-dt)
+ if(t.pedal>.15||!t.gear)t.engineBrake=0
+ else if(t.engineBrakeGear&&km<=gears(v)[t.engineBrakeGear-1]*1.02){
+  t.gear=t.engineBrakeGear;t.shift=v?.19:.24;t.engineBrake=0
+ }
+}
+const downshiftBrake=(t.engineBrake||0)>0&&t.gear>0&&a>1?mass*9.81*.24:0
+if(downshiftBrake>0){const red=v?2100:2250;t.rpm+=(red*.95-t.rpm)*(1-exp(-dt*10));t.rev=max(t.rev,.95)}
 const exhaustDrag=t.exhaustBrake&&t.gear>0&&t.pedal<.05&&a>2?mass*9.81*.14*clamp(t.rev,.3,1):0
-let resistance=a>.0001?mass*(9.81*(.0075+flatCount*.018)+loss+(t.gear?1-t.pedal:0)*min(.21,a*.1))+exhaustDrag+4.25*a*a:0
+let resistance=a>.0001?mass*(9.81*(.0075+flatCount*.018)+loss+(t.gear?1-t.pedal:0)*min(.21,a*.1))+exhaustDrag+downshiftBrake+4.25*a*a:0
 if(a>.01||drive>0)resistance+=mass*9.81*t.grade*dir
 let speed=locked?0:rolling?old:dir*max(0,a+dt*(drive-braking-resistance)/mass)
 if(t.auto&&!t.guided&&t.demoSpeed!=null){

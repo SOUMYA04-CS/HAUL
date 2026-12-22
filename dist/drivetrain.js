@@ -15,7 +15,15 @@ export function shiftGear(t,delta){
  let next=t.gear+delta
  if(next<0)return 'Stop and select reverse'
  if(next>limits.length)return 'Top gear'
- if(next&&km>limits[next-1]*1.035)return 'Too fast for M'+next
+ if(next&&km>limits[next-1]*1.035){
+  if(delta<0){
+   t.engineBrake=1.8
+   t.engineBrakeGear=next
+   return 'Too fast for M'+next+' · Engine braking'
+  }
+  return 'Too fast for M'+next
+ }
+ t.engineBrake=0
  t.gear=next;t.shift=t.v?.19:.24
  return ''
 }

@@ -393,8 +393,12 @@ export function updateEicherExterior(t,dt,mode='town'){
    const wg=t['winGoal'+key]||0
    const wa=(t['win'+key]||0)+(wg-(t['win'+key]||0))*min(1,dt*5)
    t['win'+key]=abs(wa-wg)<.002?wg:wa
-   // Slide pane straight down into the door shell (up to 0.72 m drop)
-   t.doorWindows[key].position.y=-t['win'+key]*.72
+   // Roll glass cleanly into the beltline pocket (y=2.18) so it never pokes out under the slanted door bottom.
+   const winObj=t.doorWindows[key]
+   const sy=max(.001,1-t['win'+key])
+   winObj.scale.y=sy
+   winObj.position.y=2.18*(1-sy)
+   winObj.visible=t['win'+key]<.99
   }
  }
 

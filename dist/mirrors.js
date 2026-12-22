@@ -44,8 +44,8 @@ export function auxiliaryMirrors(t,skin){
  for(const s of both){
   // Roof rail and short stalk put the kerb lens behind the main mirror stack.
   // The driver's side has a much narrower clear sightline past the pillar.
-  const z=t.v?(s>0?.961:1.035):(s>0?1.04:1.23)
-  const width=s>0?.17:.328,rail=t.v?2.989:3.11
+  const z=t.v?(s>0?.961:1.035):(s>0?.78:.86)
+  const width=s>0?.17:.328,rail=t.v?2.989:3.125
   box(skin,black,s*1.19,rail,z,.127,.123,.142,.027)
   line(skin,black,[s*1.21,rail+.003,z],[s*1.496,rail-.019,z],.023)
   line(skin,black,[s*1.496,rail-.009,z],[s*1.496,2.78,z],.021)

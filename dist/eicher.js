@@ -249,26 +249,35 @@ function shell(p,t){
  box(p,paint,0,2.26,2.397,2.351,1.751,.19,.085)
  box(p,paint,0,1.916,.171,2.166,.316,.186,.032)
  const wind=pair([[1.074,3.097],[1.133,2.137],[.78,2.121]])
- const panes=[[wind,.066,false]]
+ const frontPanes=[[wind,.066]]
  t.doorWinSpecs={}
+ const uDoorStart=sideU(.775,2.08),uDoorEnd=sideU(1.662,2.08)
+ const uDoorTopStart=sideU(.781,3.09),uDoorTopEnd=sideU(1.54,3.09)
+ const uBackTop=sideU(2.397,3.16),uBackBot=sideU(2.397,2.08)
  for(const s of both){
   const quarter=[[.306,2.134],[.53,3.088],[.743,3.088],[.737,2.157],[.63,2.127]]
   const main=[[.775,2.182],[.781,3.088],[1.54,3.088],[1.662,3.015],[1.662,2.186]]
   const berth=[[1.796,2.169],[1.796,3.045],[2.201,3.045],[2.289,2.932],[2.289,2.225],[2.202,2.154]]
-  const mainCoords=flip(s,windowCoords(main))
-  // Cut the cab's door window hole all the way down past the beltline so no red strip stays across the open doorway.
-  const mainOpen=flip(s,windowCoords([[.775,2.085],[.781,3.088],[1.54,3.088],[1.662,3.015],[1.662,2.085]]))
-  t.doorWinSpecs[s<0?'L':'R']={pts:mainCoords,r:.05}
-  panes.push([flip(s,windowCoords(quarter)),.05,false])
-  panes.push([mainOpen,.04,true])
-  panes.push([flip(s,windowCoords(berth)),.05,false])
+  t.doorWinSpecs[s<0?'L':'R']={pts:flip(s,windowCoords(main)),r:.05}
+  const qCoords=flip(s,windowCoords(quarter))
+  const bCoords=flip(s,windowCoords(berth))
+  frontPanes.push([qCoords,.05])
+  // Rear side wall + berth window (aft of door window opening)
+  top.sheet(p,paint,flip(s,[[uDoorTopEnd,3.16],[uBackTop,3.16],[uBackBot,2.08],[uDoorEnd,2.08]]),0,.066,.019,.005,[[bCoords,.05]])
+  // Upper roof header rail bridging above the door window opening (no bottom strip across doorway)
+  top.sheet(p,paint,flip(s,[[uDoorTopStart,3.16],[uDoorTopEnd,3.16],[uDoorTopEnd,3.088],[uDoorTopStart,3.088]]),0,.066,.008,.004)
+  for(const [pts,r] of [[qCoords,.05],[bCoords,.05]]){
+   const outer=scale(pts,1.029),inner=scale(pts,.959)
+   top.sheet(p,black,outer,-.004,.051,r,.002,[[inner,r]])
+   top.cover(p,glass,pts,.004,r)
+  }
  }
- top.sheet(p,paint,pair([[sideU(2.397,3.16),3.16],[sideU(2.397,2.08),2.08]]),0,.066,.019,.005,panes.map(([pts,r])=>[pts,r]))
- for(const [pts,r,isDoorWin] of panes){
-  if(isDoorWin)continue
-  const outer=scale(pts,1.029),inner=scale(pts,.959)
-  top.sheet(p,black,outer,-.004,.051,r,.002,[[inner,r]])
-  top.cover(p,glass,pts,.004,r)
+ // Front windshield + A-pillars + quarter windows (stopping cleanly at the door front edge)
+ top.sheet(p,paint,pair([[uDoorTopStart,3.16],[uDoorStart,2.08]]),0,.066,.019,.005,frontPanes)
+ {
+  const outer=scale(wind,1.029),inner=scale(wind,.959)
+  top.sheet(p,black,outer,-.004,.051,.066,.002,[[inner,.066]])
+  top.cover(p,glass,wind,.004,.066)
  }
  // Rolled roof with a transverse crown, rain gutters and pressed ribs.
  roof(p,paint)

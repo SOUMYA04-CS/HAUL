@@ -188,6 +188,18 @@ if(v){
 }
 
 box(g,v?vinyl:pearl,0,2.616,v?2.175:2.297,2.226,1.22,.067)
+if(!v){
+ // Sleeper bunk bed behind the Eicher seats (aligned under the rear berth windows)
+ const bunkY=2.03,bunkZ=2.12
+ box(g,vinyl,0,bunkY-.08,bunkZ,2.14,.14,.32,.025)
+ box(g,iron,0,bunkY-.17,bunkZ,2.08,.04,.28,.01)
+ // Mattress pad
+ box(g,mat(0x32465a,.88,0),0,bunkY+.03,bunkZ,2.12,.09,.31,.035)
+ // Folded blanket / quilt on passenger-center side
+ box(g,mat(0x7c2930,.92,0),.38,bunkY+.082,bunkZ,.86,.032,.29,.014)
+ // Cream pillow on left (head) side
+ box(g,mat(0xe6e0d2,.94,0),-.70,bunkY+.105,bunkZ,.44,.075,.23,.032)
+}
 // Set the headliner inside the rolled front corners of the Eicher roof.
 box(g,pearl,0,3.118,v?1.307:1.337,2.272,.084,v?1.937:1.877,v?0:.036)
 box(g,main,0,3.02,.569,2.223,.156,.464,.052)

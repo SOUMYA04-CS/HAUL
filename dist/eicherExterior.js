@@ -266,13 +266,22 @@ export function buildChassisWiring(t,p){
  // Junction air manifold block on left rail behind cab
  box(p,engAlu,-.45,.92,2.82,.09,.12,.18,.012)
  for(const dz of [-.05,0,.05])cyl(p,brass,-.49,.92,2.82+dz,.013,.025,'x',6)
- // Coiled suzie air hoses behind the cab (visible between cab & cargo bulkhead)
- for(const [dx,m] of [[-.26,airRed],[.02,airYellow],[.24,black]]){
-  const pts=[]
+ // Rear bulkhead junction bracket (bolted to front face of cargo bulkhead at z=2.70)
+ box(p,iron,0,1.46,2.70,.78,.085,.06,.01)
+ // Engine-rear distribution manifold bracket (bolted to gearbox/engine rear crossmember at z=2.22)
+ box(p,engAlu,0,1.06,2.22,.74,.09,.08,.012)
+ // Coiled suzie air/electrical hoses connecting engine manifold cleanly to bulkhead junction
+ for(const [dx,m] of [[-.24,airRed],[0,airYellow],[.24,black]]){
+  cyl(p,brass,dx,1.46,2.66,.018,.045,'z',6)
+  cyl(p,brass,dx,1.06,2.27,.018,.045,'z',6)
+  // Short rigid lead pipes entering the rear of the engine/gearbox
+  path(p,m,[[dx,1.06,2.22],[dx,1.04,2.06]],.009)
+  const pts=[[dx,1.46,2.65]]
   for(let i=0;i<=28;i++){
    const f=i/28,ang=f*tau*4.5
-   pts.push([dx+cos(ang)*.048,1.52+sin(ang)*.048-f*.42,2.48+f*.24])
+   pts.push([dx+cos(ang)*.042,1.44-f*.38+sin(ang)*.042,2.64-f*.37])
   }
+  pts.push([dx,1.06,2.28])
   path(p,m,pts,.009)
  }
 }

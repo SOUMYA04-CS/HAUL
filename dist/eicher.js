@@ -246,8 +246,8 @@ function shell(p,t){
   box(p,black,s*1.12,1.72,.30,.12,.72,.04,.008)
   box(p,black,s*1.12,1.72,1.72,.12,.72,.04,.008)
  }
- // Dark inner floor/cab tub so open doorways reveal a clean dark stepwell instead of a bright red wall.
- box(p,graphite,0,1.561,1.273,1.88,.442,2.28,.055)
+ // Lowered dark inner floor/cab base so open doorways have a clean low interior floor profile.
+ box(p,graphite,0,1.44,1.273,1.88,.20,2.28,.04)
  box(p,paint,0,2.26,2.397,2.351,1.751,.19,.085)
  box(p,paint,0,1.916,.171,2.166,.316,.186,.032)
  const wind=pair([[1.074,3.097],[1.133,2.137],[.78,2.121]])

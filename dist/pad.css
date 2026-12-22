@@ -19,8 +19,9 @@ nav kbd{font:12px Inter;min-width:20px;height:20px;border-bottom-width:1px;color
 #gear{background:var(--ink);color:#fff;font:700 13px/23px Inter;display:inline-block;min-width:36px;letter-spacing:.2px;border-radius:6px;padding:0 6px}
 #speed{font:82px/.87 Haul;letter-spacing:-2px;padding-right:7px}
 .km{font:700 12px Inter;letter-spacing:1.55px;margin-top:6px;color:#5b646e}
-.bars{justify-content:center;gap:12px;margin-top:14px;font:700 10px Inter;letter-spacing:.9px;color:#595f68}
-.bars div{width:43%;text-align:center}.bars i,.bars b{height:5px;background:#d5dbe1;border-radius:4px;display:block;margin-bottom:8px}.bars b{background:#149f8a;width:0}#brakeBar{background:var(--accent)}
+.bars{justify-content:space-between;gap:8px;margin-top:12px;font:700 9.5px Inter;letter-spacing:.7px;color:#595f68}
+.bars div{width:31%;text-align:center}.bars i,.bars b{height:5px;background:#d5dbe1;border-radius:4px;display:block;margin-bottom:5px}.bars b{background:#149f8a;width:0;transition:width .12s linear,background-color .2s}
+.bars .lbl{display:block}.bars em{display:block;font:700 10px Inter;font-style:normal;color:#1b242c;font-variant-numeric:tabular-nums;margin-top:1px;letter-spacing:0}
 .fleet{position:fixed;right:var(--gap);bottom:var(--gap);display:grid;gap:10px}.truck{position:relative;width:244px;height:82px;padding:8px 14px 8px 8px;justify-content:flex-start;gap:9px;border-radius:17px;background:#fffffff2;border:2px solid transparent;box-shadow:0 4px 18px #2334550c,0 1px 3px #22345611}
 .truck.selected{border-color:var(--accent);box-shadow:0 3px 14px #cd511c14}.truck img{width:89px;height:60px;object-fit:contain}.truck div{text-align:left;flex:1}.truck strong{font:700 17px Inter;letter-spacing:-.55px}.truck span{display:block;font:14px Inter;color:#59616b;margin-top:4px}
 .truck i{width:20px;height:20px;border-radius:100%;border:1px solid #d9dfe2;color:white;display:grid;place-items:center}.truck i svg{visibility:hidden;width:14px;height:14px}.selected i{background:var(--accent);border:0}.selected i svg{visibility:visible}

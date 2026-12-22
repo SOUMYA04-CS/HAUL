@@ -480,7 +480,13 @@ let t=truck;readings(t);job.draw(t,mode)
  }
 $('speed').textContent=round(abs(t.speed)*3.6);$('gear').textContent=displayGear(t)
 $('direction').textContent=t.dir<0?'M1':'R'
-$('throttleBar').style.width=t.pedal*100+'%';$('brakeBar').style.width=t.brake*100+'%'
+ const fuel=clamp(t.fuel??100,0,100),temp=clamp(t.temp??32,20,115),air=clamp(t.air??8.2,0,10)
+ const fuelCol=fuel<15?'#d93829':fuel<30?'#e69500':'#149f8a'
+ const tempCol=temp>103?'#d93829':temp>96?'#e69500':temp<65?'#3b82f6':'#149f8a'
+ const airCol=air<5.5?'#d93829':air<7?'#e69500':'#149f8a'
+ $('fuelBar').style.width=fuel+'%';$('fuelBar').style.background=fuelCol;$('fuelVal').textContent=round(fuel)+'%'
+ $('tempBar').style.width=clamp((temp-20)/95*100,0,100)+'%';$('tempBar').style.background=tempCol;$('tempVal').textContent=round(temp)+'°'
+ $('airBar').style.width=air*10+'%';$('airBar').style.background=airCol;$('airVal').textContent=air.toFixed(1)
 ticks.forEach((p,i)=>p.setAttribute('stroke',i<t.rpm/40?'#f25821':i>53?'#e9a58d':'#99a5af'))
 for(let [id,on,lit] of [['left',t.signal===-1,t.flags&1],['right',t.signal===1,t.flags&2],['hazard',t.signal===2,t.signal===2&&(t.flags&1)],['lamps',t.headlights,t.headlights]]){
  let b=$(id);b.setAttribute('aria-pressed',!!on);b.classList.toggle('lit',!!lit)

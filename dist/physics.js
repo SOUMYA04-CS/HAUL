@@ -14,7 +14,7 @@ brakeForce:v?148000:174000,response:v?.122:.174,delay:v?.08:.128,
 cg:v?1.49:1.62,load:v?.43:.39,
 ...reset(v)}
 }
-export function reset(v){return {ignition:'running',crank:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:0,liftGoal:0,
+export function reset(v){return {ignition:'running',crank:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:0,liftGoal:0,fuel:100,temp:32,air:v?8.4:8.2,
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'
@@ -24,6 +24,8 @@ export function advance(t,input,dt){
 let {v,mass,wheelbase:L,cg,speed:old,dir}=t,a=abs(old),km=a*3.6
 if(t.ignition!=='running'){
  t.speed=t.travel=t.pedal=0
+ t.temp=max(30,(t.temp??32)+(32-(t.temp??32))*dt*.008)
+ t.air=max(6,(t.air??8.2)-dt*.003)
  if(t.ignition==='starting'){
   t.crank=min(1,t.crank+dt/.82)
   t.rpm=(v?585:695)*(t.crank+.32*sin(t.crank*Math.PI)**3)
@@ -71,6 +73,14 @@ spring(t,'dip',ax*(v?.0067:.0085)-t.pitchVel*.024,v?11.7:10.1,v?.39:.33,dt)
 spring(t,'heave',ax*(v?.0037:.0046)-t.pitchVel*.042,12.2,.39,dt)
 spring(t,'sway',ay*.009,9.2,.43,dt)
 spring(t,'neck',ax*.009,13.2,.42,dt)
+// Live truck telemetry: fuel consumption, coolant temp, and air brake pressure.
+const burn=(v?.011:.013)*(.32+1.8*t.pedal)*(.7+.3*(t.rev||0))*dt
+t.fuel=clamp((t.fuel??100)-burn,0,100)
+const tempGoal=88+16*t.pedal+(v?0:2)-min(6,a*.25)
+const tempRate=(t.temp??32)<80?.085:.045
+t.temp=clamp((t.temp??32)+(tempGoal-(t.temp??32))*dt*tempRate,30,115)
+const charge=(.24+.28*(t.rev||0))*dt*(max(0,9.4-(t.air??8.2))/3)
+t.air=clamp((t.air??8.2)+charge-t.brake*dt*.95,0,10)
 if(!rolling&&footBrake>.01&&a>.1&&!t.record)t.record={km,dist:0,time:0,peak:0,nose:0}
 if(t.record){
 let r=t.record;r.time+=dt;r.dist+=abs(ds);r.peak=max(r.peak,-ax*dir/9.81);r.nose=max(r.nose,abs(t.pitch+t.dip)*180/Math.PI)

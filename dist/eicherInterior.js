@@ -295,7 +295,7 @@ export function updateEicherInterior(t,dt,now){
    t.wiperPhase=0
   }
   for(const w of t.eicherWipers){
-   w.pivot.quaternion.setFromAxisAngle(w.normal,angle*1.32)
+   w.pivot.quaternion.setFromAxisAngle(w.normal,angle*1.15)
   }
  }
 }

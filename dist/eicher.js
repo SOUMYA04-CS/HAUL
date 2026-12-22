@@ -360,20 +360,23 @@ function face(p,t){
  const nrm=new T.Vector3(0,.228,-1).normalize()
  for(const s of both){
   const x=.497*s
-  // Recessed cowl step/handhold pocket & tubular grab handle around the wipers
-  box(p,black,x,2.043,-.001,.156,.058,.072,.017)
-  box(p,graphite,x,2.049,-.032,.126,.044,.027,.009)
-  path(p,black,[[x-.072,2.043,-.022],[x-.056,2.043,-.054],[x+.056,2.043,-.054],[x+.072,2.043,-.022]],.01)
-  for(const end of [-1,1])cyl(p,iron,x+end*.072,2.043,-.024,.014,.012,'z',12)
-  // Tandem RHD wipers: pivots at bottom-right of each sweep zone so blades stay 100% on the glass
-  const a=s<0?-.06:.86
-  cyl(p,black,a,2.078,.002,.028,.075,'z')
-  const wp=group(mHost,a,2.078,-.033)
-  const rel=pt=>[pt[0]-a,pt[1]-2.078,pt[2]+.033]
-  path(wp,black,[[0,0,0],rel([a-.09,2.142,-.038]),rel(top.point(a-.41,2.156,-.048))],.01)
-  const blade=(u,d)=>rel(top.point(a+u,2.156,-.026+d))
-  line(wp,black,blade(-.76,0),blade(-.06,0),.01)
-  path(wp,graphite,[blade(-.68,-.01),blade(-.48,-.028),blade(-.22,-.028),blade(-.10,-.01)],.008)
+  // Recessed cowl step pocket and horizontal grab handle above it (below windshield seal)
+  box(p,black,x,2.025,-.001,.156,.056,.072,.017)
+  box(p,graphite,x,2.031,-.032,.126,.042,.027,.009)
+  path(p,black,[[x-.115,2.092,-.008],[x-.092,2.092,-.048],[x+.092,2.092,-.048],[x+.115,2.092,-.008]],.011)
+  for(const end of [-1,1])cyl(p,iron,x+end*.115,2.092,-.012,.016,.014,'z',12)
+ }
+ // 3-wiper RHD Eicher Pro 6048 XP assembly with cranked connecting rods
+ for(const a of [.88,.34,-.20]){
+  cyl(p,black,a,2.09,-.002,.026,.068,'z')
+  const wp=group(mHost,a,2.09,-.033)
+  const rel=pt=>[pt[0]-a,pt[1]-2.09,pt[2]+.033]
+  const elbow=rel(top.point(a-.22,2.192,-.042))
+  const mount=rel(top.point(a-.36,2.196,-.042))
+  path(wp,black,[[0,0,0],elbow,mount],.01)
+  const blade=(u,d)=>rel(top.point(a+u,2.196,-.026+d))
+  line(wp,black,blade(-.59,0),blade(-.14,0),.009)
+  path(wp,graphite,[blade(-.53,-.008),blade(-.40,-.024),blade(-.24,-.024),blade(-.17,-.008)],.007)
   t.eicherWipers.push({pivot:wp,normal:nrm})
  }
  // Windshield washer nozzles & spray jets on the cowl.

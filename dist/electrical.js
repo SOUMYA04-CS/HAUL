@@ -3,6 +3,8 @@ import {getSpec} from './specs.js'
 const {min,max}=Math
 const clamp=(x,lo,hi)=>min(hi,max(lo,x))
 const AMBIENT=32
+export const PHYSICAL_BAT_TIME_SCALE=1
+export const GAMEPLAY_BAT_TIME_SCALE=84
 
 // Lead-acid 12 V open-circuit voltage curve vs state of charge (0..100%).
 function cellOpenVolt(soc){
@@ -12,10 +14,13 @@ function cellOpenVolt(soc){
  return 10.20+(s/20)*1.35
 }
 
-export function initElectrical(v){
+export function initElectrical(v,opts={}){
  const spec=getSpec(v)
  const ocv1=cellOpenVolt(100),ocv2=ocv1-.05
  const pack=ocv1+ocv2
+ const batTimeScale=Number.isFinite(opts.batTimeScale)&&opts.batTimeScale>0
+  ?opts.batTimeScale
+  :(spec.batTimeScale??GAMEPLAY_BAT_TIME_SCALE)
  return {
   bat1:ocv1,
   bat2:ocv2,
@@ -25,9 +30,12 @@ export function initElectrical(v){
   batOpenVolt:pack,
   batCharge:100,
   _lastBatCharge:100,
+  batAh:spec.batCapacityAh,
   batHealth:100,
   batLow:false,
   batDead:false,
+  batTimeScale,
+  chargeAcceptance:0,
   altAmps:0,
   altMaxAvail:0,
   altVoltage:0,
@@ -49,24 +57,45 @@ export function initElectrical(v){
  }
 }
 
-export function resetElectrical(t){
- Object.assign(t,initElectrical(t.v))
+export function resetElectrical(t,opts={}){
+ Object.assign(t,initElectrical(t.v,opts))
 }
 
+export function setBatteryTimeScale(t,scale){
+ if(!Number.isFinite(scale)||scale<=0)return t.batTimeScale
+ t.batTimeScale=scale
+ return t.batTimeScale
+}
+
+// Recharges only the 24 V battery pack; leaves starter thermal/fault state and hardware health intact.
 export function chargeBatteriesState(t){
+ const spec=getSpec(t.v)
+ const health=clamp(t.batHealth??100,20,100)
  const ocv1=cellOpenVolt(100),ocv2=ocv1-.05
  const pack=ocv1+ocv2
  t.bat1Charge=100;t.bat2Charge=100;t.batCharge=100;t._lastBatCharge=100
+ t.batAh=spec.batCapacityAh*(health/100)
  t.bat1=ocv1;t.bat2=ocv2;t.batOpenVolt=pack;t.battery=pack
  t.batLow=false;t.batDead=false;t.busPower=1
+}
+
+// Independent starter motor cooling / thermal reset (separate from battery charging).
+export function coolStarterState(t){
  t.starterTemp=AMBIENT;t.starterOverheated=false
  t.starterState='idle';t.starterClickTimer=0;t.starterCrankTime=0;t.starterFailed=''
+}
+
+// Full workshop electrical maintenance (restores battery health, alternator, charge & starter).
+export function serviceElectricalState(t){
+ t.batHealth=100;t.altHealth=1;t.altFault=false
+ chargeBatteriesState(t)
+ coolStarterState(t)
 }
 
 // Sync external direct mutations to t.batCharge into both series batteries.
 function syncPackSoc(t){
  const cur=clamp(t.batCharge??100,0,100)
- if(t._lastBatCharge==null||Math.abs(cur-t._lastBatCharge)>1e-4){
+ if(t._lastBatCharge==null||Math.abs(cur-t._lastBatCharge)>1e-9){
   t.bat1Charge=cur
   t.bat2Charge=cur
   t._lastBatCharge=cur
@@ -146,7 +175,12 @@ export function updateElectrical(t,dt){
  const rpmFactor=altActive?clamp((rpm-spec.altCutInRpm*.85)/(1550-spec.altCutInRpm*.85),0,1):0
  const altMaxAvail=altActive?spec.altMaxAmps*altHealth*(.35+.65*rpmFactor):0
  const regV=spec.altRegVoltage
- const rechargeDemand=altActive?max(0,(regV-openVolt)/max(.06,packOhm*2.4)):0
+ const taperStart=spec.batChargeTaperSoc??80
+ const taperFrac=soc<=taperStart?1:clamp((100-soc)/max(1,100-taperStart),0,1)
+ const chargeAcceptance=taperFrac*taperFrac
+ const bulkDemand=altActive?max(0,(regV-openVolt)/max(.06,packOhm*2.4)):0
+ const floatAmps=altActive?(spec.batFloatAmps??.35):0
+ const rechargeDemand=altActive?(soc>=99.95?floatAmps:floatAmps+bulkDemand*chargeAcceptance):0
  const altAmps=altActive?min(altMaxAvail,accessoryAmps+rechargeDemand):0
  const netAmps=altAmps-loadAmps
 
@@ -161,13 +195,16 @@ export function updateElectrical(t,dt){
  if(!altActive&&soc<=1)busVolt=min(busVolt,16.5)
  busVolt=clamp(busVolt,0,29.5)
 
- // 5. State-of-charge integration (scaled to responsive sim rate & pack Ah capacity)
- const effCap=spec.batCapacityAh*(health/100)
- const rateScale=2.34/max(20,effCap)
+ // 5. State-of-charge integration (physically consistent Ah integration at batTimeScale = 1)
+ const effCap=max(1,spec.batCapacityAh*(health/100))
+ const timeScale=Number.isFinite(t.batTimeScale)&&t.batTimeScale>0?t.batTimeScale:(spec.batTimeScale??GAMEPLAY_BAT_TIME_SCALE)
+ const chargeEff=spec.batChargeEff??.9
  const peukert=starterAmps>0?1.35:1
- const effDelta=netAmps>=0?netAmps*.88*rateScale*dt:netAmps*peukert*rateScale*dt
+ const effAmps=netAmps>=0?netAmps*chargeEff:netAmps*peukert
+ const deltaAh=(effAmps*dt*timeScale)/3600
+ const effDelta=(deltaAh/effCap)*100
  const next1=clamp(soc1+effDelta,0,100)
- const next2=clamp(soc2+effDelta*1.01,0,100)
+ const next2=clamp(soc2+effDelta,0,100)
  const nextSoc=(next1+next2)*.5
 
  // 6. Starter thermal model, overheat lockout & mid-crank voltage collapse guard
@@ -195,6 +232,8 @@ export function updateElectrical(t,dt){
 
  // 7. Publish telemetry & voltage-sensitive bus power factor
  t.bat1Charge=next1;t.bat2Charge=next2;t.batCharge=nextSoc;t._lastBatCharge=nextSoc
+ t.batAh=effCap*(nextSoc/100)
+ t.chargeAcceptance=chargeAcceptance
  t.batOpenVolt=openVolt
  t.bat1=busVolt*.502;t.bat2=busVolt*.498;t.battery=t.bat1+t.bat2
  t.accessoryAmps=accessoryAmps;t.starterAmps=starterAmps;t.loadAmps=loadAmps

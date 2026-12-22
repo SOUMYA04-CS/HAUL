@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import {model,advance} from './dist/physics.js'
 import {ignite} from './dist/drive.js'
-import {chargeBatteries,serviceTruck} from './dist/telemetry.js'
+import {chargeBatteries,coolStarter,serviceTruck,setBatteryTimeScale} from './dist/telemetry.js'
+import {updateElectrical,PHYSICAL_BAT_TIME_SCALE,GAMEPLAY_BAT_TIME_SCALE} from './dist/electrical.js'
 import {getSpec} from './dist/specs.js'
 import {syncLights} from './dist/lights.js'
 
@@ -197,6 +198,117 @@ function blankMat(power=2){
  assert.equal(t.starterTemp,32)
  assert.ok(t.battery>25.0)
  console.log('8. Service & battery charge restoration passed')
+}
+
+// 9. Charge acceptance tapering & full-battery alternator current at 1600 RPM (Eicher + Volvo)
+{
+ for(const isVolvo of [false,true]){
+  const spec=getSpec(isVolvo)
+  const full=model(isVolvo)
+  full.ignition='running';full.gear=0;full.rpm=1600;full.batCharge=100;full.headlights=false
+  updateElectrical(full,DT)
+  assert.equal(full.alternator,true,'Alternator must remain active at 1600 RPM when battery is full')
+  assert.ok(full.netAmps>=0&&full.netAmps<=1.0,`Full battery net charge current must taper to float level (got ${full.netAmps.toFixed(2)} A)`)
+  assert.ok(full.altAmps>=full.loadAmps&&full.altAmps<=full.loadAmps+1.0,'Alternator must supply base ignition load without excess charging')
+  assert.ok(full.battery>=27.5&&full.battery<=spec.altRegVoltage+0.05,'Bus voltage must stay regulated')
+
+  // Switching on electrical consumers at 100% SoC: alternator carries the consumers, net battery current stays tiny
+  full.headlights=true;full.fanSpeed=3;full.wiperMode=2;full.signal=2
+  updateElectrical(full,DT)
+  assert.ok(full.accessoryAmps>25,'Active consumers must create >25 A load')
+  assert.ok(Math.abs(full.altAmps-(full.accessoryAmps+full.netAmps))<1e-6,'Alternator output must equal consumer load + float current')
+  assert.ok(full.netAmps>=0&&full.netAmps<=1.0,'Net battery charging current must remain near float even under consumer load')
+
+  // Progressive tapering across 70% -> 90% -> 100% SoC
+  const mid=model(isVolvo),nearFull=model(isVolvo)
+  for(const [u,soc] of [[mid,70],[nearFull,90]]){
+   u.ignition='running';u.gear=0;u.rpm=1600;u.batCharge=soc;u.headlights=false
+   updateElectrical(u,DT)
+  }
+  assert.ok(mid.netAmps>nearFull.netAmps&&nearFull.netAmps>full.netAmps,'Charge acceptance must taper smoothly as SoC approaches 100%')
+  assert.ok(mid.chargeAcceptance>nearFull.chargeAcceptance&&nearFull.chargeAcceptance>full.chargeAcceptance)
+ }
+ console.log('9. Full-battery charge acceptance tapering & consumer supply passed (Eicher + Volvo)')
+}
+
+// 10. Battery charging must NOT reset starter temperature, overheat lockout, or starter condition
+{
+ const spec=getSpec(false)
+ const t=model(false)
+ t.ignition='off';t.rpm=0;t.crank=0;t.batCharge=30
+ t.starterTemp=spec.starterOverheatTemp-3
+ assert.equal(ignite(t),true)
+ step(t,idleInput,0.4)
+ assert.equal(t.starterOverheated,true)
+ assert.equal(t.starterState,'overheated')
+ const hotTemp=t.starterTemp
+ const crankTime=t.starterCrankTime
+ assert.ok(hotTemp>spec.starterOverheatTemp-5&&crankTime>0)
+
+ // Charging batteries restores 100% SoC & voltage, but must NOT bypass starter thermal protection
+ chargeBatteries(t)
+ assert.equal(t.batCharge,100,'chargeBatteries() must recharge pack to 100%')
+ assert.equal(t.batDead,false)
+ assert.equal(t.starterTemp,hotTemp,'chargeBatteries() must not reset starter temperature')
+ assert.equal(t.starterOverheated,true,'chargeBatteries() must not clear starter overheat lockout')
+ assert.equal(t.starterState,'overheated','chargeBatteries() must not alter starter overheated state')
+ assert.equal(t.starterCrankTime,crankTime,'chargeBatteries() must not wipe starter crank duration')
+ assert.equal(ignite(t),false,'Starter overheat lockout must still block cranking after battery charge')
+
+ // Independent natural cooling clears lockout without needing service
+ step(t,idleInput,15)
+ assert.equal(t.starterOverheated,false,'Natural cooling must clear starter lockout independently')
+ assert.equal(ignite(t),true,'Cooled starter must crank normally')
+
+ // Independent explicit cooling helper clears starter state without modifying depleted battery
+ const hotLow=model(false)
+ hotLow.ignition='off';hotLow.batCharge=40;hotLow.starterTemp=125;hotLow.starterOverheated=true;hotLow.starterState='overheated'
+ coolStarter(hotLow)
+ assert.equal(hotLow.starterOverheated,false)
+ assert.equal(hotLow.starterTemp,32)
+ assert.equal(hotLow.batCharge,40,'coolStarter() must not modify battery charge')
+ console.log('10. Independent starter cooling & thermal lockout isolation from battery charging passed')
+}
+
+// 11. Configurable battery time multiplier & physically consistent Ah integration at multiplier 1
+{
+ for(const isVolvo of [false,true]){
+  const spec=getSpec(isVolvo)
+  const phys=model(isVolvo),fast=model(isVolvo)
+  assert.equal(phys.batTimeScale,GAMEPLAY_BAT_TIME_SCALE,'Default gameplay time multiplier must be retained')
+  setBatteryTimeScale(phys,PHYSICAL_BAT_TIME_SCALE)
+  assert.equal(phys.batTimeScale,1)
+  // Invalid multipliers are rejected
+  setBatteryTimeScale(phys,0)
+  setBatteryTimeScale(phys,-5)
+  assert.equal(phys.batTimeScale,1)
+
+  // Discharge test at multiplier = 1: parked with headlights on for 336 s (exact 4 s at 84x)
+  phys.ignition='off';phys.headlights=true;phys.batCharge=100
+  fast.ignition='off';fast.headlights=true;fast.batCharge=100
+  step(phys,idleInput,336)
+  step(fast,idleInput,336/GAMEPLAY_BAT_TIME_SCALE)
+
+  const steadyAmps=phys.loadAmps // 12.5 A headlights + 0.08 A parasitic = 12.58 A
+  const expectedAhDrawn=steadyAmps*336/3600
+  const expectedSoc=100-(expectedAhDrawn/spec.batCapacityAh)*100
+  assert.ok(Math.abs(phys.batCharge-expectedSoc)<1e-3,`Multiplier 1 SoC (${phys.batCharge.toFixed(5)}%) must match physical Ah integration (${expectedSoc.toFixed(5)}%)`)
+  assert.ok(Math.abs(phys.batAh-(spec.batCapacityAh-expectedAhDrawn))<1e-3,'Remaining batAh must match physical Ah drawn')
+  assert.ok(Math.abs(fast.batCharge-phys.batCharge)<1e-4,'Accelerated gameplay multiplier must scale the same physical Ah rate consistently')
+
+  // Charging Ah integration at multiplier = 1 from 50% SoC (bulk region, no taper)
+  const chg=model(isVolvo)
+  setBatteryTimeScale(chg,1)
+  chg.ignition='running';chg.gear=0;chg.rpm=1600;chg.batCharge=50;chg.headlights=false
+  let integratedAh=0
+  for(let i=0;i<60*120;i++){
+   updateElectrical(chg,DT)
+   integratedAh+=(chg.netAmps*spec.batChargeEff*DT)/3600
+  }
+  const expectedChgSoc=50+(integratedAh/spec.batCapacityAh)*100
+  assert.ok(Math.abs(chg.batCharge-expectedChgSoc)<1e-3,'Charging at multiplier 1 must match physical Ah integration with charge efficiency')
+ }
+ console.log('11. Configurable batTimeScale & physical Ah integration at multiplier 1 passed (Eicher + Volvo)')
 }
 
 console.log('All Phase 3 Checkpoint A electrical tests passed!')

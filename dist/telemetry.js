@@ -1,5 +1,5 @@
 import {initBrakes} from './brakes.js'
-import {initElectrical,updateElectrical,chargeBatteriesState} from './electrical.js'
+import {initElectrical,updateElectrical,chargeBatteriesState,coolStarterState,serviceElectricalState,setBatteryTimeScale} from './electrical.js'
 
 // Gameplay estimates, not tyre inflation guidance. Rows run front to back.
 // Looking forward, a dual row reads left outer, left inner, right inner, right outer.
@@ -97,13 +97,17 @@ export function refuelTruck(t,liters){
 export function chargeBatteries(t){
  chargeBatteriesState(t)
 }
+export function coolStarter(t){
+ coolStarterState(t)
+}
+export {setBatteryTimeScale}
 export function serviceTruck(t){
  t.tyreWear=100;t.brakeWear=100;t.brakeTemp=ambient;t.brakeFade=1;t.brakeFailure=false
  t.clutchWear=0;t.clutchTemp=ambient;t.gearboxWear=0;t.engineWear=0;t.airLeak=0
  t.airPrimary=t.airSecondary=t.air=t.v?8.4:8.2;t.airLow=t.lowAirWarning=false
  t.temp=Math.min(t.temp,86);t.overheating=false
  repairTyres(t)
- chargeBatteries(t)
+ serviceElectricalState(t)
 }
 
 export const fuelText=t=>t.fuel===0?'0':t.fuel<.005?'<0.01':String(+t.fuel.toFixed(2))

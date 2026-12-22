@@ -246,8 +246,15 @@ function shell(p,t){
   box(p,black,s*1.12,1.72,.30,.12,.72,.04,.008)
   box(p,black,s*1.12,1.72,1.72,.12,.72,.04,.008)
  }
- // Full-width dark inner floor pan cleanly sealing the lowered engine bay when the cab is down.
- box(p,graphite,0,1.50,1.273,2.12,.10,2.28,.03)
+ // Closed dark cab floor riser & recessed doorway stepwells sealing the engine bay when cab is down.
+ // Riser meets the interior floor mat (y=1.83) and drops straight down to the door sill (y=1.35) so nothing from the engine peeks out.
+ box(p,graphite,0,1.59,1.273,1.86,.48,2.24,.03)
+ for(const s of both){
+  // Low stepwell landing inside each doorway connecting door sill to cab floor riser
+  box(p,black,s*1.04,1.38,1.01,.28,.06,1.40,.012)
+  // Vertical sill skirt closing any gap below the floor edge
+  box(p,graphite,s*.93,1.59,1.01,.06,.48,1.42,.01)
+ }
  box(p,paint,0,2.26,2.397,2.351,1.751,.19,.085)
  box(p,paint,0,1.916,.171,2.166,.316,.186,.032)
  const wind=pair([[1.074,3.097],[1.133,2.137],[.78,2.121]])

@@ -284,6 +284,14 @@ body:has(#tests:not([hidden])) #job{display:none}
 @media(max-width:630px){#steerPad{width:128px;height:54px}#steerThumb{width:38px;margin-left:-19px}}
 @media(max-width:370px){#steerPad{width:108px;padding:0 8px}#steerThumb{width:34px;margin-left:-17px}}
 @media(max-height:540px){#steerPad{width:136px;height:49px}#steerThumb{height:37px;width:40px;margin-left:-20px}}
+/* Analog touch clutch pedal pad */
+#clutchPad{position:relative;display:flex;align-items:center;justify-content:center;width:46px;height:59px;border-radius:14px;background:#263544e8;border:1px solid #ffffff26;box-shadow:0 3px 16px #1423351f;pointer-events:auto;touch-action:none;cursor:ns-resize;overflow:hidden}
+#clutchPad span{position:relative;z-index:2;font:700 12px Inter;color:#fff;pointer-events:none;letter-spacing:.3px}
+#clutchThumb{position:absolute;left:0;right:0;bottom:0;height:0%;background:#f2a900cc;pointer-events:none;transition:height .06s ease-out}
+#clutchPad.active{border-color:#f2a900}
+#clutchPad.active #clutchThumb{transition:none}
+@media(max-width:630px){#clutchPad{width:40px;height:50px}#clutchPad span{font-size:11px}}
+@media(max-height:540px){#clutchPad{width:38px;height:49px}}
 /* Truck-specific function toggles (Volvo tipper, Eicher lift axle) */
 #tipBtn,#axleBtn{padding:0 10px;gap:5px;margin-left:4px;font-size:12px;white-space:nowrap}
 #tipBtn[hidden],#axleBtn[hidden]{display:none}

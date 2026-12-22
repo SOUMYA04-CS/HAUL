@@ -14,6 +14,11 @@ export function initBrakes(v){
   brakeChamber:0,
   parkAirReleased:true,
   springBrake:false,
+  emergencySpringBrake:false,
+  airPrimaryLow:false,
+  airSecondaryLow:false,
+  primaryBrakeForce:0,
+  secondaryBrakeForce:0,
   airLeak:0,
   brakeTemp:32,
   brakeWear:100, // % pad life remaining (100 = new, 0 = worn out)
@@ -35,6 +40,7 @@ export function resetBrakes(t){
 
 // Dual-circuit pneumatic & spring parking brakes.
 // Holding a constant brake pedal or engaging the parking brake does NOT continuously drain air.
+// Primary (front) and secondary (rear) circuits deliver braking force independently if one fails.
 export function updatePneumaticBrakes(t,rawBrake,rolling,speed,dt){
  const spec=getSpec(t.v)
  const powered=t.ignition==='running'
@@ -58,8 +64,12 @@ export function updatePneumaticBrakes(t,rawBrake,rolling,speed,dt){
  // 2. Air leakage simulation (0 when healthy; bleeds reservoirs when airLeak > 0)
  if(t.airLeak>0){
   const leak=t.airLeak*(.28+t.brakeChamber*.22)*dt
-  t.airPrimary=max(0,t.airPrimary-leak)
-  t.airSecondary=max(0,t.airSecondary-leak*.75)
+  if(t.leakCircuit==='primary')t.airPrimary=max(0,t.airPrimary-leak*1.4)
+  else if(t.leakCircuit==='secondary')t.airSecondary=max(0,t.airSecondary-leak*1.4)
+  else{
+   t.airPrimary=max(0,t.airPrimary-leak)
+   t.airSecondary=max(0,t.airSecondary-leak*.75)
+  }
  }
 
  // 3. Service brake chamber stroke & air consumption (only on application/release, NOT steady hold)
@@ -82,34 +92,38 @@ export function updatePneumaticBrakes(t,rawBrake,rolling,speed,dt){
  t.brakeChamber=nextChamber
  t.brake=nextChamber
 
- // 4. Spring parking brakes (mechanical spring holds parked; air only consumed once on release)
+ // 4. Spring parking brakes (manual park + emergency low-air spring brake)
+ const minParkAir=min(t.airPrimary,t.airSecondary)
+ if(t.emergencySpringBrake){
+  if(minParkAir>=spec.springReleaseBar)t.emergencySpringBrake=false
+ }else if(minParkAir<spec.springEngageBar){
+  t.emergencySpringBrake=true
+ }
  const wantsRelease=!t.handbrake
  if(!wantsRelease){
   t.parkAirReleased=false
   t.springBrake=true
+ }else if(t.emergencySpringBrake){
+  t.parkAirReleased=false
+  t.springBrake=true
  }else{
-  const minParkAir=min(t.airPrimary,t.airSecondary)
-  if(t.parkAirReleased){
-   if(minParkAir<spec.springEngageBar){
-    t.parkAirReleased=false
-    t.springBrake=true
-   }else{
-    t.springBrake=false
-   }
-  }else if(minParkAir>=spec.springReleaseBar){
+  if(!t.parkAirReleased){
    t.airSecondary=max(0,t.airSecondary-spec.parkReleaseCost)
    t.parkAirReleased=true
-   t.springBrake=false
-  }else{
-   t.springBrake=true
   }
+  t.springBrake=false
  }
 
+ t.airPrimaryLow=t.airPrimary<spec.lowAirBar
+ t.airSecondaryLow=t.airSecondary<spec.lowAirBar
  t.air=min(t.airPrimary,t.airSecondary)
  t.airLow=t.lowAirWarning=t.air<spec.lowAirBar
 
- // 5. Brake temperature, thermal fade & pad wear (% life remaining)
- const availAir=max(0,min(1,(t.air-1.5)/4.5))
+ // 5. Independent primary (front) & secondary (rear) service brake force, thermal fade & pad wear
+ const availPrimary=max(0,min(1,(t.airPrimary-1.5)/4.5))
+ const availSecondary=max(0,min(1,(t.airSecondary-1.5)/4.5))
+ const primaryBias=t.load+.055
+ const secondaryBias=1-primaryBias
  const hot=max(0,((t.brakeTemp||32)-spec.brakeFadeTemp)/(spec.brakeMaxTemp-spec.brakeFadeTemp))
  const fade=max(.42,1-.58*min(1,hot*hot*(3-2*hot)))
  const padLife=max(0,min(1,(t.brakeWear??100)/100))
@@ -117,11 +131,17 @@ export function updatePneumaticBrakes(t,rawBrake,rolling,speed,dt){
  t.brakeFade=fade
 
  const maxService=t.v?t.brakeForce:min(t.brakeForce,t.mass*9.81*(t.ride?.61:.68))
- const serviceForce=nextChamber*maxService*availAir*fade*wearFactor
+ const primaryForce=nextChamber*maxService*primaryBias*availPrimary*fade*wearFactor
+ const secondaryForce=nextChamber*maxService*secondaryBias*availSecondary*fade*wearFactor
+ const serviceForce=primaryForce+secondaryForce
 
- const parkActive=t.springBrake&&!rolling&&!t.auto&&!t.ride?.auto
+ // Emergency low-air spring brakes can NEVER be bypassed by auto, demo, or rolling modes!
+ const manualParkActive=t.handbrake&&!rolling&&!t.auto&&!t.ride?.auto
+ const parkActive=t.emergencySpringBrake||manualParkActive
  const parkForce=parkActive?maxService*.75*fade*wearFactor:0
 
+ t.primaryBrakeForce=primaryForce
+ t.secondaryBrakeForce=secondaryForce
  t.serviceBrakeForce=serviceForce
  t.parkBrakeForce=parkForce
  const totalBrakeForce=max(serviceForce,parkForce)
@@ -138,6 +158,6 @@ export function updatePneumaticBrakes(t,rawBrake,rolling,speed,dt){
   t.brakeWear=max(0,(t.brakeWear??100)-(totalBrakeForce/t.brakeForce)*abs(speed)*.0012*heatMult*dt)
  }
 
- t.brakeFailure=availAir<.65||fade<.75||(t.brakeWear??100)<25
+ t.brakeFailure=availPrimary<.65||availSecondary<.65||fade<.75||(t.brakeWear??100)<25
  return totalBrakeForce
 }

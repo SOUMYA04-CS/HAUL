@@ -5,7 +5,7 @@ import {createSkids} from './skid.js'
 import {holdCamera,inDepot} from './garage.js'
 import {missionPanel,missionMarker} from './missions.js'
 import {createTracks} from './tracks.js'
-import {displayGear,shiftGear,neutralGear,gears} from './drivetrain.js'
+import {displayGear,shiftGear,neutralGear,selectDirection,gears} from './drivetrain.js'
 import {cockpitFrame,navigatorMap} from './minimap.js'
 import {settleGrip} from './grip.js'
 import {choose,mode,city,lane,spawn,ignite,demoExit,before,move,place,readings} from './drive.js'
@@ -59,7 +59,7 @@ return t}
 let trucks=[construct(false),construct(true,await fmx)],idx=0,truck=trucks[0]
 let focus=false,camMode=0,pan=-pi+.52,alt=.221,zoom=1,wide=true,head=0,tilt=0
 let dirty=true,flashTimer,time=performance.now(),accum=0,frames=0,visible=true
-let steerKeys={},manual={},history=[],gameConnected=false,prevButtons=[],padInput={gas:0,brake:0,steer:0}
+let steerKeys={},manual={},history=[],gameConnected=false,prevButtons=[],padInput={gas:0,brake:0,steer:0,clutch:0}
 const center=(t,y=1.62,z=t.L*.5)=>V(0,y,z-t.rear).applyMatrix4(t.root.matrix)
 function pose(t){
 let {root,frame,cab}=t
@@ -289,9 +289,11 @@ function lighting(signal){
  dirty=true
 }
 function toggleDirection(){
-if(truck.ignition!=='running'){notice('Start the engine first');return}
+if(truck.ignition!=='running'&&truck.ignition!=='stalled'){notice('Start the engine first');return}
 if(abs(truck.speed)>.02||truck.run){notice('Stop before shifting');return}
-truck.guided=false;truck.auto=0;truck.dir*=-1;truck.gear=1;dirty=true;notice(truck.dir<0?'Reverse selected':'Drive selected')
+const err=selectDirection(truck,-truck.dir)
+if(err){notice(err);dirty=true;hud();return}
+truck.guided=false;truck.auto=0;dirty=true;notice(truck.dir<0?'Reverse selected':'Drive selected');hud()
 }
 function toggleHUD(){
  showTelemetry(false)
@@ -466,7 +468,23 @@ if(steerPad){
  steerPad.onpointermove=e=>{if(e.pointerId!==steerPtr)return;setAnalogSteer(steerAt(e));dirty=true}
  steerPad.onlostpointercapture=steerPad.onpointerup=steerPad.onpointercancel=e=>{if(e.pointerId!==steerPtr&&steerPtr!==null)return;steerPtr=null;setAnalogSteer(0);dirty=true}
 }
-function clear(){steerKeys={};manual={};steerPtr=null;setAnalogSteer(0);document.querySelectorAll('.down').forEach(x=>x.classList.remove('down'))}
+let analogClutch=0,sliderClutch=0,clutchPtr=null
+const clutchPad=$('clutchPad'),clutchThumb=$('clutchThumb'),clutchSlider=$('clutchSlider')
+function setAnalogClutch(v){
+ analogClutch=clamp(v,0,1)
+ if(clutchThumb)clutchThumb.style.height=(analogClutch*100).toFixed(1)+'%'
+ if(clutchPad){clutchPad.setAttribute('aria-valuenow',Math.round(analogClutch*100));clutchPad.classList.toggle('active',clutchPtr!==null||analogClutch>.02)}
+}
+if(clutchPad){
+ const clutchAt=e=>{const r=clutchPad.getBoundingClientRect();return clamp((r.bottom-e.clientY)/max(1,r.height),0,1)}
+ clutchPad.onpointerdown=e=>{e.preventDefault();clutchPad.setPointerCapture(e.pointerId);clutchPtr=e.pointerId;setAnalogClutch(max(.15,clutchAt(e)));dirty=true}
+ clutchPad.onpointermove=e=>{if(e.pointerId!==clutchPtr)return;setAnalogClutch(clutchAt(e));dirty=true}
+ clutchPad.onlostpointercapture=clutchPad.onpointerup=clutchPad.onpointercancel=e=>{if(e.pointerId!==clutchPtr&&clutchPtr!==null)return;clutchPtr=null;setAnalogClutch(0);dirty=true}
+}
+if(clutchSlider){
+ clutchSlider.oninput=e=>{sliderClutch=clamp(+e.target.value,0,1);dirty=true}
+}
+function clear(){steerKeys={};manual={};steerPtr=null;clutchPtr=null;setAnalogSteer(0);setAnalogClutch(0);document.querySelectorAll('.down').forEach(x=>x.classList.remove('down'))}
 addEventListener('blur',clear)
 document.addEventListener('visibilitychange',()=>{clear();time=performance.now();visible=!document.hidden;dirty=true})
 addEventListener('keydown',e=>{
@@ -536,14 +554,16 @@ function gamepad(){
 let g;try{g=Array.from(navigator.getGamepads?.()||[]).find(x=>x?.connected)}catch{}
 let get=i=>g?.buttons[i]?.value||0
 let x=g?.axes[0]||0
-padInput={gas:get(7),brake:get(6),steer:Math.sign(x)*max(0,(abs(x)-.053)/.947)}
+const clAxis=max(0,g?.axes?.[3]||0)
+const clStick=max(0,(clAxis-.08)/.92)
+padInput={gas:get(7),brake:get(6),steer:Math.sign(x)*max(0,(abs(x)-.053)/.947),clutch:max(clStick,get(10))}
 let btn=[get(3),get(1),get(8),get(9),get(4),get(5),get(12),get(13),get(15),get(2),get(0),get(14)]
 for(let [i,k] of ['KeyC','KeyQ',idx?'Digit1':'Digit2','KeyR','KeyZ','KeyV','KeyL','KeyX','KeyE','KeyJ','KeyK','KeyH'].entries())if(btn[i]&&!prevButtons[i]&&!$('guide').open)actions[k]()
 prevButtons=btn
 if(!!g!==gameConnected){gameConnected=!!g;notice(g?'Gamepad connected':'Gamepad disconnected')}}
 function input(){
 let get=(k,k2)=>steerKeys[k]||steerKeys[k2]||manual[k]||0
-return {gas:max(get('KeyW','ArrowUp'),padInput.gas),brake:max(get('KeyS','ArrowDown'),get('Space'),padInput.brake),steer:(get('KeyD','ArrowRight')-get('KeyA','ArrowLeft'))||analogSteer||padInput.steer,clutch:get('ShiftLeft','ShiftRight')}}
+return {gas:max(get('KeyW','ArrowUp'),padInput.gas),brake:max(get('KeyS','ArrowDown'),get('Space'),padInput.brake),steer:(get('KeyD','ArrowRight')-get('KeyA','ArrowLeft'))||analogSteer||padInput.steer,clutch:max(get('ShiftLeft','ShiftRight'),analogClutch,sliderClutch,padInput.clutch)}}
 let ticks=[]
 let pol=(a,r)=>[109+Math.sin(a)*r,109-Math.cos(a)*r]
 for(let i=0;i<61;i++){
@@ -676,9 +696,9 @@ if(extBtn&&extPanel){
  $('shifter').classList.toggle('upshift',t.rev>.88&&t.dir>0&&t.gear<gears(t.v).length)
  $('slide').hidden=!t.slip
  $('slide').textContent=t.slip
- $('lower').disabled=$('higher').disabled=t.ignition!=='running'||t.dir<0
- $('neutral').disabled=t.ignition!=='running'
- const inNeutral=t.ignition==='running'&&!t.gear
+ $('lower').disabled=$('higher').disabled=(t.ignition!=='running'&&t.ignition!=='stalled')||t.dir<0
+ $('neutral').disabled=t.ignition!=='running'&&t.ignition!=='stalled'
+ const inNeutral=(t.ignition==='running'||t.ignition==='stalled')&&!t.gear
  $('neutral').classList.toggle('active',inNeutral)
  $('neutral').setAttribute('aria-pressed',inNeutral)
  const tipEl=$('tipBtn'),axleEl=$('axleBtn')
@@ -866,7 +886,7 @@ function loop(now){
  const lifting=trucks.some(u=>u.updateLiftAxle&&abs((u.liftGoal||0)-(u.lift||0))>1e-4)
  const eicherExtAnim=!t.v&&(abs((t.cabTiltGoal||0)-(t.cabTilt||0))>.002||abs((t.doorGoalL||0)-(t.doorL||0))>.002||abs((t.doorGoalR||0)-(t.doorR||0))>.002||abs((t.winGoalL||0)-(t.winL||0))>.002||abs((t.winGoalR||0)-(t.winR||0))>.002||abs((t.cargoSideGoalL||0)-(t.cargoSideL||0))>.002||abs((t.cargoSideGoalR||0)-(t.cargoSideR||0))>.002||abs((t.cargoRearGoal||0)-(t.cargoRear||0))>.002||((t.cabTilt||0)>.05&&t.ignition==='running')||t.dustPool?.some(p=>p.mesh.visible))
  const eicherAnim=eicherExtAnim||!t.v&&((t.wiperMode||0)>0&&(t.ignition!=='off'||t.acc)||t.washer>0||(t.wiperSweep||0)>.005||((t.fanSpeed||0)>0&&(t.ignition!=='off'||t.acc))||abs((t.handbrake?1:0)-(t.handbrakeAnim||0))>.002||abs((t.ignition==='starting'?1.35:t.ignition==='running'?.9:t.acc?.45:0)-(t.keyAnim||0))>.002||t.ignition==='starting')
- if(mode==='town'||tipping||lifting||eicherAnim||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||t.lever.moving||other.lever.moving||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true
+ if(mode==='town'||tipping||lifting||eicherAnim||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||i.clutch||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||t.lever.moving||other.lever.moving||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true
 // Simulate idle on quiet pads without forcing continuous 3D redraws.
 accum+=delta
 const old=!dirty&&idleReadout(t)

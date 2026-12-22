@@ -55,20 +55,41 @@ function canShiftCheck(t,targetGear,targetDir){
   }
   return 'Stop before selecting reverse'
  }
- if(t.manualClutch&&km>1.5&&targetGear>0){
-  const limit=targetDir<0?spec.reverseMaxSpeed:limits[targetGear-1]
-  const syncRpm=(km/limit)*spec.redlineRpm
-  const rpmGap=abs((t.rpm||0)-syncRpm)
-  if((t.clutchPedal||0)<.45&&rpmGap>340){
-   t.grind=.42
-   t.gearboxWear=min(1,(t.gearboxWear||0)+.016)
-   return 'Grind! Press clutch or rev-match'
-  }
-  if((t.clutchPedal||0)<.45&&rpmGap>150){
-   t.grind=.18
-   t.gearboxWear=min(1,(t.gearboxWear||0)+.004)
+ if(t.manualClutch&&targetGear>0&&t.ignition==='running'){
+  if(km<=1.5){
+   if((t.clutchPedal||0)<.45){
+    t.grind=.32
+    t.gearboxWear=min(1,(t.gearboxWear||0)+.008)
+    return targetDir<0?'Press clutch to select reverse':'Press clutch to engage gear'
+   }
+  }else{
+   const limit=targetDir<0?spec.reverseMaxSpeed:limits[targetGear-1]
+   const syncRpm=(km/limit)*spec.redlineRpm
+   const rpmGap=abs((t.rpm||0)-syncRpm)
+   if((t.clutchPedal||0)<.45&&rpmGap>340){
+    t.grind=.42
+    t.gearboxWear=min(1,(t.gearboxWear||0)+.016)
+    return 'Grind! Press clutch or rev-match'
+   }
+   if((t.clutchPedal||0)<.45&&rpmGap>150){
+    t.grind=.18
+    t.gearboxWear=min(1,(t.gearboxWear||0)+.004)
+   }
   }
  }
+ return ''
+}
+
+export function selectDirection(t,targetDir){
+ if(t.ignition!=='running'&&t.ignition!=='stalled')return 'Start the engine first'
+ const nextDir=targetDir??-t.dir
+ if(abs(t.speed)>getSpec(t.v).reverseEngageMaxMs){
+  if(abs(t.speed)>1.4){t.grind=.38;t.gearboxWear=min(1,(t.gearboxWear||0)+.014)}
+  return 'Stop before shifting'
+ }
+ const err=canShiftCheck(t,1,nextDir)
+ if(err)return err
+ t.dir=nextDir;t.gear=1;t.shift=(t.v?.19:.24)*(1+(t.gearboxWear||0)*.65)
  return ''
 }
 

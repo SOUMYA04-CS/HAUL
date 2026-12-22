@@ -71,6 +71,10 @@ const manualClutchInput=input.clutch??t.clutchInput??0
 const canPower=t.ignition==='running'&&t.fuel>0
 if(!canPower)gas=0
 let rolling=(t.auto&&!t.guided)||t.ride?.auto||(t.run&&t.run.lead>0)
+if(t.emergencySpringBrake){
+ t.auto=0;t.guided=false;t.run=null;if(t.ride)t.ride.auto=0
+ rolling=false;gas=0
+}
 if(t.auto||t.ride?.auto){gas=canPower?(t.guided?clamp(t.auto/3.6-a,0,.76):.22):0;steer=brake=0}
 
 if(t.auto&&!t.guided&&t.demoSpeed!=null){
@@ -94,10 +98,15 @@ t.pedal+=(throttle-t.pedal)*(1-exp(-dt/.118))
 // Dual-circuit pneumatic & spring parking brakes (no air drain on constant hold or parking brake)
 const totalBrakeForce=updatePneumaticBrakes(t,brake,rolling,old,dt)
 t.braking=totalBrakeForce
+// If emergency low-air spring brakes just tripped on this tick, immediately disable auto/demo/rolling
+if(t.emergencySpringBrake){
+ t.auto=0;t.guided=false;t.run=null;if(t.ride)t.ride.auto=0
+ rolling=false;gas=0;t.pedal=0
+}
 
 // Manual clutch, RPM torque curves, turbo boost/lag, stalling, lugging & engine/exhaust braking
 let drive=powertrain(t,km,dt,manualClutchInput,rolling)
-if(!canPower)drive=0
+if(!canPower||t.emergencySpringBrake)drive=0
 
 const {drift,loss,effectiveDrive,turningDrag}=grip(t,drive,totalBrakeForce,dt),ay=t.ay
 // Count punctured tyres for extra rolling resistance & subtle drag pull
@@ -121,7 +130,7 @@ const ebForce=rolling?0:(t.engineBrakeForce||0)
 let resistance=a>.0001?mass*(9.81*(.0075+flatCount*.018)+loss+(t.gear&&coupledFrac>.1?1-t.pedal:0)*min(.14,a*.08)*coupledFrac)+ebForce+downshiftBrake+4.25*a*a+turningDrag:turningDrag
 if(a>.01||effectiveDrive>0)resistance+=mass*9.81*t.grade*dir
 let speed=locked?0:rolling?old:dir*max(0,a+dt*(effectiveDrive-totalBrakeForce-resistance)/mass)
-if(t.auto&&!t.guided&&t.demoSpeed!=null){
+if(t.auto&&!t.guided&&t.demoSpeed!=null&&!t.emergencySpringBrake){
  speed=clamp(t.demoSpeed,old-3.8*dt,old+1.6*dt)
  t.gear=gearFor(v,speed*3.6)
 }

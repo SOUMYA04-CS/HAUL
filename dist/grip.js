@@ -7,23 +7,65 @@ function tyre(slip,load,mu,stiffness,longitudinal){
  return lateral*tanh(slip*stiffness)*(1-.17*min(1,max(0,abs(slip)-.2)*1.65))
 }
 
-// Compute driven-wheel traction and turning resistance for open vs locked differentials.
+// Compute driven-wheel traction and turning resistance for open vs locked differentials
+// using individual driven-wheel unloading, tyre pressure/punctures, and mud/roughness.
 export function diffBehaviour(t,drive){
  const a=abs(t.speed),steerRatio=min(1,abs(t.angle)/.56)
- let crossDelta=min(.55,abs(t.ay||0)/14)
- if(t.ride?.w){
-  const rearL=t.ride.w[t.v?4:6]?.y||0,rearR=t.ride.w[t.v?5:7]?.y||0
-  crossDelta=max(crossDelta,min(.65,abs(rearL-rearR)*4.2))
+ const drivenStart=t.v?2:3,axleCount=t.axes?t.axes.length:(t.v?4:5)
+ const mudBase=max(0,min(1,t.mud||0))
+ const roughFactor=((t.ride?.activity||0)>.2)?.16:0
+ const lateralTransfer=min(.42,abs(t.ay||0)/14)
+ const latDir=Math.sign(t.ay||0)
+ const latL=1+latDir*lateralTransfer
+ const latR=1-latDir*lateralTransfer
+
+ let leftSum=0,rightSum=0,count=0
+ for(let i=drivenStart;i<axleCount;i++){
+  if(!t.v&&i===2&&(t.lift||0)>.02)continue
+  const wL=t.ride?.w?.[i*2],wR=t.ride?.w?.[i*2+1]
+  const hDiff=((wL?.y||0)-(wR?.y||0))*3.4
+  const loadL=max(.15,min(1.45,latL+hDiff))
+  const loadR=max(.15,min(1.45,latR-hDiff))
+
+  const row=t.tyres?.[i]
+  const pairGrip=indices=>{
+   if(!row||!row.length)return 1
+   let s=0,n=0
+   for(const j of indices){
+    const ty=row[j];if(!ty)continue
+    const pRatio=max(.2,min(1.08,(ty.bar??ty.cold??8)/(ty.cold||8)))
+    s+=ty.punctured?.42*pRatio:max(.55,min(1,pRatio))
+    n++
+   }
+   return n?s/n:1
+  }
+  const tyreL=pairGrip([0,1])
+  const tyreR=pairGrip([2,3])
+
+  const mudL=wL?.mud??mudBase
+  const mudR=wR?.mud??mudBase
+  const surfL=max(.28,1-mudL*.52-roughFactor)
+  const surfR=max(.28,1-mudR*.52-roughFactor)
+
+  leftSum+=loadL*tyreL*surfL
+  rightSum+=loadR*tyreR*surfR
+  count++
  }
+ const n=max(1,count)
+ const leftGrip=min(1.45,leftSum/n)
+ const rightGrip=min(1.45,rightSum/n)
+
  if(t.diffLock){
-  // Locked differential prevents cross-axle wheelspin, but creates scrub & turning resistance
+  // Locked differential delivers combined traction from both sides, but creates steering scrub
+  const lockFrac=max(.25,min(1,(leftGrip+rightGrip)*.5))
+  t.diffTraction={left:leftGrip,right:rightGrip,total:lockFrac}
   const scrubLoss=steerRatio*t.mass*(a>.4?.28:.16)
-  return {effectiveDrive:drive,turningDrag:scrubLoss,yawOppose:steerRatio*(a>2?1:a/2)}
+  return {effectiveDrive:drive*lockFrac,turningDrag:scrubLoss,yawOppose:steerRatio*(a>2?1:a/2),leftGrip,rightGrip,tractionFrac:lockFrac}
  }
- // Open differential loses traction when one rear wheelset unloads on corners, potholes, or loose dirt
- const dirtFactor=((t.mud||0)>.1||(t.ride?.activity||0)>.2)?.22:0
- const tractionLoss=min(.46,crossDelta*.52+dirtFactor)
- return {effectiveDrive:drive*(1-tractionLoss),turningDrag:0,yawOppose:0}
+ // Open differential is limited by the weakest side (spinning wheel caps torque to both sides)
+ const openFrac=max(.20,min(1,min(leftGrip,rightGrip)))
+ t.diffTraction={left:leftGrip,right:rightGrip,total:openFrac}
+ return {effectiveDrive:drive*openFrac,turningDrag:0,yawOppose:0,leftGrip,rightGrip,tractionFrac:openFrac}
 }
 
 export function grip(t,drive,brake,dt){

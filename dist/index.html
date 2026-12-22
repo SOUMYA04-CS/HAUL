@@ -74,6 +74,7 @@
 </div>
 <div class="statusData" style="margin-bottom:4px"><div>Boost<b id="boostVal">0.0 bar</b></div><div>Brake<b id="brkTempVal">32 °C</b></div><div>Clutch T<b id="cltTempVal">32 °C</b></div></div>
 <div class="statusData" style="margin-bottom:6px"><div>Air comp<b id="compVal">OK</b></div><div>Roll risk<b id="rollVal">0%</b></div><div>Clutch<b id="clutchVal">0%</b></div></div>
+<label class="cabRange" style="margin:2px 0 6px;color:#a5bdcb"><span>Analog clutch pedal</span><input id="clutchSlider" type="range" min="0" max="1" step="0.01" value="0" aria-label="Analog clutch pedal"></label>
 <div id="cargoPanel" hidden>
 <label for="cargo">Cargo <b id="cargoValue"></b></label><small id="cargoHint"></small>
 <input id="cargo" type="range" min="0" max="24000" step="500" value="0" aria-describedby="cargoHint">
@@ -94,7 +95,7 @@
 <button id="higher" aria-label="Shift up" title="Shift up (K)">+<kbd>K</kbd></button>
 </section>
 <div id="slide" hidden></div>
-<section id="touch"><div id="steerWrap"><div id="steerPad" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span class="steerArrow">◀</span><i id="steerThumb"></i><span class="steerArrow">▶</span></div></div><div><button id="direction">R</button><button data-code="KeyS" class="br">Brake</button><button data-code="KeyW" class="go">Drive</button></div></section>
+<section id="touch"><div id="steerWrap"><div id="steerPad" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span class="steerArrow">◀</span><i id="steerThumb"></i><span class="steerArrow">▶</span></div></div><div><div id="clutchPad" role="slider" tabindex="0" aria-label="Clutch pedal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" title="Drag up to press clutch"><span>CL</span><i id="clutchThumb"></i></div><button id="direction">R</button><button data-code="KeyS" class="br">Brake</button><button data-code="KeyW" class="go">Drive</button></div></section>
 <div id="turn" hidden><b id="radius"></b> radius <i></i><b id="sideG"></b> lateral</div>
 <button id="cabBtn" class="dark" hidden title="Adjust seat, steering column, mirrors &amp; cab switches">Seat · Mirrors</button>
 <aside id="cabPanel" hidden>

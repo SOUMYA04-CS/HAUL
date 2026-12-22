@@ -244,8 +244,8 @@ function shell(p,t){
   box(p,black,s*1.12,1.72,.30,.12,.72,.04,.008)
   box(p,black,s*1.12,1.72,1.72,.12,.72,.04,.008)
  }
- // Narrower inner floor/cab tub so open doorways reveal the cabin interior instead of a solid red wall.
- box(p,paint,0,1.561,1.273,1.94,.442,2.28,.055)
+ // Dark inner floor/cab tub so open doorways reveal a clean dark stepwell instead of a bright red wall.
+ box(p,graphite,0,1.561,1.273,1.88,.442,2.28,.055)
  box(p,paint,0,2.26,2.397,2.351,1.751,.19,.085)
  box(p,paint,0,1.916,.171,2.166,.316,.186,.032)
  const wind=pair([[1.074,3.097],[1.133,2.137],[.78,2.121]])
@@ -256,16 +256,19 @@ function shell(p,t){
   const main=[[.775,2.182],[.781,3.088],[1.54,3.088],[1.662,3.015],[1.662,2.186]]
   const berth=[[1.796,2.169],[1.796,3.045],[2.201,3.045],[2.289,2.932],[2.289,2.225],[2.202,2.154]]
   const mainCoords=flip(s,windowCoords(main))
+  // Cut the cab's door window hole all the way down past the beltline so no red strip stays across the open doorway.
+  const mainOpen=flip(s,windowCoords([[.775,2.085],[.781,3.088],[1.54,3.088],[1.662,3.015],[1.662,2.085]]))
   t.doorWinSpecs[s<0?'L':'R']={pts:mainCoords,r:.05}
   panes.push([flip(s,windowCoords(quarter)),.05,false])
-  panes.push([mainCoords,.05,true])
+  panes.push([mainOpen,.04,true])
   panes.push([flip(s,windowCoords(berth)),.05,false])
  }
  top.sheet(p,paint,pair([[sideU(2.397,3.16),3.16],[sideU(2.397,2.08),2.08]]),0,.066,.019,.005,panes.map(([pts,r])=>[pts,r]))
  for(const [pts,r,isDoorWin] of panes){
+  if(isDoorWin)continue
   const outer=scale(pts,1.029),inner=scale(pts,.959)
   top.sheet(p,black,outer,-.004,.051,r,.002,[[inner,r]])
-  if(!isDoorWin)top.cover(p,glass,pts,.004,r)
+  top.cover(p,glass,pts,.004,r)
  }
  // Rolled roof with a transverse crown, rain gutters and pressed ribs.
  roof(p,paint)
@@ -421,8 +424,6 @@ function doors(p,t){
  for(const s of both){
   const key=s<0?'L':'R'
   const x=s*1.182
-  const seam=[[.281,2.079],[.516,3.115],[1.561,3.115],[1.697,3.051],[1.728,2.971],[1.728,1.672],[1.13,1.367],[.331,1.358],[.277,1.423],[.281,2.079]]
-  path(p,reveal,seam.map(([z,y])=>[x,y,z]),.006)
   // Door hinge barrels on the A-pillar
   for(const hy of [1.56,1.98])cyl(p,iron,x+s*.006,hy,.285,.02,.082,'y',10)
   // Articulated hinged door assembly (pivots outward at front seam x=s*1.182, z=0.281)

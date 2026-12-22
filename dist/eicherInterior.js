@@ -170,9 +170,9 @@ export function buildEicherInterior(t,cab){
  reg(hlSwitch,'lights')
 
  // 6. Cabin Fan (mounted on upper windshield header, aimed at driver)
- const fanMount=group(cab,.18,2.945,.55)
+ const fanMount=group(cab,.18,2.835,.59)
  fanMount.rotation.set(.32,-.26,0,'YXZ')
- box(fanMount,black,0,.045,-.02,.048,.055,.042,.01)
+ box(fanMount,black,0,.115,-.03,.042,.11,.036,.01)
  cyl(fanMount,iron,0,0,0,.032,.048,'z',16)
  tor(fanMount,chrome,0,0,.032,.112,.006,'z',28)
  tor(fanMount,black,0,0,.01,.112,.005,'z',28)

@@ -270,21 +270,38 @@ export function updateEicherInterior(t,dt,now){
   t.washer=Math.max(0,t.washer-dt)
  }
  if(t.washerJets){
-  const spray=t.washer>1.55&&powered
-  for(const jet of t.washerJets)jet.visible=spray||(t.washer>0&&powered&&jet.position.y>2.3)
-  if(t.washerDrops){
-   const u=(now/1000)*3.2
-   for(const d of t.washerDrops){
-    const s=(u+d.phase)%1
-    const y=s*.48-.08*s*s
-    const z=s*.095
-    d.drop.position.set(d.fan*s,y,z)
-    d.drop.scale.set(1,.7+.8*s,1)
+  const spray=t.washer>1.7&&powered
+  for(const jet of t.washerJets)jet.visible=spray
+  if(t.washerJetMat)t.washerJetMat.opacity=spray?.35+.15*Math.sin(now*.04):0
+ }
+ if(t.washerFilm){
+  const wf=t.washerFilm,active=t.washer>0&&powered
+  wf.mesh.visible=active&&wf.drops.length>0
+  if(active){
+   const ctx=wf.mat.map.image.getContext('2d'),W=512,H=256
+   if(t.washer>1.7&&wf.drops.length<90){
+    for(const cx of [100,256,412]){
+     for(let k=0;k<2;k++)wf.drops.push({x:cx+(Math.random()-.5)*75,y:125+(Math.random()-.5)*45,vy:18+Math.random()*28,r:2+Math.random()*3.5,a:.55+Math.random()*.35})
+    }
    }
-  }
-  if(t.washerSplashMat){
-   const wet=t.washer>0&&powered?Math.min(.55,t.washer*.32*(1-(t.wiperSweep||0)*.65)):0
-   t.washerSplashMat.opacity=Math.max(0,wet)
+   ctx.clearRect(0,0,W,H)
+   const sw=t.wiperSweep||0
+   for(let i=wf.drops.length-1;i>=0;i--){
+    const d=wf.drops[i]
+    d.y+=d.vy*dt;d.a-=dt*.18
+    // Clear droplets swept by the 3 wiper arcs
+    const dy=H-d.y
+    for(const px of [12,175,342]){
+     const dx=d.x-px,ang=Math.atan2(dy,dx)
+     if(dx>0&&dy>0&&Math.hypot(dx,dy)<185&&ang<sw*1.15+.12&&ang>sw*1.15-.25)d.a=0
+    }
+    if(d.a<=.02||d.y>H){wf.drops.splice(i,1);continue}
+    ctx.fillStyle=`rgba(225,244,255,${d.a.toFixed(2)})`
+    ctx.beginPath();ctx.ellipse(d.x,d.y,d.r,d.r*2.4,0,0,Math.PI*2);ctx.fill()
+   }
+   wf.mat.opacity=1;wf.mat.map.needsUpdate=true;wf.mesh.visible=wf.drops.length>0
+  }else if(wf.drops.length){
+   wf.drops.length=0;wf.mesh.visible=false
   }
  }
  const activeWiper=powered&&((t.wiperMode||0)>0||t.washer>0)

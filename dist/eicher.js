@@ -1,6 +1,6 @@
 // Eicher Pro 6048 XP. Original parametric model based on the two supplied
 // reference photos. Dimensions in metres, +Y up, -Z towards the road ahead.
-import {T,pi,both,mat,decal,group,mesh,box,cyl,tor,line,path,side,label,black,rubber,iron,deep,chrome,steel,orange,white,diskLogo} from './parts.js'
+import {T,pi,both,mat,decal,group,mesh,box,cyl,tor,line,path,side,label,canvas,black,rubber,iron,deep,chrome,steel,orange,white,diskLogo} from './parts.js'
 import {halos} from './lights.js'
 import {addMirror,auxiliaryMirrors} from './mirrors.js'
 
@@ -379,28 +379,24 @@ function face(p,t){
   path(wp,graphite,[blade(-.72,-.009),blade(-.54,-.028),blade(-.34,-.028),blade(-.20,-.009)],.008)
   t.eicherWipers.push({pivot:wp,normal:nrm})
  }
- // Windshield washer nozzles, animated water droplet streams & glass splash mist.
- const sprayMat=mat(0xdff4ff,.08,0,{transparent:true,opacity:.68,depthWrite:false})
- const splashMat=mat(0xe6f6ff,.1,0,{transparent:true,opacity:0,depthWrite:false})
- t.washerJets=[];t.washerDrops=[];t.washerSplashMat=splashMat
- for(const nx of [.58,.02,-.54]){
-  box(p,black,nx,2.055,-.036,.024,.018,.024,.005)
-  const jet=group(mHost,nx,2.065,-.042)
+ // Windshield washer nozzles, pressurized jet streams & dynamic glass water film.
+ const sprayMat=mat(0xe6f6ff,.05,0,{transparent:true,opacity:.45,depthWrite:false})
+ t.washerJets=[];t.washerJetMat=sprayMat
+ for(const nx of [.62,.02,-.58]){
+  box(p,black,nx,2.105,-.022,.022,.016,.022,.005)
+  const jet=group(mHost,nx,2.112,-.028)
   jet.visible=false
-  for(let k=0;k<18;k++){
-   const fan=(k%3-1)*.085,phase=k/18
-   const drop=box(jet,sprayMat,0,0,0,.008,.032,.008,.003)
-   t.washerDrops.push({drop,fan,phase,jet})
+  for(const dx of [-.038,.038]){
+   line(jet,sprayMat,[0,0,0],[dx,.36,.088],.0035)
   }
   t.washerJets.push(jet)
-  const splash=group(mHost,nx,2.52,.045)
-  splash.visible=false
-  for(let j=0;j<10;j++){
-   const sx=(j%5-2)*.055,sy=Math.floor(j/5)*.11-.04
-   box(splash,splashMat,sx,sy,sy*.228,.014,.018,.004,.003)
-  }
-  t.washerJets.push(splash)
  }
+ const wc=canvas(512,256)
+ wc.side=T.DoubleSide;wc.opacity=0;wc.transparent=true;wc.depthWrite=false
+ const wPlane=decal(mHost,wc,0,2.61,.142,1.86,.88)
+ wPlane.rotation.x=.224
+ wPlane.visible=false
+ t.washerFilm={mat:wc,mesh:wPlane,drops:[]}
 }
 
 function doors(p,t){

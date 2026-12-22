@@ -228,7 +228,7 @@ function airTank(p,z){
 // The top plate travels with the chassis, the bottom plate with the
 // axle beam. Work in the top mount's coordinates to account for roll.
 function airSpring(p,s,z,beam){
- const x=s*.31,top=.845,seat=group(p.parent,x,top,z)
+ const x=s*.31,top=.81,seat=group(p.parent,x,top,z)
  box(p,iron,s*.388,top+.041,z,.22,.036,.205,.008)
  cyl(p,steel,x,top+.012,z,.105,.024,'y',24)
  for(const j of both)cyl(p,rim,s*.285,top+.066,z+j*.073,.011,.015,'y',6)

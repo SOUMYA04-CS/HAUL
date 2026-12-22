@@ -82,7 +82,8 @@ if((t.ignition==='off'||t.ignition==='starting')&&a<.001&&!t.rolled){
  updatePneumaticBrakes(t,input.brake||0,false,0,dt)
  updateInstruments(t,dt,0,0)
  const liftRaisedOff=updateStaticSag(t)
- if(!t.ride)t.susp={
+ if(t.ride)suspend(t,dt)
+ else t.susp={
   frontCompression:t.staticFrontSag,
   rearCompression:t.staticRearSag,
   frontDamper:0,rearDamper:0,maxTravel:max(t.staticFrontSag,t.staticRearSag),

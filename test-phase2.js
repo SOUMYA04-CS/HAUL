@@ -235,7 +235,14 @@ function step(t,input,seconds){
  assert.ok(offTruck.frame.position.y<yEmptyOff-0.015,'Engine-off cargo load must lower chassis ride height')
  assert.ok(offTruck.pitch>0.002,'Engine-off cargo load must update static pitch')
  assert.ok(offTruck.susp.rearCompression>0.02,'Engine-off cargo load must update t.susp')
- console.log(`PASS 8b: Engine-off cargo change updates sag & pitch (y=${yEmptyOff.toFixed(3)}->${offTruck.frame.position.y.toFixed(3)}m, pitch=${offTruck.pitch.toFixed(4)} rad)`)
+ // Engine-off with active ride surface must also update t.susp telemetry
+ const offRide=model(false)
+ offRide.ignition='off';offRide.rpm=0;offRide.ride=ride(offRide)
+ setLoad(offRide,0);step(offRide,{gas:0,brake:0,steer:0},0.1)
+ const r0=offRide.susp.rearCompression
+ setLoad(offRide,24000);step(offRide,{gas:0,brake:0,steer:0},0.2)
+ assert.ok(offRide.susp.rearCompression>r0+0.02,'Engine-off cargo load with active ride must update t.susp.rearCompression')
+ console.log(`PASS 8b: Engine-off cargo change updates sag, pitch & ride t.susp (y=${yEmptyOff.toFixed(3)}->${offTruck.frame.position.y.toFixed(3)}m, rideRear=${r0.toFixed(3)}->${offRide.susp.rearCompression.toFixed(3)}m)`)
 }
 
 // 9. Suspension links follow actual animated wheel pivot movement in updateEicherExterior()

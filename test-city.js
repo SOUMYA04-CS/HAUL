@@ -365,6 +365,11 @@ for(const [name,g] of Object.entries(fmx)){
    assert(Math.hypot(pos.getY(i)-.553,pos.getZ(i))>.585,'Insufficient FMX tyre clearance')
  }
 }
+const {navigatorMap,cockpitFrame}=await import('./dist/minimap.js')
+const atlas={width:400,height:400,getContext:()=>({...ctx,strokeText(){},setTransform(){}})}
+const mini={classList:{toggle(){}},setAttribute(k,v){this[k]=v}}
+const nav=navigatorMap(mini,atlas)
+let previousNav
 for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  let t=model(v)
  t.fmx=parts
@@ -498,6 +503,49 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
   assert(t.mirrors.every(m=>m.s!==1||!m.tex.visible))
   console.log('Cab sightlines, individual mirror cameras and refresh scheduling passed')
  }
+ // A live tablet shares the HUD canvas and follows the active cab only.
+ nav.mount(t,cab)
+ const {screen,unit}=t.navigation
+ const route={s:38,stage:'pickup'}
+ nav.update(t,'town',city,route,true,0)
+ assert(unit.visible&&screen.visible&&screen.material.map.image===atlas)
+ if(previousNav){
+  assert(!previousNav.unit.visible&&!previousNav.screen.visible)
+  assert.equal(previousNav.screen.material.map,screen.material.map)
+ }
+ cab.updateWorldMatrix(true,true)
+ const eye=cab.localToWorld(new T.Vector3(.598,2.704,1.809))
+ const centre=screen.getWorldPosition(new T.Vector3())
+ const hit=new T.Raycaster(eye,centre.clone().sub(eye).normalize()).intersectObject(cab)
+ assert.equal(hit.find(h=>h.object.material!==t.glass)?.object===screen,true,'Navigation screen is obscured')
+ for(const aspect of [.45,.56,.75,1,1.78,2.2]){
+  const {yaw,fov}=cockpitFrame(aspect,true)
+  const cam=new T.PerspectiveCamera(fov,aspect,.025,500)
+  cam.position.copy(eye);cam.rotateY(yaw);cam.rotateX(-.358);cam.updateMatrixWorld()
+  for(const x of [-.5,.5])for(const y of [-.5,.5]){
+   const pt=screen.localToWorld(new T.Vector3(x,y,0)).project(cam)
+   assert(Math.abs(pt.x)<1&&Math.abs(pt.y)<1,'Clipped tablet at aspect '+aspect)
+  }
+  assert(!nav.tap(t,cam,new T.Vector2(.9,.9)))
+  assert(nav.tap(t,cam,centre.clone().project(cam)))
+  assert.equal(mini['aria-pressed'],true)
+  nav.update(t,'town',city,route,false,1)
+  assert(!screen.visible&&mini['aria-pressed'],'Overview should return to the HUD')
+  assert(!nav.tap(t,cam,centre.clone().project(cam)))
+  mini.onclick()
+  nav.update(t,'town',city,route,true,2)
+  assert(screen.visible&&!mini['aria-pressed'])
+ }
+ const rev=screen.material.map.version
+ nav.update(t,'town',city,route,true,30)
+ assert.equal(screen.material.map.version,rev)
+ nav.update(t,'town',city,route,true,80)
+ assert.equal(screen.material.map.version,rev+1)
+ nav.update(t,'lane',null,null,true,81)
+ assert(!unit.visible)
+ nav.update(t,'town',city,route,true,82)
+ previousNav=t.navigation
+ console.log('Dashboard map, framing, touch overview and camera transfer passed')
  // In cab coordinates the seat starts at z=1.451. Check the entire
  // steering assembly, including rotating spokes, against its front edge.
  const wheel=t.steering

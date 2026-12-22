@@ -32,6 +32,10 @@ To rebuild from the original Sketchfab GLB, run `python3 tools/fit-fmx.py path/t
 
 `dist/fmx.js` reads the bundled indexed GLB and adds inner panels behind the cab seams. The cab follows its suspension and the tipper pivots independently on the chassis. If the asset fails to load, the original procedural cab remains available.
 
+## Dashboard navigation
+
+In Burdwan, press **C** to cycle cameras. Both trucks show the minimap on the dashboard tablet in Cockpit and on the HUD in Orbit and Chase. Tap the map or press **G** to toggle the route overview. Zoom, traffic and delivery markers follow the active truck across camera changes. There is no route map on the rough-road test or white pad.
+
 ## Cockpit mirrors
 
 Select the Volvo with **2**, press **C** until you are in the cockpit and drag to look around. The upper door mirrors show traffic behind you. The lower pair show a wider, closer view for turns. The two smaller mirrors near the roof show the ground beside the front wheels. The mirror at the upper right of the windscreen shows the area immediately ahead of the bumper.

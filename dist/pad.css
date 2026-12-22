@@ -171,7 +171,7 @@ nav button{min-width:34px;height:34px}.brand svg{display:none}.brand{font-size:2
 #mini{position:fixed;right:var(--gap);top:calc(var(--gap) + 61px);width:clamp(145px,13.5vw,205px);height:auto;aspect-ratio:1;border-radius:24px;overflow:hidden;border:3px solid #fffe;background:#142731;box-shadow:0 4px 16px #0a1a2a28}
 #mini.overview{width:min(260px,38vw,46vh)}
 canvas#atlas{position:static;width:100%;height:100%;pointer-events:none;border-radius:0}
-body:not([data-mode=town]) #mini,body:has(#tests:not([hidden])) #mini,.front #mini{display:none}
+body:not([data-mode=town]) #mini,body:has(#tests:not([hidden])) #mini,.front #mini,.cab #mini{display:none}
 #shifter{position:fixed;left:50%;bottom:var(--gap);transform:translateX(-50%);display:flex;align-items:center;border-radius:18px;background:#14212ef5;padding:6px;gap:6px;box-shadow:0 4px 15px #09121b32;color:white}
 #shifter button{height:46px;min-width:64px;background:#344554;color:#fff;font:700 25px Inter;gap:5px;border-radius:12px;touch-action:none}
 #shifter button#neutral{min-width:48px;font-size:17px;background:#263544}
@@ -293,4 +293,17 @@ body:has(#tests:not([hidden])) #job{display:none}
 #tipBtn span{font-variant-numeric:tabular-nums}
 @media(max-width:630px){#tipBtn{padding:0 7px;font-size:11px}#tipBtn span{display:inline}}
 
-
+/* Leave the dashboard tablet clear of the delivery controls. */
+@media(min-width:541px){
+ .cab #job{top:55vh;left:var(--gap);transform:none;width:min(255px,32vw)}
+}
+@media(max-height:540px) and (min-width:541px){
+ .cab #job{width:min(235px,35vw);padding:5px 8px;font-size:10px}
+ .cab:not(.minimal)[data-mode=town] #monitor{transform:scale(.58);top:50px}
+}
+@media(min-width:541px) and (max-width:860px) and (min-height:541px) and (max-height:695px){
+ .cab:not(.minimal)[data-mode=town] #monitor{left:auto;right:var(--gap);transform-origin:top right}
+}
+@media(max-width:540px) and (max-height:740px){
+ .cab #job{left:auto;right:var(--gap);width:48vw}
+}

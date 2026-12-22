@@ -5,7 +5,7 @@ import {holdCamera} from './garage.js'
 import {missionPanel,missionMarker} from './missions.js'
 import {createTracks} from './tracks.js'
 import {displayGear,shiftGear,neutralGear,gears} from './drivetrain.js'
-import {navigatorMap} from './minimap.js'
+import {cockpitFrame,navigatorMap} from './minimap.js'
 import {settleGrip} from './grip.js'
 import {choose,mode,city,lane,spawn,ignite,demoExit,before,move,place,readings} from './drive.js'
 import {createEngine,prepareAudio} from './diesel.js'
@@ -19,7 +19,7 @@ import {model,reset,advance,clamp,start,overlaps,wheelPose} from './physics.js'
 import {ground,stage} from './render.js'
 const $=id=>document.getElementById(id),canvas=$('road'),pad=$('floor'),scene=new T.Scene()
 const marker=missionMarker(scene),tyreTracks=createTracks(scene),skids=createSkids(scene)
-const drawMap=navigatorMap($('mini'),$('atlas'))
+const navigation=navigatorMap($('mini'),$('atlas'))
 const renderer=stage(canvas,scene),camera=new T.PerspectiveCamera(34,1,.025,500)
 const {max,min,abs,sin,cos,atan,round,tan}=Math
 const headlights=[]
@@ -44,6 +44,7 @@ let skin=t.skin=group(cab)
 if(t.fmx)attachFMX(t,base,skin)
 else {exterior(t,skin);bake(skin)}
 interior(t,cab)
+navigation.mount(t,cab)
 return t}
 let trucks=[construct(false),construct(true,await fmx)],idx=0,truck=trucks[0]
 let focus=false,camMode=0,pan=-pi+.52,alt=.221,zoom=1,wide=true,head=0,tilt=0
@@ -113,7 +114,9 @@ for(let {lamp,side} of headlights){
 }
 if(mode==='lane')lane.update(t)
 if(mode==='town')city.refresh(t)
-marker.update(mode==='town'?job.activeTarget():null,performance.now())
+const target=mode==='town'?job.activeTarget():null,now=performance.now()
+marker.update(target,now)
+navigation.update(t,mode,city,target,camMode===2,now)
 for(let u of trucks){
  let hide=camMode===2&&u===t
  u.glass.visible=!hide
@@ -126,11 +129,12 @@ for(let u of trucks){
  }
 }
 if(camMode===2){
-camera.fov=aspect<1?94:clamp(93-8*aspect,78,87);camera.aspect=aspect;camera.updateProjectionMatrix()
+const framing=cockpitFrame(aspect,mode==='town')
+camera.fov=framing.fov;camera.aspect=aspect;camera.updateProjectionMatrix()
 t.inside.updateWorldMatrix(true,false)
 camera.position.set(.598,2.704+t.heave*.2+(t.ride?t.ride.eye-t.ride.cab:0),1.809+t.neck*.71).applyMatrix4(t.inside.matrixWorld)
 camera.quaternion.setFromRotationMatrix(t.inside.matrixWorld)
-camera.rotateY(head);camera.rotateX(-.358+tilt+t.neck*.55);camera.updateMatrixWorld()
+camera.rotateY(head+framing.yaw);camera.rotateX(-.358+tilt+t.neck*.55);camera.updateMatrixWorld()
 if(!renderer.gpu){t.base.visible=true;for(let w of t.wheels)w.pivot.visible=true}
 mirrors(t,camera,point,mode)
 if(!renderer.gpu){t.base.visible=false;for(let w of t.wheels)w.pivot.visible=false}
@@ -304,7 +308,7 @@ function toggleTipper(){
  notice(raising?'Raising hydraulic tipper':'Lowering hydraulic tipper')
  dirty=true;hud()
 }
-const actions={KeyH:toggleHUD,KeyG:()=>{if(mode==='town')$('mini').click()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyU:toggleTipper,KeyE:startEngine,KeyP:toggleAuto,KeyT:()=>surface(mode==='town'?'lane':mode==='lane'?'flat':'town'),KeyF:inspect,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),KeyB:()=>togglePanel()}
+const actions={KeyH:toggleHUD,KeyG:()=>{if(mode==='town')navigation.toggle()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyU:toggleTipper,KeyE:startEngine,KeyP:toggleAuto,KeyT:()=>surface(mode==='town'?'lane':mode==='lane'?'flat':'town'),KeyF:inspect,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),KeyB:()=>togglePanel()}
 function help(){if(!$('guide').open){clear();$('guide').showModal()}}
 $('info').onclick=help
 $('guide').querySelector('.close').onclick=()=>$('guide').close()
@@ -382,6 +386,10 @@ else{pan-=dx*.006;alt=clamp(alt+dy*.005,camMode===1?.12:.012,1.45)}
 dirty=true}
 canvas.onpointerup=e=>{
 pointers.delete(e.pointerId)
+if(moved<5&&camMode===2&&mode==='town'&&!pointers.size){
+ const pointer=new T.Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight)
+ if(navigation.tap(truck,camera,pointer))dirty=true
+}
 if(moved<5&&camMode===0&&!focus&&mode==='flat'){
 let ray=new T.Raycaster;ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},camera)
 let hit=ray.intersectObjects(trucks.map(t=>t.root)).find(h=>!h.object.userData.floor)
@@ -425,7 +433,7 @@ let p=document.createElementNS('http://www.w3.org/2000/svg','path')
 p.setAttribute('d','M'+pol(a,big?85:91)+' L'+pol(a,99));p.setAttribute('stroke-width',big?3.4:2.1)
 $('ticks').append(p);ticks.push(p)}
 function hud(){
-let t=truck;readings(t);drawMap(t,mode,city,job.activeTarget());job.draw(t,mode)
+let t=truck;readings(t);job.draw(t,mode)
  $('manualGear').textContent=displayGear(t)
  $('velocity').textContent=round(abs(t.speed)*3.6)
  $('revs').firstElementChild.style.width=min(100,t.rpm/(t.v?21:22.5))+'%'

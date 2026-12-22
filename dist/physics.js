@@ -21,7 +21,7 @@ export function reset(v,setup={}){
 const payload=setup.payload??(v?10000:0)
 return {ignition:'running',acc:false,crank:0,handbrake:false,wiperMode:0,washer:0,fanSpeed:0,domeLight:false,seatY:0,seatZ:0,colTilt:0,colReach:0,mirrorAdj:{lr:[0,0],lw:[0,0],rr:[0,0],rw:[0,0]},
 cabTilt:0,cabTiltGoal:0,doorL:0,doorGoalL:0,doorR:0,doorGoalR:0,winL:0,winGoalL:0,winR:0,winGoalR:0,cargoSideL:0,cargoSideGoalL:0,cargoSideR:0,cargoSideGoalR:0,cargoRear:0,cargoRearGoal:0,dirt:0,
-...initDrivetrain(v),flex:0,flexVel:0,chassisTwist:0,vibY:0,vibR:0,vibP:0,vibPhase:0,groundedFlatCount:0,raisedFlatCount:0,susp:null,rollRisk:0,rollTimer:0,rolled:false,rolledSide:1,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
+...initDrivetrain(v),flex:0,flexVel:0,chassisTwist:0,vibY:0,vibR:0,vibP:0,vibPhase:0,groundedFlatCount:0,raisedFlatCount:0,susp:null,staticSag:0,staticFrontSag:0,staticRearSag:0,staticPitch:0,rollRisk:0,rollTimer:0,rolled:false,rolledSide:1,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'
@@ -156,12 +156,15 @@ const flatPull=flatBias*min(1,a/10)*.04
 t.x+=cos(theta)*(drift+flatPull)*dt-sin(theta)*ds;t.z-=cos(theta)*ds+sin(theta)*(drift+flatPull)*dt;t.yaw-=t.rotation
 if(abs(t.yaw)>Math.PI)t.yaw-=sign(t.yaw)*2*Math.PI
 t.speed=speed;t.acc=ax;if(!speed)settleGrip(t)
-// Mass-dependent static suspension compression (air pusher ride-height compensation tracked in t.susp)
+// Mass-dependent static suspension compression (air pusher ride-height compensation)
 const loadFrac=clamp((t.payload||0)/24000,0,1)
 const airComp=!v&&!liftRaised&&t.liftAir>4?.78:1
 t.staticFrontSag=loadFrac*(v?.012:.016)
 t.staticRearSag=loadFrac*(v?.042:.056)*airComp
-t.staticSag=0
+const frontZ=(t.axes[0]+t.axes[1])*.5
+const sagFrac=clamp((t.L*.512-frontZ)/max(.1,L),0,1)
+t.staticSag=t.staticFrontSag+(t.staticRearSag-t.staticFrontSag)*sagFrac
+t.staticPitch=atan((t.staticRearSag-t.staticFrontSag)/max(.1,L))
 if(t.ride)suspend(t,dt)
 else t.susp={
  frontCompression:t.staticFrontSag,
@@ -202,7 +205,7 @@ if(t.ride?.w?.length>=6){
 torsionGoal+=sin(t.trip*1.3)*uneven*.012
 spring(t,'flex',clamp(torsionGoal,-.055,.055),7.6,.48,dt)
 t.chassisTwist=t.flex
-spring(t,'pitch',clamp(ax*cg/(L*(v?93:74)),-.025,.018)+lugShudder*.4,v?9.9:8.2,.5,dt)
+spring(t,'pitch',clamp(ax*cg/(L*(v?93:74)),-.025,.018)+(t.staticPitch||0)+lugShudder*.4,v?9.9:8.2,.5,dt)
 const tipBoost=t.rollRisk>1.05?1+(t.rollRisk-1.05)*.8:1
 spring(t,'roll',t.rolled?t.rolledSide*1.18:ay*(v?.014:.017)*tipBoost,t.rolled?3.2:7.1,t.rolled?.68:.53,dt)
 spring(t,'dip',ax*(v?.0067:.0085)-t.pitchVel*.024+lugShudder,v?11.7:10.1,v?.39:.33,dt)

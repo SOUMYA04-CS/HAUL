@@ -12,7 +12,8 @@
 - `f70c783`: Initial WIP mechanical physics upgrade (`dist/specs.js`, `dist/brakes.js`, updated drivetrain/grip/physics/audio/UI).
 - `a6884c8`: Fixed Eicher sightline (`test-city.js:567`), manual-clutch stall RPM floor, `dirtFactor` precedence, dash switches & telemetry readouts.
 - `f001995`: Independent review fixes (independent brake circuits, emergency spring brake guard, mobile/gamepad/analog clutch, stationary gear/reverse clutch checks, neutral after stall, per-wheel diff lock, `test-phase1.js`).
-- `746eea5` / `6a373b3` / `007c307`: Clutch disengagement threshold correction (`clutchBite <= 0.18`), individual front/rear brake circuit distribution in `grip()`, restored eight-phase roadmap, and completed **Phase 2 — Suspension and Vehicle Dynamics** + targeted rollover, inner-wheel lift, static suspension compression, air-bellows ride-height, and suspension link attachment corrections (`test-phase2.js`, 9 tests).
+- `746eea5` / `6a373b3` / `007c307` / `d8841bd`: Clutch disengagement threshold correction (`clutchBite <= 0.18`), individual front/rear brake circuit distribution in `grip()`, restored eight-phase roadmap, and completed **Phase 2 — Suspension and Vehicle Dynamics** + targeted rollover, inner-wheel lift, static suspension compression, air-bellows ride-height, and suspension link attachment corrections (`test-phase2.js`, 9 tests).
+- **Latest revision:** Connected `staticFrontSag` and `staticRearSag` to actual chassis ride height (`t.staticSag` -> `frame.position.y`) and static pitch (`t.staticPitch` -> `pitch` spring goal) for both Eicher and Volvo, preserving air-pusher ride-height compensation, wheel contact, and air-bellows geometry; expanded `test-phase2.js` Test 8 to verify actual chassis positions for empty vs loaded trucks.
 
 ---
 
@@ -37,7 +38,11 @@
 - [x] **Chassis twisting / torsional flex (`dist/physics.js`):** Frame torsional `flex` (`t.chassisTwist`) is driven directly by real cross-axle front-vs-rear left/right wheel height differentials (`(rDelta - fDelta) * 0.28`) plus cornering load and uneven road activity.
 - [x] **Continuous cabin vibration (`dist/physics.js`, `dist/main.js`):** Continuous phase accumulator `t.vibPhase` driven by 6-cylinder 4-stroke diesel firing frequency (`(rpm / 60) * 3` pulses/rev), alive even at stationary idle, scaled by idle boost, engine load, lugging shudder, exhaust brake, and road roughness/grounded flats. Drives `vibY`, `vibR`, and `vibP` (wired to `cab.rotation.x` in `pose()`).
 - [x] **Physical rollover simulation (`dist/physics.js`):** Real Lateral Load Transfer Ratio (`LTR = |ay| * cgEff / (g * effTrack * cos(|roll|))`) with outer grounded flat-tyre stability penalty (`0.88` effective track), progressive tipping boost above `LTR > 1.05`, automatic engine shutoff and clearing of `auto` / `ride.auto` on rollover.
+- [x] **Mass-dependent static chassis ride height & pitch (`dist/physics.js`, `dist/drive.js`):** `staticFrontSag` and `staticRearSag` drive `t.staticSag` (`frame.position.y = 1.1 - staticSag + ...`) and `t.staticPitch` (`pitch` spring goal) for both Eicher and Volvo, preserving air-suspension ride-height compensation (`airComp = 0.78`), wheel ground contact, and air-bellows geometry.
 - [x] Dedicated regression suite: `test-phase2.js` (included in `npm test`).
+
+### Future Refinements (Deferred)
+- **Individual wheel-contact physics:** Currently wheel ground contact & inner-wheel lift use a simplified single-track/lateral-load model outside `suspend()` (and `suspend()` uses a 7-point profile along each wheel); full per-wheel normal-load and independent 3D contact-patch physics is recorded for future refinement.
 
 ---
 
@@ -75,5 +80,5 @@
   5. Physical LTR rollover (`light = 0.32`, `heavy = 0.40`, `outerFlat = 0.46`, `settledRoll = 1.23 rad`, `innerLoad = 0`, `innerLift = 0.45`; dry-tarmac extreme turn triggers rollover, cuts engine, and settles onto its side).
   6. Individual brake circuit dynamics in `grip()` (`pFail yawRate = 0.0585` vs `sFail yawRate = 0.0502`).
   7. Rollover survives `place()` / `pose()`, progressive sliding speed decay, restart blocked while rolled, and inner-wheel lift under lateral load.
-  8. Mass-dependent static suspension compression (`staticFrontSag` / `staticRearSag` with air-bellows ride-height compensation and preserved overload lock).
+  8. Mass-dependent static suspension compression (`staticFrontSag` / `staticRearSag` -> `staticSag` & `staticPitch` verified against actual `frame.position.y`, `pitch`, wheel contact `R`, air-compensation vs deflated `liftAir`, and preserved overload lock for both Eicher and Volvo).
   9. Suspension links (`axleRef`, `sBot`, leaf springs, shackles, shock absorbers) track live animated wheel pivots in `updateEicherExterior()`.

@@ -186,18 +186,42 @@ function step(t,input,seconds){
  console.log(`PASS 7: Rollover survives place() (rotZ=${r.root.rotation.z.toFixed(3)}, slide=${speedAtRoll.toFixed(1)}->${Math.abs(r.speed).toFixed(1)} m/s)`)
 }
 
-// 8. Mass-dependent static suspension compression (empty vs 24t loaded, lift axle overload preserved)
+// 8. Mass-dependent static suspension compression (actual chassis ride height, pitch, air compensation & overload lock)
 {
- const empty=model(false),loaded=model(false)
- setLoad(empty,0);setLoad(loaded,24000)
- step(empty,{gas:0,brake:0,steer:0},0.2)
- step(loaded,{gas:0,brake:0,steer:0},0.2)
- assert.equal(empty.staticSag,0,'Empty truck should have 0 extra static sag')
- assert.ok(loaded.staticRearSag>loaded.staticFrontSag,'Loaded rear tandem should compress more than front steer axle')
- assert.ok(loaded.susp.rearCompression>empty.susp.rearCompression+0.02,'Loaded truck must show measurable static rear compression')
- loaded.lift=1;loaded.liftGoal=1
- assert.equal(axleOverloaded(loaded),true,'Overload lock with raised pusher axle must remain active')
- console.log(`PASS 8: Static suspension compression (empty=${empty.staticSag.toFixed(3)}m vs 24t rearSag=${loaded.staticRearSag.toFixed(3)}m)`)
+ for(const v of [false,true]){
+  const empty=model(v),loaded=model(v)
+  empty.payload=0;empty.mass=empty.tareMass
+  loaded.payload=24000;loaded.mass=loaded.tareMass+24000
+  for(const u of [empty,loaded]){
+   u.root=new T.Group();u.origin=new T.Group();u.frame=new T.Group();u.cab=new T.Group()
+   u.root.add(u.origin);u.origin.add(u.frame);u.frame.add(u.cab)
+   u.wheels=[{i:0,s:-1,pivot:new T.Group(),guard:new T.Group()},{i:0,s:1,pivot:new T.Group(),guard:new T.Group()}]
+  }
+  step(empty,{gas:0,brake:0,steer:0},0.8)
+  step(loaded,{gas:0,brake:0,steer:0},0.8)
+  place(empty);place(loaded)
+  assert.equal(empty.staticSag,0,'Empty truck should have 0 extra static sag')
+  assert.equal(empty.staticPitch,0,'Empty truck should have 0 static pitch')
+  assert.ok(loaded.staticSag>0.015,'Loaded truck must compute positive chassis staticSag')
+  assert.ok(loaded.staticRearSag>loaded.staticFrontSag,'Loaded rear tandem should compress more than front steer axle')
+  assert.ok(loaded.frame.position.y<empty.frame.position.y-0.015,`Loaded chassis frame.position.y must drop (${loaded.frame.position.y.toFixed(4)} vs ${empty.frame.position.y.toFixed(4)})`)
+  assert.ok(loaded.pitch>empty.pitch+0.002,`Loaded truck must pitch nose-up relative to rear (${loaded.pitch.toFixed(5)} vs ${empty.pitch.toFixed(5)})`)
+  assert.equal(loaded.wheels[0].pivot.position.y,loaded.R,'Grounded wheel contact height must remain at tyre radius R')
+  assert.ok(loaded.susp.rearCompression>empty.susp.rearCompression+0.02,'Loaded truck must show measurable static rear compression')
+  if(!v){
+   // Air-suspension ride-height compensation: low air pressure loses air-spring support and sags more
+   const lowAir=model(false)
+   lowAir.payload=24000;lowAir.mass=lowAir.tareMass+24000;lowAir.liftAir=2.0
+   lowAir.root=new T.Group();lowAir.origin=new T.Group();lowAir.frame=new T.Group();lowAir.cab=new T.Group()
+   lowAir.root.add(lowAir.origin);lowAir.origin.add(lowAir.frame);lowAir.frame.add(lowAir.cab)
+   lowAir.wheels=[{i:0,s:-1,pivot:new T.Group(),guard:new T.Group()}]
+   step(lowAir,{gas:0,brake:0,steer:0},0.8);place(lowAir)
+   assert.ok(lowAir.frame.position.y<loaded.frame.position.y,'Air-compensated Eicher must sit higher than deflated-air Eicher')
+   loaded.lift=1;loaded.liftGoal=1
+   assert.equal(axleOverloaded(loaded),true,'Overload lock with raised pusher axle must remain active')
+  }
+  console.log(`PASS 8 (${v?'Volvo':'Eicher'}): Static chassis ride height (emptyY=${empty.frame.position.y.toFixed(3)}m, loadedY=${loaded.frame.position.y.toFixed(3)}m, pitch=${loaded.pitch.toFixed(4)} rad)`)
+ }
 }
 
 // 9. Suspension links follow actual animated wheel pivot movement in updateEicherExterior()

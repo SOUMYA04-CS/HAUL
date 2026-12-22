@@ -4,10 +4,10 @@ const ambient=32
 export function instruments(v){
  const tyres=Array.from({length:v?4:5},(_,axle)=>{
   const cold=axle<2?(v?8.4:8.2):(v?7.9:7.7)
-  return Array.from({length:axle<2?2:4},()=>({cold,bar:cold,temp:ambient}))
+  return Array.from({length:axle<2?2:4},()=>({cold,bar:cold,temp:ambient,punctured:false}))
  })
  return {fuel:30,fuelCap:v?315:350,kmpl:v?2.75:4,idleBurn:(v?3.5:2.5)/3600,
-  temp:ambient,overheating:false,air:v?8.4:8.2,tyres,sensorTime:0,
+  temp:ambient,overheating:false,air:v?8.4:8.2,airLow:false,compCharging:true,tyres,sensorTime:0,
   // Dual 12 V Exide batteries in series (24 V system) + alternator
   bat1:12.6,bat2:12.6,battery:25.2,batCharge:100,altAmps:0,loadAmps:0,alternator:false,
   // Engine oil pressure (bar) & wear monitors (% life remaining)
@@ -37,8 +37,12 @@ export function updateInstruments(t,dt,speed,ax){
  const target=running?88+16*t.pedal+(t.v?0:2)+Math.max(0,load-1)*8-Math.min(6,speed*.25):ambient
  t.temp+=(target-t.temp)*dt*(running?(t.temp<80?.018:.012):.008)
  t.overheating=t.temp>=104
- const charge=running?(.24+.28*t.rev)*Math.max(0,9.4-t.air)/3:-.003
+ // Air compressor governor cycle (cut-in below 7.6 bar, cut-out above 9.2 bar)
+ if(t.air>=9.2)t.compCharging=false
+ else if(t.air<=7.6)t.compCharging=true
+ const charge=running&&t.compCharging!==false?(.24+.28*t.rev)*Math.max(0,9.4-t.air)/3:-.003
  t.air=Math.max(0,Math.min(10,t.air+(charge-t.brake*.95)*dt))
+ t.airLow=t.air<5.2
  // Engine oil pressure (0 bar off, ~1.9–2.4 bar idle, ~5.2 bar high RPM, thins when hot)
  const rpmFrac=Math.max(0,Math.min(1,(t.rpm||0)/(t.v?2100:2250)))
  const heatThin=t.temp>98?Math.max(.72,1-(t.temp-98)*.025):1
@@ -71,6 +75,10 @@ export function updateInstruments(t,dt,speed,ax){
  for(const [i,row] of t.tyres.entries()){
   const contact=i===2&&!t.v&&t.lift>0?0:1
   for(const [j,tyre] of row.entries()){
+   if(tyre.punctured){
+    tyre.bar=Math.max(0,tyre.bar-step*1.4)
+    continue
+   }
    const side=j<row.length/2?-1:1
    const inner=row.length===4&&(j===1||j===2)
    const roll=Math.min(1.5,speed/15)*(16+10*load+(inner?3:0))
@@ -83,6 +91,17 @@ export function updateInstruments(t,dt,speed,ax){
  }
 }
 
+export function punctureTyre(t,axle,idx){
+ const row=t.tyres?.[axle]
+ if(!row||!row[idx])return false
+ row[idx].punctured=true
+ return true
+}
+export function repairTyres(t){
+ for(const row of t.tyres||[])for(const ty of row){
+  ty.punctured=false;ty.temp=ambient;ty.bar=ty.cold
+ }
+}
 export function refuelTruck(t,liters){
  t.fuel=Math.max(0,Math.min(t.fuelCap,(t.fuel||0)+liters))
  if(t.ignition==='empty'&&t.fuel>0)t.ignition='off'
@@ -92,6 +111,7 @@ export function chargeBatteries(t){
 }
 export function serviceTruck(t){
  t.tyreWear=100;t.brakeWear=100;t.temp=Math.min(t.temp,86);t.overheating=false
+ repairTyres(t)
  chargeBatteries(t)
 }
 

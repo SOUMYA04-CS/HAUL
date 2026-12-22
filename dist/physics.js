@@ -18,7 +18,7 @@ cg:v?1.49:1.62,load:v?.43:.39,
 }
 export function reset(v,setup={}){
 const payload=setup.payload??(v?10000:0)
-return {ignition:'running',acc:false,crank:0,handbrake:false,wiperMode:0,washer:0,fanSpeed:0,domeLight:false,seatY:0,seatZ:0,colTilt:0,colReach:0,mirrorAdj:{lr:[0,0],lw:[0,0],rr:[0,0],rw:[0,0]},cabTilt:0,cabTiltGoal:0,doorL:0,doorGoalL:0,doorR:0,doorGoalR:0,winL:0,winGoalL:0,winR:0,winGoalR:0,cargoSideL:0,cargoSideGoalL:0,cargoSideR:0,cargoSideGoalR:0,cargoRear:0,cargoRearGoal:0,dirt:0,clutch:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
+return {ignition:'running',acc:false,crank:0,handbrake:false,wiperMode:0,washer:0,fanSpeed:0,domeLight:false,seatY:0,seatZ:0,colTilt:0,colReach:0,mirrorAdj:{lr:[0,0],lw:[0,0],rr:[0,0],rw:[0,0]},cabTilt:0,cabTiltGoal:0,doorL:0,doorGoalL:0,doorR:0,doorGoalR:0,winL:0,winGoalL:0,winR:0,winGoalR:0,cargoSideL:0,cargoSideGoalL:0,cargoSideR:0,cargoSideGoalR:0,cargoRear:0,cargoRearGoal:0,dirt:0,clutch:0,manualClutch:false,clutchInput:0,stalled:false,exhaustBrake:false,diffLock:false,flex:0,flexVel:0,vibY:0,vibR:0,rollRisk:0,rollTimer:0,rolled:false,rolledSide:1,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'
@@ -33,7 +33,7 @@ if(t.fuel<=0)emptyTank(t)
 advanceLiftAxle(t,dt)
 // Hold the truck through the whole lowering stroke. Keep the engine,
 // suspension and instruments ticking while the controls are locked.
-const locked=axleOverloaded(t)
+const locked=axleOverloaded(t)||t.rolled
 if(locked){
  t.speed=t.pedal=t.travel=t.acc=t.auto=0
  t.run=t.record=null;t.stop=t.guided=false
@@ -44,11 +44,12 @@ if(locked){
 let {v,mass,wheelbase:L,cg,speed:old,dir}=t,a=abs(old),km=a*3.6
 // A dry tank cuts power. Coasting, steering and service brakes still work.
 if(t.ignition!=='running'&&t.ignition!=='empty'){
- t.speed=t.travel=t.pedal=0
+ t.speed=t.travel=t.pedal=t.vibY=t.vibR=0
  updateInstruments(t,dt,0,0)
  const clutchGoal=t.ignition==='starting'?.85:0
  t.clutch+=(clutchGoal-(t.clutch||0))*(1-exp(-dt*16))
  if(t.ignition==='starting'){
+  t.stalled=false
   t.crank=min(1,t.crank+dt/.82)
   t.rpm=(v?585:695)*(t.crank+.32*sin(t.crank*Math.PI)**3)
   if(t.crank===1)t.ignition='running'
@@ -79,13 +80,32 @@ const throttle=brake>.018||!t.fuel?0:gas
 t.pedal+=(throttle-t.pedal)*(1-exp(-dt/.118))
 t.applied=brake>.01?t.applied+dt:0
 t.brake+=((t.applied>t.delay?brake:0)-t.brake)*(1-exp(-dt/t.response))
-let drive=t.fuel?powertrain(t,km,dt):0
-const clutchGoal=t.shift>0?min(1,t.shift/.12):(t.gear&&km<4.5&&!rolling?(1-km/4.5)*.62*(1-t.pedal*.45):0)
+// Manual clutch with realistic engine stalling when enabled
+const mcOn=!!t.manualClutch&&!rolling&&!t.auto&&!t.ride?.auto
+const clutchGoal=mcOn?clamp(input.clutch??t.clutchInput??0,0,1):(t.shift>0?min(1,t.shift/.12):(t.gear&&km<4.5&&!rolling?(1-km/4.5)*.62*(1-t.pedal*.45):0))
 t.clutch+=(clutchGoal-(t.clutch||0))*(1-exp(-dt*18))
+const clutchEngage=mcOn?clamp(1-t.clutch,0,1):1
+if(mcOn&&t.ignition==='running'&&t.gear>0&&clutchEngage>.82&&km<Math.max(2,t.gear*3.2)&&t.pedal<.18&&!t.run){
+ t.ignition='off';t.stalled=true;t.rpm=0;t.auto=0
+}
+let drive=t.fuel?powertrain(t,km,dt)*clutchEngage:0
+// Mud/rough road traction vs differential lock
+const onMud=!!t.ride||(t.mud||0)>.1
+if(onMud&&!t.diffLock)drive*=.78
+else if(onMud&&t.diffLock)drive*=1.04
+// Air-pressure & brake-wear dependent braking (full 1.0 above 5.0 bar and 30% pad life)
+const airFactor=clamp((t.air??8.2)/5.0,.28,1.0)
+const wearFactor=.72+.28*clamp((t.brakeWear??100)/30,0,1)
 // The same brake hardware can exceed road grip with an empty Eicher.
-const braking=t.brake*(v?t.brakeForce:min(t.brakeForce,mass*9.81*(t.ride?.61:.68)))
+const braking=t.brake*(v?t.brakeForce:min(t.brakeForce,mass*9.81*(t.ride?.61:.68)))*airFactor*wearFactor
 const {drift,loss}=grip(t,drive,braking,dt),ay=t.ay
-let resistance=a>.0001?mass*(9.81*.0075+loss+(t.gear?1-t.pedal:0)*min(.21,a*.1))+4.25*a*a:0
+// Count punctured tyres for extra rolling resistance & subtle drag pull
+let flatCount=0,flatBias=0
+for(const row of t.tyres||[])for(const [j,ty] of row.entries()){
+ if(ty.punctured){flatCount++;flatBias+=j<row.length/2?-1:1}
+}
+const exhaustDrag=t.exhaustBrake&&t.gear>0&&t.pedal<.05&&a>2?mass*9.81*.14*clamp(t.rev,.3,1):0
+let resistance=a>.0001?mass*(9.81*(.0075+flatCount*.018)+loss+(t.gear?1-t.pedal:0)*min(.21,a*.1))+exhaustDrag+4.25*a*a:0
 if(a>.01||drive>0)resistance+=mass*9.81*t.grade*dir
 let speed=locked?0:rolling?old:dir*max(0,a+dt*(drive-braking-resistance)/mass)
 if(t.auto&&!t.guided&&t.demoSpeed!=null){
@@ -96,17 +116,35 @@ let ax=(speed-old)/dt,ds=.5*(speed+old)*dt
 t.wheel-=ds/t.R;t.travel=ds;t.rotation=t.yawRate*dt
 t.trip+=abs(ds)
 let theta=t.yaw-.5*t.rotation
-t.x+=cos(theta)*drift*dt-sin(theta)*ds;t.z-=cos(theta)*ds+sin(theta)*drift*dt;t.yaw-=t.rotation
+const flatPull=flatBias*min(1,a/10)*.04
+t.x+=cos(theta)*(drift+flatPull)*dt-sin(theta)*ds;t.z-=cos(theta)*ds+sin(theta)*(drift+flatPull)*dt;t.yaw-=t.rotation
 if(abs(t.yaw)>Math.PI)t.yaw-=sign(t.yaw)*2*Math.PI
 t.speed=speed;t.acc=ax;if(!speed)settleGrip(t)
 if(t.ride)suspend(t,dt)
+// Cargo-weight & turning-speed rollover physics
+const cgEff=cg+(t.payload/24000)*.42
+t.rollRisk=abs(ay)*cgEff/(9.81*1.08)
+if(t.rollRisk>1.18&&!rolling&&!t.run){
+ t.rollTimer=(t.rollTimer||0)+dt
+ if(t.rollTimer>.35){t.rolled=true;t.rolledSide=sign(ay)||1;t.ignition='off';t.rpm=0;t.auto=0}
+}else t.rollTimer=max(0,(t.rollTimer||0)-dt*2)
 // Nose down gives negative pitch. Separate chassis, cab and driver's seat responses.
+const uneven=(t.ride?.activity||0)*1.2+flatCount*.08
+spring(t,'flex',clamp(ay*.0045+sin(t.trip*1.3)*uneven*.018,-.045,.045),7.6,.48,dt)
 spring(t,'pitch',clamp(ax*cg/(L*(v?93:74)),-.025,.018),v?9.9:8.2,.5,dt)
-spring(t,'roll',ay*(v?.014:.017),7.1,.53,dt)
+spring(t,'roll',t.rolled?t.rolledSide*.68:ay*(v?.014:.017),t.rolled?3.2:7.1,t.rolled?.62:.53,dt)
 spring(t,'dip',ax*(v?.0067:.0085)-t.pitchVel*.024,v?11.7:10.1,v?.39:.33,dt)
 spring(t,'heave',ax*(v?.0037:.0046)-t.pitchVel*.042,12.2,.39,dt)
 spring(t,'sway',ay*.009,9.2,.43,dt)
 spring(t,'neck',ax*.009,13.2,.42,dt)
+// Realistic diesel cabin vibration (stronger at idle / low RPM, gentler at cruise)
+if(t.ignition==='running'){
+ const vibAmp=v?.0012:.0021
+ const idleBoost=clamp(1.25-(t.rpm||0)/1400,.45,1.25)
+ const ph=(t.trip*17+(t.rpm||600)*.045)
+ t.vibY=sin(ph*3.1)*vibAmp*idleBoost
+ t.vibR=sin(ph*2.3)*vibAmp*.7*idleBoost
+}else{t.vibY=0;t.vibR=0}
 updateInstruments(t,dt,(a+abs(speed))/2,ax)
 if(!t.fuel)emptyTank(t)
 if(!rolling&&footBrake>.01&&a>.1&&!t.record)t.record={km,dist:0,time:0,peak:0,nose:0}

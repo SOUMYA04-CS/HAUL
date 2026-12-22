@@ -1,4 +1,4 @@
-import {fuelText,temperature,refuelTruck,chargeBatteries,serviceTruck} from './telemetry.js'
+import {fuelText,temperature,refuelTruck,chargeBatteries,serviceTruck,punctureTyre,repairTyres} from './telemetry.js'
 import {advanceTipper,resetTipper,maxTip} from './tipper.js'
 import {createMirrorRenderer} from './mirrors.js'
 import {createSkids} from './skid.js'
@@ -64,8 +64,8 @@ const center=(t,y=1.62,z=t.L*.5)=>V(0,y,z-t.rear).applyMatrix4(t.root.matrix)
 function pose(t){
 let {root,frame,cab}=t
 root.position.set(t.x,0,t.z);root.rotation.y=t.yaw;root.updateMatrix()
-frame.rotation.x=t.pitch;frame.rotation.z=t.roll*.72
-cab.rotation.x=t.dip;cab.rotation.z=t.sway;cab.position.y=1.38+t.heave
+frame.rotation.x=t.pitch;frame.rotation.z=t.roll*.72+(t.flex||0)*.5
+cab.rotation.x=t.dip;cab.rotation.z=t.sway-(t.flex||0)+(t.vibR||0);cab.position.y=1.38+t.heave+(t.vibY||0)
 t.light.emissiveIntensity=t.brake>.05?1:0
 t.steering.rotation.z=-t.angle*12.8
 for(let w of t.wheels){
@@ -360,6 +360,19 @@ if($('serviceBtn'))$('serviceBtn').onclick=()=>{
  if(abs(truck.speed)>.1){notice('Stop before servicing');return}
  serviceTruck(truck);notice('Tyres, brakes, coolant & batteries serviced');dirty=true;hud()
 }
+function toggleExhaustBrake(t){t.exhaustBrake=!t.exhaustBrake;notice(t.exhaustBrake?'Exhaust brake ON':'Exhaust brake OFF')}
+function toggleDiffLock(t){t.diffLock=!t.diffLock;notice(t.diffLock?'Differential lock ON':'Differential lock OFF')}
+function toggleManualClutch(t){t.manualClutch=!t.manualClutch;notice(t.manualClutch?'Manual clutch ON (hold Shift)':'Auto clutch ON')}
+if($('exhBrakeBtn'))$('exhBrakeBtn').onclick=()=>{toggleExhaustBrake(truck);dirty=true;hud()}
+if($('diffLockBtn'))$('diffLockBtn').onclick=()=>{toggleDiffLock(truck);dirty=true;hud()}
+if($('manClutchBtn'))$('manClutchBtn').onclick=()=>{toggleManualClutch(truck);dirty=true;hud()}
+if($('punctureBtn'))$('punctureBtn').onclick=()=>{
+ const ax=Math.floor(Math.random()*truck.tyres.length)
+ const row=truck.tyres[ax],ti=Math.floor(Math.random()*row.length)
+ punctureTyre(truck,ax,ti)
+ notice('Tyre puncture! Axle '+(ax+1)+' wheel '+(ti+1)+' losing pressure')
+ dirty=true;hud()
+}
 function toggleIgnitionKey(t){
  if(t.ignition==='off'&&!t.acc){t.acc=true;notice('Ignition: ACC')}
  else if(t.ignition==='off'&&t.acc){if(ignite(t))notice('Starting engine…')}
@@ -388,7 +401,7 @@ function runCabAction(action){
  else if(action==='seat'||action==='column')$('cabPanel').hidden=false
  dirty=true;hud()
 }
-const actions={KeyI:()=>showTelemetry(),KeyH:toggleHUD,KeyG:()=>{if(mode==='town')navigation.toggle()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyU:toggleTipper,KeyE:startEngine,KeyP:toggleAuto,KeyT:()=>surface(mode==='town'?'lane':mode==='lane'?'flat':'town'),KeyF:inspect,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),KeyB:()=>togglePanel(),BracketRight:()=>{if(!truck.v){toggleIgnitionKey(truck);dirty=true;hud()}},KeyY:()=>{if(!truck.v){toggleHandbrake(truck);dirty=true;hud()}},KeyO:()=>{if(!truck.v){toggleDome(truck);dirty=true;hud()}},Comma:()=>{if(!truck.v){cycleWipers(truck);dirty=true;hud()}},Period:()=>{if(!truck.v){triggerWasher(truck);dirty=true;hud()}},BracketLeft:()=>{if(!truck.v){cycleFan(truck);dirty=true;hud()}}}
+const actions={KeyI:()=>showTelemetry(),KeyH:toggleHUD,KeyG:()=>{if(mode==='town')navigation.toggle()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyU:toggleTipper,KeyE:startEngine,KeyP:toggleAuto,KeyT:()=>surface(mode==='town'?'lane':mode==='lane'?'flat':'town'),KeyF:inspect,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),KeyB:()=>togglePanel(),BracketRight:()=>{if(!truck.v){toggleIgnitionKey(truck);dirty=true;hud()}},KeyY:()=>{if(!truck.v){toggleHandbrake(truck);dirty=true;hud()}},KeyO:()=>{if(!truck.v){toggleDome(truck);dirty=true;hud()}},Comma:()=>{if(!truck.v){cycleWipers(truck);dirty=true;hud()}},Period:()=>{if(!truck.v){triggerWasher(truck);dirty=true;hud()}},BracketLeft:()=>{if(!truck.v){cycleFan(truck);dirty=true;hud()}},Backslash:()=>{toggleExhaustBrake(truck);dirty=true;hud()},Semicolon:()=>{toggleDiffLock(truck);dirty=true;hud()},Quote:()=>{toggleManualClutch(truck);dirty=true;hud()}}
 function help(){if(!$('guide').open){clear();$('guide').showModal()}}
 $('info').onclick=help
 $('guide').querySelector('.close').onclick=()=>$('guide').close()
@@ -517,7 +530,7 @@ prevButtons=btn
 if(!!g!==gameConnected){gameConnected=!!g;notice(g?'Gamepad connected':'Gamepad disconnected')}}
 function input(){
 let get=(k,k2)=>steerKeys[k]||steerKeys[k2]||manual[k]||0
-return {gas:max(get('KeyW','ArrowUp'),padInput.gas),brake:max(get('KeyS','ArrowDown'),get('Space'),padInput.brake),steer:(get('KeyD','ArrowRight')-get('KeyA','ArrowLeft'))||analogSteer||padInput.steer}}
+return {gas:max(get('KeyW','ArrowUp'),padInput.gas),brake:max(get('KeyS','ArrowDown'),get('Space'),padInput.brake),steer:(get('KeyD','ArrowRight')-get('KeyA','ArrowLeft'))||analogSteer||padInput.steer,clutch:get('ShiftLeft','ShiftRight')}}
 let ticks=[]
 let pol=(a,r)=>[109+Math.sin(a)*r,109-Math.cos(a)*r]
 for(let i=0;i<61;i++){
@@ -724,6 +737,28 @@ $('direction').textContent=t.dir<0?'M1':'R'
   if($('refuelBtn'))$('refuelBtn').disabled=abs(t.speed)>.1||t.fuel>=t.fuelCap
   if($('refuelFullBtn'))$('refuelFullBtn').disabled=abs(t.speed)>.1||t.fuel>=t.fuelCap
   if($('serviceBtn'))$('serviceBtn').disabled=abs(t.speed)>.1
+  if($('exhBrakeBtn')){
+   $('exhBrakeBtn').textContent='Exh Brk: '+(t.exhaustBrake?'ON':'OFF')
+   $('exhBrakeBtn').classList.toggle('on',!!t.exhaustBrake)
+  }
+  if($('diffLockBtn')){
+   $('diffLockBtn').textContent='Diff Lock: '+(t.diffLock?'ON':'OFF')
+   $('diffLockBtn').classList.toggle('on',!!t.diffLock)
+  }
+  if($('manClutchBtn')){
+   $('manClutchBtn').textContent='Clutch: '+(t.manualClutch?'MAN':'AUTO')
+   $('manClutchBtn').classList.toggle('on',!!t.manualClutch)
+  }
+  if($('compVal')){
+   $('compVal').textContent=t.airLow?'LOW!':(t.compCharging!==false?'CHG':'CUT')
+   $('compVal').style.color=t.airLow?'#d93829':''
+  }
+  if($('rollVal')){
+   const pct=Math.min(100,Math.round((t.rollRisk||0)*100))
+   $('rollVal').textContent=t.rolled?'ROLLED':pct+'%'
+   $('rollVal').style.color=(t.rolled||(t.rollRisk||0)>.78)?'#d93829':''
+  }
+  if($('clutchVal'))$('clutchVal').textContent=Math.round((t.clutch||0)*100)+'%'
   const canvas=$('pressures'),version=t.pressureMap.version
   if(canvas.dataset.version!==idx+'-'+version){
    canvas.getContext('2d').drawImage(t.pressureMap.image,0,0)
@@ -764,9 +799,11 @@ if(t.ignition==='off'&&control.gas&&!t.prompted){notice('Start the engine first'
 if(!control.gas)t.prompted=false
 let x=t.x,z=t.z,yaw=t.yaw,old=t.result
 control=before(t,control)
-const hadFuel=t.fuel>0
+const hadFuel=t.fuel>0,wasStalled=!!t.stalled,wasRolled=!!t.rolled
 advance(t,control,dt)
 if(hadFuel&&!t.fuel)notice('Out of fuel · Reset for 30 L')
+if(!wasStalled&&t.stalled)notice('Engine stalled! Press E or turn key')
+if(!wasRolled&&t.rolled)notice('ROLLOVER! Press R to reset')
 let warning=move(t,{x,z,yaw},dt)
 if(warning){notice(warning);job.hit()}
 tyreTracks.update(t,mode)

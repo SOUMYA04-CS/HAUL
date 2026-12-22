@@ -68,7 +68,10 @@
 <div class="cabGrid" style="margin:8px 0">
 <button id="refuelBtn">Refuel +50L</button><button id="refuelFullBtn">Fill tank</button>
 <button id="chargeBatBtn">Charge bat</button><button id="serviceBtn">Service</button>
+<button id="exhBrakeBtn" title="Exhaust brake (\)">Exh Brk: OFF</button><button id="diffLockBtn" title="Differential lock (;)">Diff Lock: OFF</button>
+<button id="manClutchBtn" title="Manual clutch (', hold Shift)">Clutch: AUTO</button><button id="punctureBtn" title="Simulate flat tyre">Puncture</button>
 </div>
+<div class="statusData" style="margin-bottom:6px"><div>Air comp<b id="compVal">OK</b></div><div>Roll risk<b id="rollVal">0%</b></div><div>Clutch<b id="clutchVal">0%</b></div></div>
 <div id="cargoPanel" hidden>
 <label for="cargo">Cargo <b id="cargoValue"></b></label><small id="cargoHint"></small>
 <input id="cargo" type="range" min="0" max="24000" step="500" value="0" aria-describedby="cargoHint">

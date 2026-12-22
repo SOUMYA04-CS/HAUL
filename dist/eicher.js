@@ -468,20 +468,21 @@ function doors(p,t){
   box(p,black,s*1.15,2.477,2.402,.115,.941,.129,.045)
   for(let i=0;i<18;i++)box(p,iron,s*1.205,2.116+i*.043,2.405,.011,.021,.097,.004)
   decal(p,t.blinkGlow[s],s*1.24,1.444,.489,.413,.363,s*pi/2)
-  // Eicher Pro 6048 XP twin-arm mirrors: chrome/black tubular bracket, painted aero main cap, offset wide-angle pod.
-  // Move the far-side stack aft of the quarter-window divider.
+  // Eicher Pro 6048 XP twin-arm mirrors fixed directly to the swinging door frame (dBody).
+  // Upper kerb & front cross-view mirrors remain fixed on the cabin roof frame (auxiliaryMirrors).
   const u=s*1.418,w=s*1.462,post=s<0?.69:.565
   const angle=s<0?.84:-.48
-  box(p,black,x,2.085,.69,.088,.082,.152,.02)
-  box(p,black,x,3.09,.72,.072,.062,.128,.016)
-  // Upper & lower chrome tubular struts meeting dark knuckle collars.
-  path(p,chrome,[[x,3.095,.72],[s*1.345,3.11,post+.06],[u,3.085,post]],.016)
-  path(p,chrome,[[x,2.09,.69],[s*1.345,2.08,post+.05],[u,2.13,post]],.016)
-  line(p,black,[u,3.085,post],[u,2.46,post],.019)
-  line(p,black,[u,2.46,post],[w,2.30,post+.05],.016)
-  line(p,black,[u,2.13,post],[w,2.24,post+.05],.015)
-  for(const y of [2.98,2.52,2.16])cyl(p,graphite,u,y,post,.026,.042,'y',14)
-  const mainM=group(mHost,u,2.755,post+.09);mainM.rotation.set(0,angle,0,'YXZ')
+  const topAnchorZ=.795,botAnchorZ=.72
+  box(dBody,black,x,2.135,botAnchorZ,.088,.082,.148,.02)
+  box(dBody,black,x,3.075,topAnchorZ,.072,.062,.124,.016)
+  // Upper & lower chrome tubular struts meeting dark knuckle collars on the door frame.
+  path(dBody,chrome,[[x,3.075,topAnchorZ],[s*1.345,3.10,post+.06],[u,3.085,post]],.016)
+  path(dBody,chrome,[[x,2.135,botAnchorZ],[s*1.345,2.10,post+.05],[u,2.13,post]],.016)
+  line(dBody,black,[u,3.085,post],[u,2.46,post],.019)
+  line(dBody,black,[u,2.46,post],[w,2.30,post+.05],.016)
+  line(dBody,black,[u,2.13,post],[w,2.24,post+.05],.015)
+  for(const y of [2.98,2.52,2.16])cyl(dBody,graphite,u,y,post,.026,.042,'y',14)
+  const mainM=group(dBody,u,2.755,post+.09);mainM.rotation.set(0,angle,0,'YXZ')
   box(mainM,black,0,0,0,.272,.472,.146,.044)
   box(mainM,t.paint,0,.028,-.068,.246,.396,.082,.038)
   box(mainM,chrome,0,.115,-.106,.198,.016,.014,.006)
@@ -490,8 +491,8 @@ function doors(p,t){
   box(mainM,nickel,0,0,.078,.234,.428,.018,.008)
   addMirror(t,mainM,s,'rear',.226,.412,.091)
   {const m=t.mirrors[t.mirrors.length-1];t.mirrorMounts.push({key:(s<0?'l':'r')+'r',mount:mainM,baseRx:0,baseRy:angle,mirror:m,baseTarget:m.target.clone()})}
-  // Separate outboard lower wide-angle convex mirror pod.
-  const wideM=group(mHost,w,2.295,post+.12);wideM.rotation.set(.08,angle,0,'YXZ')
+  // Separate outboard lower wide-angle convex mirror pod mounted on door bracket.
+  const wideM=group(dBody,w,2.295,post+.12);wideM.rotation.set(.08,angle,0,'YXZ')
   box(wideM,black,0,0,0,.248,.224,.138,.052)
   box(wideM,graphite,0,0,-.054,.214,.182,.064,.034)
   box(wideM,t.paint,0,.068,-.072,.186,.048,.026,.012)

@@ -213,7 +213,7 @@ export function buildSuspensionLinks(t,body,root){
    box(body,iron,shkX,1.02,z+.24,.09,.055,.07,.01)
    box(root,iron,shkX,R+.04,z,.09,.055,.07,.01)
 
-   t.suspLinks.push({frameTop,axleRef,pack,leaves,shackle,sTop,sBot,barrel,piston,z,axX,shkX,R})
+   t.suspLinks.push({frameTop,axleRef,pack,leaves,shackle,sTop,sBot,barrel,piston,z,axX,shkX,R,axleIdx:i,side:s})
   }
  }
 }
@@ -346,9 +346,14 @@ export function updateEicherExterior(t,dt,mode='town'){
   for(const s of t.driveshafts)s.rotation.z=rot
  }
 
- // 3. Animated leaf springs & telescopic shock absorbers
+ // 3. Animated leaf springs & telescopic shock absorbers (follow live animated wheel pivots)
  if(t.suspLinks?.length){
   for(const sl of t.suspLinks){
+   const wp=sl.wheelPivot||(sl.wheelPivot=t.wheels?.find(w=>w.i===sl.axleIdx&&w.s===sl.side)?.pivot)
+   if(wp){
+    sl.axleRef.position.y=wp.position.y
+    sl.sBot.position.y=wp.position.y+.04
+   }
    sl.pack.worldToLocal(sl.axleRef.getWorldPosition(_tmpA))
    const dy=_tmpA.y
    const comp=max(-.14,min(.14,dy))
@@ -358,7 +363,7 @@ export function updateEicherExterior(t,dt,mode='town'){
    }
    sl.shackle.position.y=.77+comp*.25
 
-   // Shock absorber telescoping between sTop (body) and sBot (axle)
+   // Shock absorber telescoping between sTop (body) and sBot (live axle height)
    sl.sTop.worldToLocal(sl.sBot.getWorldPosition(_tmpB))
    const len=max(.12,_tmpB.length())
    const dir=_tmpB.clone().normalize()

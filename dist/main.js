@@ -862,6 +862,7 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt)
  for(let u of trucks){
   u.lever.update(dt)
   updateEicherInterior(u,dt,performance.now())
+  place(u)
   updateEicherExterior(u,dt,mode)
   if(u.updateTipper){
    if(u===t&&u.tipGoal>.01&&abs(u.speed)*3.6>12){u.tipGoal=0;notice('Lowering tipper for travel')}

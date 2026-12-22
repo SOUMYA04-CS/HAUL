@@ -2,10 +2,13 @@
 // functional spring/damper components, chassis twisting, continuous cabin vibration,
 // individual brake circuit force distribution, and physical LTR rollover simulation.
 import assert from 'node:assert/strict'
-import {model,advance} from './dist/physics.js'
+import {model,advance,setLoad,axleOverloaded} from './dist/physics.js'
 import {grip} from './dist/grip.js'
 import {updateInstruments,punctureTyre} from './dist/telemetry.js'
 import {ride} from './dist/course.js'
+import {ignite,place} from './dist/drive.js'
+import {updateEicherExterior} from './dist/eicherExterior.js'
+import {T} from './dist/parts.js'
 
 const DT=1/120
 function step(t,input,seconds){
@@ -150,6 +153,68 @@ function step(t,input,seconds){
  assert.ok(pFail.yawRate!==sFail.yawRate,'Front-only vs rear-only brake circuits must produce distinct axle yaw dynamics')
  assert.ok(pFail.yawRate>sFail.yawRate,'Rear-only braking (primary circuit failed) must induce greater yaw/oversteer tendency than front-only braking')
  console.log(`PASS 6: Individual brake circuit dynamics in grip() (pFail yawRate=${pFail.yawRate.toFixed(4)} vs sFail=${sFail.yawRate.toFixed(4)})`)
+}
+
+// 7. Rollover survives place(), progressive sliding speed decay, restart blocked, inner wheel lift
+{
+ const r=model(false)
+ r.payload=24000;r.mass=r.tareMass+24000;r.ignition='running';r.speed=30;r.gear=8;r.angle=0.45
+ r.root=new T.Group();r.origin=new T.Group();r.frame=new T.Group();r.cab=new T.Group()
+ r.root.add(r.origin);r.origin.add(r.frame);r.frame.add(r.cab)
+ r.wheels=[{i:0,s:-1,pivot:new T.Group(),guard:new T.Group()},{i:0,s:1,pivot:new T.Group(),guard:new T.Group()}]
+ // Advance until rollover triggers and check speed decays progressively (not instant 0)
+ let speedAtRoll=0,steps=0
+ while(!r.rolled&&steps<300){advance(r,{gas:0,brake:0,steer:1},DT);steps++}
+ assert.equal(r.rolled,true,'Truck must roll over under sustained extreme lateral load')
+ speedAtRoll=Math.abs(r.speed)
+ assert.ok(speedAtRoll>5,`Rollover must NOT instantaneously zero speed (speedAtRoll=${speedAtRoll.toFixed(1)} m/s)`)
+ step(r,{gas:1,brake:0,steer:0},0.5)
+ assert.ok(Math.abs(r.speed)<speedAtRoll,'Speed must decay progressively while sliding on side')
+ assert.equal(ignite(r),false,'Overturned truck must NOT restart engine')
+ assert.match(r.startBlocked||'',/rolled/i)
+ // Run place() and confirm final rollover rotation & ground-contact elevation survive
+ place(r)
+ assert.ok(Math.abs(r.root.rotation.z)>0.5,`place() must preserve rollover rotation.z (got ${r.root.rotation.z.toFixed(3)})`)
+ assert.ok(r.root.position.y>0.2,`place() must preserve ground-contact y lift (got ${r.root.position.y.toFixed(3)})`)
+ // Verify inner wheel lifts during tipping before full rollover
+ const tip=model(false)
+ tip.ay=10.5;tip.innerLift=0.18;tip.rolled=false
+ tip.root=new T.Group();tip.origin=new T.Group();tip.frame=new T.Group();tip.cab=new T.Group()
+ tip.wheels=[{i:0,s:-1,pivot:new T.Group(),guard:new T.Group()},{i:0,s:1,pivot:new T.Group(),guard:new T.Group()}]
+ place(tip)
+ assert.ok(tip.wheels[1].pivot.position.y>tip.wheels[0].pivot.position.y+0.1,'Inner wheel pivot must visibly lift under lateral load')
+ console.log(`PASS 7: Rollover survives place() (rotZ=${r.root.rotation.z.toFixed(3)}, slide=${speedAtRoll.toFixed(1)}->${Math.abs(r.speed).toFixed(1)} m/s)`)
+}
+
+// 8. Mass-dependent static suspension compression (empty vs 24t loaded, lift axle overload preserved)
+{
+ const empty=model(false),loaded=model(false)
+ setLoad(empty,0);setLoad(loaded,24000)
+ step(empty,{gas:0,brake:0,steer:0},0.2)
+ step(loaded,{gas:0,brake:0,steer:0},0.2)
+ assert.equal(empty.staticSag,0,'Empty truck should have 0 extra static sag')
+ assert.ok(loaded.staticRearSag>loaded.staticFrontSag,'Loaded rear tandem should compress more than front steer axle')
+ assert.ok(loaded.susp.rearCompression>empty.susp.rearCompression+0.02,'Loaded truck must show measurable static rear compression')
+ loaded.lift=1;loaded.liftGoal=1
+ assert.equal(axleOverloaded(loaded),true,'Overload lock with raised pusher axle must remain active')
+ console.log(`PASS 8: Static suspension compression (empty=${empty.staticSag.toFixed(3)}m vs 24t rearSag=${loaded.staticRearSag.toFixed(3)}m)`)
+}
+
+// 9. Suspension links follow actual animated wheel pivot movement in updateEicherExterior()
+{
+ const t=model(false)
+ const wp=new T.Group();wp.position.y=0.64
+ t.wheels=[{i:0,s:-1,pivot:wp,guard:new T.Group()}]
+ const body=new T.Group(),root=new T.Group()
+ const axleRef=new T.Group(),pack=new T.Group(),sTop=new T.Group(),sBot=new T.Group()
+ const leaf=new T.Mesh(new T.BoxGeometry(.1,.02,.5),new T.MeshBasicMaterial())
+ const shackle=new T.Group(),barrel=new T.Group(),piston=new T.Group()
+ root.add(axleRef,sBot);body.add(pack,sTop,shackle);pack.add(leaf);sTop.add(barrel,piston)
+ t.suspLinks=[{axleRef,pack,leaves:[{mesh:leaf,baseY:0}],shackle,sTop,sBot,barrel,piston,axleIdx:0,side:-1}]
+ updateEicherExterior(t,DT,'flat')
+ assert.equal(axleRef.position.y,0.64,'axleRef must track live wheel pivot y')
+ assert.equal(sBot.position.y,0.68,'shock absorber bottom mount must track live wheel pivot y + 0.04')
+ console.log('PASS 9: Suspension attachment points track live animated wheel pivots')
 }
 
 console.log('ALL PHASE 2 REGRESSION TESTS PASSED')

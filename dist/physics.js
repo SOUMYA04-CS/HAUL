@@ -36,13 +36,19 @@ if(t.fuel<=0&&t.ignition==='running')emptyTank(t)
 advanceLiftAxle(t,dt)
 // Hold the truck through the whole lowering stroke. Keep the engine,
 // suspension and instruments ticking while the controls are locked.
-const locked=axleOverloaded(t)||t.rolled
+const locked=axleOverloaded(t)
 if(locked){
  t.speed=t.pedal=t.travel=t.acc=t.auto=0
  t.run=t.record=null;t.stop=t.guided=false
  if(t.ride)t.ride.auto=0
  settleGrip(t)
  input={...input,gas:0}
+}
+if(t.rolled){
+ t.pedal=t.auto=0;t.ignition='off';t.rpm=0
+ t.run=t.record=null;t.stop=t.guided=false
+ if(t.ride)t.ride.auto=0
+ input={...input,gas:0,steer:0,brake:0}
 }
 let {v,mass,wheelbase:L,cg,speed:old,dir}=t,a=abs(old),km=a*3.6
 
@@ -137,8 +143,8 @@ if(downshiftBrake>0){const red=v?2100:2250;t.rpm+=(red*.95-t.rpm)*(1-exp(-dt*10)
 const ebForce=rolling?0:(t.engineBrakeForce||0)
 let resistance=a>.0001?mass*(9.81*(.0075+flatCount*.018)+loss+(t.gear&&coupledFrac>.1?1-t.pedal:0)*min(.14,a*.08)*coupledFrac)+ebForce+downshiftBrake+4.25*a*a+turningDrag:turningDrag
 if(a>.01||effectiveDrive>0)resistance+=mass*9.81*t.grade*dir
-let speed=locked?0:rolling?old:dir*max(0,a+dt*(effectiveDrive-totalBrakeForce-resistance)/mass)
-if(t.auto&&!t.guided&&t.demoSpeed!=null&&!t.emergencySpringBrake){
+let speed=locked?0:t.rolled?dir*max(0,a-dt*9.81*.62):rolling?old:dir*max(0,a+dt*(effectiveDrive-totalBrakeForce-resistance)/mass)
+if(t.auto&&!t.guided&&t.demoSpeed!=null&&!t.emergencySpringBrake&&!t.rolled){
  speed=clamp(t.demoSpeed,old-3.8*dt,old+1.6*dt)
  t.gear=gearFor(v,speed*3.6)
 }
@@ -150,7 +156,19 @@ const flatPull=flatBias*min(1,a/10)*.04
 t.x+=cos(theta)*(drift+flatPull)*dt-sin(theta)*ds;t.z-=cos(theta)*ds+sin(theta)*(drift+flatPull)*dt;t.yaw-=t.rotation
 if(abs(t.yaw)>Math.PI)t.yaw-=sign(t.yaw)*2*Math.PI
 t.speed=speed;t.acc=ax;if(!speed)settleGrip(t)
+// Mass-dependent static suspension compression (air pusher ride-height compensation tracked in t.susp)
+const loadFrac=clamp((t.payload||0)/24000,0,1)
+const airComp=!v&&!liftRaised&&t.liftAir>4?.78:1
+t.staticFrontSag=loadFrac*(v?.012:.016)
+t.staticRearSag=loadFrac*(v?.042:.056)*airComp
+t.staticSag=0
 if(t.ride)suspend(t,dt)
+else t.susp={
+ frontCompression:t.staticFrontSag,
+ rearCompression:t.staticRearSag,
+ frontDamper:0,rearDamper:0,maxTravel:max(t.staticFrontSag,t.staticRearSag),
+ raisedAxle:liftRaised
+}
 // Physical cargo-weight & turning-speed rollover simulation (Lateral Load Transfer Ratio)
 const halfTrack=1.062
 const cgEff=cg+(t.payload/24000)*.42

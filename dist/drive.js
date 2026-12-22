@@ -47,6 +47,10 @@ export function demoExit(t){
  return true
 }
 export function ignite(t){
+ if(t.rolled){
+  t.startBlocked='Truck rolled over · Press R to reset'
+  return false
+ }
  if(t.ignition!=='off'&&t.ignition!=='stalled')return false
  if(t.ignition==='stalled'&&t.manualClutch&&t.gear>0&&!isClutchDisengaged(t)){
   t.startBlocked='Press clutch or select Neutral to restart'
@@ -123,10 +127,12 @@ export function place(t){
  let q=t.ride,f=t.frame,c=t.cab
  let grade=mode==='town'&&abs(locate(t.x,t.z).offset)<10
  let front=grade?bridge(-t.z+t.rear*cos(t.yaw),t.x):0,back=grade?bridge(-t.z-(t.L-t.rear)*cos(t.yaw),t.x):0
- t.root.rotation.set(atan((front-back)/t.L),t.yaw,0,'YXZ')
- t.root.position.y=back+(front-back)*(t.L-t.rear)/t.L
+ const rollTilt=t.rolled?t.roll:0
+ t.root.rotation.set(atan((front-back)/t.L),t.yaw,rollTilt*.82,'YXZ')
+ t.root.position.y=back+(front-back)*(t.L-t.rear)/t.L+(rollTilt?Math.sin(abs(rollTilt))*0.62:0)
  t.root.updateMatrix()
- f.position.y=1.1+(q?q.y+(q.cg-t.L*.512)*q.p:0)
+ const staticSag=t.staticSag||0
+ f.position.y=1.1-staticSag+(q?q.y+(q.cg-t.L*.512)*q.p:0)
  if(q){
   f.rotation.x+=q.p;f.rotation.z+=q.r
   c.position.y+=q.cab-q.y-(q.cg-1.24)*q.p;c.rotation.x+=q.tilt-q.p;c.rotation.z+=q.lean-q.r
@@ -138,8 +144,10 @@ export function place(t){
    if(w.beam){w.beam.position.y=w.pivot.position.y;w.beam.rotation.z=0}
    continue
   }
+  const isInner=(t.ay>0&&w.s>0)||(t.ay<0&&w.s<0)
+  const liftOff=!t.rolled&&isInner?(t.innerLift||0):0
   w.guard.position.y=q?q.w[i].y-min(t.v?.024:.052,max(-.105,q.w[i].y-q.y-q.w[i].a*q.p-q.w[i].b*q.r)):0
-  w.pivot.position.y=t.R+(q?q.w[i].y:0)
+  w.pivot.position.y=t.R+(q?q.w[i].y:0)+liftOff
   w.pivot.rotation.z=q?atan((q.w[i|1].y-q.w[i&~1].y)/2.124):0
   if(w.beam){
    w.beam.position.y=t.R+(q?(q.w[i].y+q.w[i+1].y)*.5:0)

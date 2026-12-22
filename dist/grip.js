@@ -76,7 +76,9 @@ export function grip(t,drive,brake,dt){
  const diff=diffBehaviour(t,drive)
  if(w>0){
   const axleF=min(.72,max(.21,t.load-(diff.effectiveDrive-brake)*t.cg/(t.mass*9.81*L)))
-  const axleR=1-axleF,mu=t.ride?.65:.76
+  const axleR=1-axleF
+  const liftContact=t.rolled?0:max(0.82,1-min(0.18,(t.innerLift||0)*0.65))
+  const mu=(t.ride?.65:.76)*liftContact
   const oldR=t.yawRate,oldV=t.sideSpeed
   frontSlip=t.angle-atan2(oldV+f*oldR,a)
   rearSlip=-atan2(oldV-b*oldR,a)

@@ -43,14 +43,14 @@
 
 ## Original Eight-Phase Roadmap
 
-- [x] **Phase 1:** Mechanical drivetrain, manual clutch, engine/exhaust braking & dual-circuit air brakes.
-- [x] **Phase 2:** Suspension & vehicle dynamics (raised tyre puncture isolation, functional suspension components, chassis twisting, continuous cabin vibration & physical rollover simulation).
-- [ ] **Phase 3:** Thermal, cooling, lubrication & engine health (coolant overheating, thermostat, radiator fan, oil pressure & wear coupling).
-- [ ] **Phase 4:** Electrical system & maintenance (dual Exide batteries, alternator charging, battery discharge, tyre/brake/clutch wear & functional servicing/refuelling).
-- [ ] **Phase 5:** Audio & acoustic realism (six-cylinder diesel layering, turbo whistle, gearbox/diff whine, air-brake release, compressor cut-off, chassis rattle & window/door sound insulation).
-- [ ] **Phase 6:** **Individually configurable mechanical failure probability system** (per-subsystem failure probability toggles/rates for tyre punctures/blowouts, air-line leaks, brake fade/failure, clutch/gearbox failure, engine overheat/stall, and electrical faults).
-- [ ] **Phase 7:** World, road surface, mud/dirt & traffic interaction (rough link road, dynamic dirt/mud pickup, off-road grip coupling, AI traffic behaviour).
-- [ ] **Phase 8:** Full QA, visual/performance polish & release approval before merging `mechanical-upgrade-wip` into `main`.
+- [x] **1. Engine, gearbox and brakes.** (Completed + review fixes; `test-phase1.js`.)
+- [x] **2. Suspension and vehicle dynamics.** (Completed + targeted corrections; `test-phase2.js`.)
+- [ ] **3. Electrical systems and maintenance.**
+- [ ] **4. Individually configurable mechanical failures.**
+- [ ] **5. Failure probability and simulation logic.**
+- [ ] **6. Diagnostics and garage repairs.**
+- [ ] **7. Existing visual corrections.**
+- [ ] **8. Performance optimisation and final testing.**
 
 ---
 

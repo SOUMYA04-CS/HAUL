@@ -294,11 +294,11 @@ export function suspend(t,dt){
   mount(q,'eye',q.cab,q.vcab,13.4,.55,h)
  }
  t.susp={
-  frontCompression:fCnt?fComp/fCnt:0,
-  rearCompression:rCnt?rComp/rCnt:0,
+  frontCompression:(t.staticFrontSag||0)+(fCnt?fComp/fCnt:0),
+  rearCompression:(t.staticRearSag||0)+(rCnt?rComp/rCnt:0),
   frontDamper:fCnt?fDamp/fCnt:0,
   rearDamper:rCnt?rDamp/rCnt:0,
-  maxTravel:maxTrav,
+  maxTravel:max(maxTrav,t.staticFrontSag||0,t.staticRearSag||0),
   raisedAxle:raised
  }
  if(raised)for(const w of q.w)if(w.i===2){

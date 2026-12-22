@@ -46,13 +46,21 @@
 
 ---
 
-## Phase 3 — Electrical Systems & Maintenance (Checkpoint A Implemented)
+## Phase 3 — Electrical Systems & Maintenance (Checkpoint A Approved, Checkpoint B Implemented)
 
-- [x] **24 V electrical architecture (`dist/electrical.js`, `dist/specs.js`, `dist/telemetry.js`):** Dual 12 V series Exide battery bank (`130 Ah` Eicher / `170 Ah` Volvo) with open-circuit voltage curve, SoC/health-dependent internal resistance, per-consumer current loads, and voltage-regulated RPM-dependent alternator (`80 A` / `28.2 V` Eicher, `110 A` / `28.4 V` Volvo).
-- [x] **Starter motor physics & crank interlocks (`dist/electrical.js`, `dist/physics.js`, `dist/drive.js`):** High-current cranking draw with terminal voltage sag, sluggish cranking on weak batteries, mid-crank voltage-collapse abort, dead-battery solenoid click lockout, and starter thermal buildup/overheat protection while preserving the `0.82 s` healthy crank baseline.
+### Checkpoint A — Electrical System, Battery, Alternator & Starter Motor (Approved — baseline `b861371`)
+- [x] **24 V electrical architecture (`dist/electrical.js`, `dist/specs.js`, `dist/telemetry.js`):** Dual 12 V series Exide battery bank (`130 Ah` Eicher / `170 Ah` Volvo) with open-circuit voltage curve, SoC/health-dependent internal resistance, per-consumer current loads, voltage-regulated RPM-dependent alternator (`80 A` / `28.2 V` Eicher, `110 A` / `28.4 V` Volvo), charge-acceptance tapering near full SoC, and configurable `batTimeScale` (physically consistent Ah integration at multiplier `1` + accelerated gameplay default).
+- [x] **Starter motor physics & crank interlocks (`dist/electrical.js`, `dist/physics.js`, `dist/drive.js`):** High-current cranking draw with terminal voltage sag, sluggish cranking on weak batteries, mid-crank voltage-collapse abort, dead-battery solenoid click lockout, and starter thermal buildup/overheat protection isolated from battery charging (`coolStarter()` vs `chargeBatteries()`).
 - [x] **Voltage-aware lighting, cab systems, audio & telemetry (`dist/lights.js`, `dist/interior.js`, `dist/eicherInterior.js`, `dist/diesel.js`, `dist/index.html`, `dist/main.js`):** Headlight, beam, indicator, dome, fan, and wiper dimming/cutoff under low voltage or depleted batteries; starter cranking whine and solenoid click synthesis; live Pack SoC, Alternator amps, and Starter temperature readouts.
-- [x] Dedicated regression suite: `test-phase3a.js` (wired into `npm test`; pending local execution).
-- [ ] **Checkpoint B (Not started):** Scheduled maintenance, fluid/filter service intervals, and wear-based maintenance workflows remain untouched.
+- [x] Dedicated regression suite: `test-phase3a.js` (11 tests, approved at commit `b861371`).
+
+### Checkpoint B — Cooling, Lubrication, Maintenance & Condition Persistence (Implemented — pending local verification)
+- [x] **Cooling system (`dist/specs.js`, `dist/telemetry.js`, `dist/drivetrain.js`):** Truck-specific gameplay-estimated coolant capacities (`34 L` Eicher / `40 L` Volvo), RPM/load/cargo/lugging/wear heat generation, progressive thermostat opening, speed airflow & radiator fan cooling, low-coolant and overheating warnings, boil-off above critical overheat, and progressive power derating (`thermalDerate`) and `engineWear` accumulation under critical overheating while preserving normal operating temperature stability.
+- [x] **Lubrication system (`dist/specs.js`, `dist/telemetry.js`, `dist/drivetrain.js`):** Gameplay-estimated oil capacities (`24 L` Eicher / `32 L` Volvo), oil temperature with thermal inertia, cold-start viscosity effects (`oilViscosity`, `coldOilDrag`), RPM-dependent relief-capped oil pressure (`oilBar`), oil-pressure loss under low oil level or high oil temperature, oil quality degradation, and progressive `engineWear` and `lubeDerate` protection under insufficient lubrication.
+- [x] **Individual maintenance & usage tracking (`dist/telemetry.js`, `dist/index.html`, `dist/main.js`):** Separate `chargeBatteries()`, `refillCoolant()`, `replaceEngineOil()`, `repairTyres()`, and full workshop `serviceTruck()` operations that never unintentionally repair unrelated components; tracks `operatingHours`, `odometerKm`, `kmSinceService`, `hoursSinceService`, `kmSinceOilService`, `hoursSinceOilService`, and `getMaintenanceStatus()`.
+- [x] **Versioned condition persistence & reset separation (`dist/storage.js`, `dist/physics.js`, `dist/main.js`):** Independent per-truck versioned `localStorage` persistence (`haul-condition-v1-eicher` / `haul-condition-v1-volvo`) with schema/bounds validation, graceful corrupted-save fallback, throttled `createConditionSaver()` (never saves every physics frame), and explicit separation between ordinary resets (preserving persistent wear/damage), clean diagnostic test resets (`Brake`/`Turn` tests), and explicit maintenance.
+- [x] **Telemetry & dash warnings (`dist/index.html`, `dist/main.js`, `dist/interior.js`):** Displays coolant level & temperature, oil level, oil temperature, oil pressure, and maintenance status in the existing telemetry panel plus `Refill cool` / `Change oil` controls while preserving both truck interiors.
+- [x] Dedicated regression suite: `test-phase3b.js` (wired into `npm test`; pending local execution).
 
 ---
 
@@ -60,7 +68,7 @@
 
 - [x] **1. Engine, gearbox and brakes.** (Completed + review fixes; `test-phase1.js`.)
 - [x] **2. Suspension and vehicle dynamics.** (Completed + targeted corrections; `test-phase2.js`.)
-- [~] **3. Electrical systems and maintenance.** (Checkpoint A implemented — electrical bus, dual 12 V / 24 V battery bank, alternator & starter motor; `test-phase3a.js`. Checkpoint B not started.)
+- [x] **3. Electrical systems and maintenance.** (Checkpoint A approved at `b861371` + Checkpoint B implemented; `test-phase3a.js` & `test-phase3b.js` — Checkpoint B pending local test run.)
 - [ ] **4. Individually configurable mechanical failures.**
 - [ ] **5. Failure probability and simulation logic.**
 - [ ] **6. Diagnostics and garage repairs.**

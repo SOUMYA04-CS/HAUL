@@ -1,20 +1,31 @@
 import {initBrakes} from './brakes.js'
 import {initElectrical,updateElectrical,chargeBatteriesState,coolStarterState,serviceElectricalState,setBatteryTimeScale} from './electrical.js'
+import {getSpec} from './specs.js'
 
 // Gameplay estimates, not tyre inflation guidance. Rows run front to back.
 // Looking forward, a dual row reads left outer, left inner, right inner, right outer.
-const ambient=32
+export const AMBIENT_TEMP=32
+const ambient=AMBIENT_TEMP
+const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
 export function instruments(v){
+ const spec=getSpec(v)
  const tyres=Array.from({length:v?4:5},(_,axle)=>{
   const cold=axle<2?(v?8.4:8.2):(v?7.9:7.7)
   return Array.from({length:axle<2?2:4},()=>({cold,bar:cold,temp:ambient,punctured:false}))
  })
  return {fuel:30,fuelCap:v?315:350,kmpl:v?2.75:4,idleBurn:(v?3.5:2.5)/3600,
-  temp:ambient,overheating:false,...initBrakes(v),tyres,sensorTime:0,
+  // Cooling system (gameplay-estimated capacities & thermostat/fan curves)
+  coolant:spec.coolantCap,coolantCap:spec.coolantCap,coolantLow:false,
+  temp:ambient,thermostatOpen:0,coolingFan:0,overheating:false,criticalOverheat:false,thermalDerate:1,
+  ...initBrakes(v),tyres,sensorTime:0,
   // Dual 12 V Exide batteries in series (24 V system), alternator & starter motor
   ...initElectrical(v),
-  // Engine oil pressure (bar) & tyre life remaining (%)
-  oilBar:0,oilLow:false,tyreWear:100}
+  // Lubrication system (gameplay-estimated capacity, viscosity, temp & pressure)
+  oil:spec.oilCap,oilCap:spec.oilCap,oilTemp:ambient,oilQuality:100,
+  oilBar:0,oilViscosity:1.36,coldOilDrag:0,oilLow:false,oilLevelLow:false,lubeDerate:1,engineRunTime:0,
+  // Tyre wear, usage tracking & maintenance status
+  tyreWear:100,operatingHours:0,odometerKm:0,kmSinceService:0,hoursSinceService:0,
+  kmSinceOilService:0,hoursSinceOilService:0,maintenanceStatus:'OK'}
 }
 
 // Litres per second. The cruise baseline already includes engine overhead.
@@ -33,23 +44,99 @@ export function fuelRate(t,speed,acceleration){
 }
 
 export function updateInstruments(t,dt,speed,ax){
+ const spec=getSpec(t.v)
  const running=t.ignition==='running'&&t.fuel>0
  const burn=fuelRate(t,speed,ax)*dt
- t.fuel=Math.max(0,Math.min(t.fuelCap,t.fuel-burn))
+ t.fuel=clamp(t.fuel-burn,0,t.fuelCap)
+ // Operating hours & distance since maintenance
+ const absSpeed=Math.abs(speed||0)
+ if(running){
+  const dHours=dt/3600
+  t.operatingHours=(t.operatingHours||0)+dHours
+  t.hoursSinceService=(t.hoursSinceService||0)+dHours
+  t.hoursSinceOilService=(t.hoursSinceOilService||0)+dHours
+  t.engineRunTime=(t.engineRunTime||0)+dt
+ }else{
+  t.engineRunTime=0
+ }
+ if(absSpeed>1e-4){
+  const dKm=(absSpeed*dt)/1000
+  t.odometerKm=(t.odometerKm||0)+dKm
+  t.kmSinceService=(t.kmSinceService||0)+dKm
+  t.kmSinceOilService=(t.kmSinceOilService||0)+dKm
+ }
  const load=t.mass/(t.v?23800:30200)
- const lugHeat=(t.lugging||0)*12+(t.engineWear||0)*18
- const target=running?88+16*(t.engineLoad??t.pedal)+(t.v?0:2)+Math.max(0,load-1)*8+lugHeat-Math.min(6,speed*.25):ambient
- t.temp+=(target-t.temp)*dt*(running?(t.temp<80?.018:.012):.008)
- t.overheating=t.temp>=104
+ const engLoad=clamp(t.engineLoad??t.pedal??0,0,1)
+ const rpmFrac=running?clamp((t.rpm||0)/spec.redlineRpm,0,1.15):0
+ const coolCap=t.coolantCap||spec.coolantCap
+ const oilCap=t.oilCap||spec.oilCap
+ const coolantFrac=clamp((t.coolant??coolCap)/coolCap,0,1)
+ const oilFrac=clamp((t.oil??oilCap)/oilCap,0,1)
  // Dual-circuit brake air pressure is managed by dist/brakes.js.
- // Engine oil pressure (0 bar off, ~1.9–2.4 bar idle, ~5.2 bar high RPM, thins when hot)
- const rpmFrac=Math.max(0,Math.min(1,(t.rpm||0)/(t.v?2100:2250)))
- const heatThin=t.temp>98?Math.max(.72,1-(t.temp-98)*.025):1
- const oilTarget=running?(1.95+rpmFrac*3.25)*heatThin:0
- t.oilBar+=(oilTarget-(t.oilBar||0))*Math.min(1,dt*4.5)
- t.oilLow=running&&t.oilBar<1.2
+ // 1. Lubrication system: cold-start viscosity, RPM-dependent pressure, level/temp drop & wear
+ const ot=t.oilTemp??ambient
+ const visc=ot<88?1+((88-ot)/56)*.36:Math.max(.58,1-Math.max(0,ot-95)*.0115)
+ const qualFactor=.85+.15*clamp((t.oilQuality??100)/100,0,1)
+ t.oilViscosity=visc
+ t.coldOilDrag=running?Math.max(0,(visc-1)*.04):0
+ const pickup=oilFrac>=.60?1:clamp((oilFrac-.14)/.46,.04,1)
+ const wearDrop=Math.max(.65,1-(t.engineWear||0)*.35)
+ const oilTargetBar=running?Math.min(spec.oilReliefBar,Math.max(0,(1.95+rpmFrac*3.35)*visc*qualFactor*pickup*wearDrop)):0
+ t.oilBar+=(oilTargetBar-(t.oilBar||0))*Math.min(1,dt*4.5)
+ t.oilLevelLow=oilFrac<spec.oilLowFrac
+ const primed=(t.engineRunTime||0)>=.6
+ t.oilLow=running&&(oilTargetBar<spec.oilLowBar||(primed&&t.oilBar<spec.oilLowBar))
+ const pressDeficit=running&&(primed||oilTargetBar<spec.oilLowBar)?clamp((spec.oilLowBar-t.oilBar)/spec.oilLowBar,0,1):0
+ const levelDeficit=running?clamp((.35-oilFrac)/.35,0,1):0
+ const lubeDeficit=Math.max(pressDeficit,levelDeficit)
+ t.lubeDerate=lubeDeficit>.05?Math.max(.62,1-lubeDeficit*.38):1
+ // 2. Cooling system: heat generation, thermostat, airflow/fan radiator rejection & overheat protection
+ const tempNow=t.temp??ambient
+ const thermo=clamp((tempNow-spec.thermostatOpenTemp)/Math.max(1,spec.thermostatFullTemp-spec.thermostatOpenTemp),0,1)
+ t.thermostatOpen=thermo
+ const fanCmd=running?clamp((tempNow-spec.fanOnTemp)/Math.max(1,spec.fanFullTemp-spec.fanOnTemp),0,1):0
+ t.coolingFan=(t.coolingFan||0)+(fanCmd-(t.coolingFan||0))*Math.min(1,dt*2.5)
+ const thermalMass=.30+.70*coolantFrac
+ const heatIn=running?(1.55+engLoad*(2.65+1.55*rpmFrac)+Math.max(0,load-1)*.85*(.3+.7*engLoad)+(t.lugging||0)*1.45+(t.engineWear||0)*1.2+lubeDeficit*2.4):0
+ const blockCool=(tempNow-ambient)*(.0085+.0004*absSpeed)
+ const circEff=clamp((coolantFrac-.22)/.50,.03,1)
+ const ramAir=Math.min(1.35,absSpeed/14)
+ const radFlow=.42+ramAir*.65+t.coolingFan*1.25*.85
+ const radCool=(tempNow-ambient)*thermo*circEff*radFlow*.058
+ t.temp=clamp(tempNow+((heatIn-blockCool-radCool)/thermalMass)*dt,ambient,spec.maxCoolantTemp)
+ t.coolantLow=coolantFrac<spec.coolantLowFrac
+ t.overheating=t.temp>=spec.overheatTemp
+ t.criticalOverheat=t.temp>=spec.criticalOverheatTemp
+ if(t.temp>spec.criticalOverheatTemp+2){
+  t.coolant=Math.max(0,(t.coolant??coolCap)-(t.temp-(spec.criticalOverheatTemp+2))*.0025*dt)
+ }
+ if(t.temp>spec.overheatTemp){
+  const hotFrac=clamp((t.temp-spec.overheatTemp)/Math.max(1,spec.maxCoolantTemp-spec.overheatTemp),0,1)
+  t.thermalDerate=Math.max(.42,1-.58*hotFrac)
+ }else{
+  t.thermalDerate=1
+ }
+ // Oil temperature thermal inertia & gradual oil quality degradation
+ const oilMass=.35+.65*oilFrac
+ if(running){
+  const oilTarget=t.temp+4+engLoad*11+rpmFrac*5+lubeDeficit*24+(1-oilFrac)*18
+  t.oilTemp=clamp(ot+(oilTarget-ot)*Math.min(1,(.011/oilMass)*dt),ambient,spec.oilMaxTemp)
+  const hotOilMult=1+Math.max(0,ot-spec.oilHighTemp)*.25
+  t.oilQuality=Math.max(0,(t.oilQuality??100)-(dt/3600)*(100/spec.oilIntervalHours)*(.6+.8*engLoad)*hotOilMult)
+ }else{
+  t.oilTemp=clamp(ot+(ambient-ot)*Math.min(1,.006*dt),ambient,spec.oilMaxTemp)
+ }
+ // Progressive engine wear under critical overheating or insufficient lubrication
+ if(running&&t.temp>=spec.criticalOverheatTemp){
+  const exc=(t.temp-spec.criticalOverheatTemp)/12
+  t.engineWear=Math.min(1,(t.engineWear||0)+(.0014+exc*.0036)*dt)
+ }
+ if(running&&lubeDeficit>.05){
+  t.engineWear=Math.min(1,(t.engineWear||0)+lubeDeficit*.0055*dt)
+ }
  // Dual 12 V Exide battery bank (24 V series), alternator & starter motor (dist/electrical.js)
  updateElectrical(t,dt)
+ t.maintenanceStatus=getMaintenanceStatus(t).status
  // Gradual tyre wear (% life remaining; brake pad wear is handled in dist/brakes.js)
  if(speed>.2){
   const slip=Math.abs(t.frontSlip||0)+Math.abs(t.rearSlip||0)
@@ -89,6 +176,7 @@ export function repairTyres(t){
  for(const row of t.tyres||[])for(const ty of row){
   ty.punctured=false;ty.temp=ambient;ty.bar=ty.cold
  }
+ t.maintenanceStatus=getMaintenanceStatus(t).status
 }
 export function refuelTruck(t,liters){
  t.fuel=Math.max(0,Math.min(t.fuelCap,(t.fuel||0)+liters))
@@ -96,18 +184,97 @@ export function refuelTruck(t,liters){
 }
 export function chargeBatteries(t){
  chargeBatteriesState(t)
+ t.maintenanceStatus=getMaintenanceStatus(t).status
 }
 export function coolStarter(t){
  coolStarterState(t)
+ t.maintenanceStatus=getMaintenanceStatus(t).status
+}
+// Individual coolant refill: tops coolant to capacity & blends fresh ambient coolant without repairing unrelated systems.
+export function refillCoolant(t){
+ const spec=getSpec(t.v)
+ const cap=t.coolantCap||spec.coolantCap
+ const prev=clamp(t.coolant??cap,0,cap)
+ const added=Math.max(0,cap-prev)
+ t.coolant=cap
+ if(added>0&&cap>0){
+  t.temp=clamp(((t.temp??ambient)*prev+ambient*added)/cap,ambient,spec.maxCoolantTemp)
+ }
+ t.coolantLow=false
+ t.overheating=(t.temp??ambient)>=spec.overheatTemp
+ t.criticalOverheat=(t.temp??ambient)>=spec.criticalOverheatTemp
+ if(t.temp>spec.overheatTemp){
+  const hotFrac=clamp((t.temp-spec.overheatTemp)/Math.max(1,spec.maxCoolantTemp-spec.overheatTemp),0,1)
+  t.thermalDerate=Math.max(.42,1-.58*hotFrac)
+ }else{
+  t.thermalDerate=1
+ }
+ t.maintenanceStatus=getMaintenanceStatus(t).status
+}
+// Individual engine oil replacement: refills fresh oil & resets oil interval without repairing unrelated systems.
+export function replaceEngineOil(t){
+ const spec=getSpec(t.v)
+ const cap=t.oilCap||spec.oilCap
+ t.oil=cap
+ t.oilQuality=100
+ t.oilTemp=ambient
+ t.oilViscosity=1.36
+ t.oilLevelLow=false
+ t.lubeDerate=1
+ t.kmSinceOilService=0
+ t.hoursSinceOilService=0
+ t.maintenanceStatus=getMaintenanceStatus(t).status
+}
+export function getMaintenanceStatus(t){
+ const spec=getSpec(t.v)
+ const coolCap=t.coolantCap||spec.coolantCap
+ const oilCap=t.oilCap||spec.oilCap
+ const coolPct=Math.round(clamp((t.coolant??coolCap)/coolCap,0,1)*100)
+ const oilPct=Math.round(clamp((t.oil??oilCap)/oilCap,0,1)*100)
+ const oilQual=Math.round(clamp(t.oilQuality??100,0,100))
+ const enginePct=Math.round(clamp(1-(t.engineWear||0),0,1)*100)
+ const clutchPct=Math.round(clamp(1-(t.clutchWear||0),0,1)*100)
+ const gearboxPct=Math.round(clamp(1-(t.gearboxWear||0),0,1)*100)
+ const brakePct=Math.round(clamp(t.brakeWear??100,0,100))
+ const tyrePct=Math.round(clamp(t.tyreWear??100,0,100))
+ const batPct=Math.round(clamp(t.batCharge??100,0,100))
+ const hasPuncture=(t.tyres||[]).some(row=>row.some(ty=>ty.punctured))
+ const warnings=[]
+ if(t.overheating||t.criticalOverheat)warnings.push('Overheating')
+ if(t.coolantLow||coolPct<spec.coolantLowFrac*100)warnings.push('Low coolant')
+ if(t.oilLow)warnings.push('Low oil pressure')
+ if(t.oilLevelLow||oilPct<spec.oilLowFrac*100)warnings.push('Low oil level')
+ if(oilQual<25)warnings.push('Degraded oil')
+ if(t.batDead||t.batLow)warnings.push('Low battery')
+ if(t.altFault)warnings.push('Alternator fault')
+ if(hasPuncture||tyrePct<25)warnings.push('Tyre service')
+ if(brakePct<25||(t.airLeak||0)>0)warnings.push('Brake service')
+ if(enginePct<65)warnings.push('Engine wear')
+ const kmSrv=t.kmSinceService||0,hrSrv=t.hoursSinceService||0
+ const kmOil=t.kmSinceOilService||0,hrOil=t.hoursSinceOilService||0
+ const overdue=kmSrv>=spec.serviceIntervalKm||hrSrv>=spec.serviceIntervalHours||kmOil>=spec.oilIntervalKm||hrOil>=spec.oilIntervalHours
+ const due=!overdue&&(kmSrv>=spec.serviceIntervalKm*.85||hrSrv>=spec.serviceIntervalHours*.85||kmOil>=spec.oilIntervalKm*.85||hrOil>=spec.oilIntervalHours*.85)
+ const status=warnings.length?'WARN':overdue?'OVERDUE':due?'DUE':'OK'
+ return {
+  status,warnings,
+  components:{engine:enginePct,oil:Math.min(oilPct,oilQual),coolant:coolPct,battery:batPct,brakes:brakePct,tyres:hasPuncture?0:tyrePct,clutch:clutchPct,gearbox:gearboxPct},
+  operatingHours:t.operatingHours||0,odometerKm:t.odometerKm||0,
+  kmSinceService:kmSrv,hoursSinceService:hrSrv,
+  kmSinceOilService:kmOil,hoursSinceOilService:hrOil
+ }
 }
 export {setBatteryTimeScale}
 export function serviceTruck(t){
  t.tyreWear=100;t.brakeWear=100;t.brakeTemp=ambient;t.brakeFade=1;t.brakeFailure=false
  t.clutchWear=0;t.clutchTemp=ambient;t.gearboxWear=0;t.engineWear=0;t.airLeak=0
  t.airPrimary=t.airSecondary=t.air=t.v?8.4:8.2;t.airLow=t.lowAirWarning=false
- t.temp=Math.min(t.temp,86);t.overheating=false
+ refillCoolant(t)
+ t.temp=Math.min(t.temp,86);t.overheating=false;t.criticalOverheat=false;t.thermalDerate=1
+ replaceEngineOil(t)
+ t.kmSinceService=0;t.hoursSinceService=0
  repairTyres(t)
  serviceElectricalState(t)
+ t.maintenanceStatus=getMaintenanceStatus(t).status
 }
 
 export const fuelText=t=>t.fuel===0?'0':t.fuel<.005?'<0.01':String(+t.fuel.toFixed(2))

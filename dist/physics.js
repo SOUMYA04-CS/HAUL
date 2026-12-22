@@ -5,6 +5,7 @@ import {grip,settleGrip} from './grip.js'
 import {suspend} from './course.js'
 import {crankRate} from './electrical.js'
 import {getSpec} from './specs.js'
+import {extractVehicleCondition,applyVehicleCondition} from './storage.js'
 // SI units. Origin is the centre of the rear group. The two axle groups
 // share vertical load via a pitch DOF. Cab mounts respond independently.
 export const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
@@ -257,6 +258,22 @@ let r=t.record;r.time+=dt;r.dist+=abs(ds);r.peak=max(r.peak,-ax*dir/9.81);r.nose
 if(!speed){t.result=r;t.record=null;t.run=null}
 else if(gas>.04&&brake<.01)t.record=null
 }
+}
+// Distinguish ordinary gameplay resets (preserving persistent wear/fluids/damage) from clean diagnostic test resets.
+export function resetVehicle(t,mode='ordinary',setup={}){
+ if(mode==='diagnostic'){
+  Object.assign(t,reset(t.v,setup))
+  resetBrakes(t)
+  t.diagnosticMode=true
+  return t
+ }
+ const snap=extractVehicleCondition(t)
+ const wasEmpty=t.ignition==='empty'||t.fuel<=0
+ Object.assign(t,reset(t.v,setup))
+ applyVehicleCondition(t,snap)
+ if(wasEmpty&&setup.refuelOnEmpty)t.fuel=Math.max(t.fuel,30)
+ t.diagnosticMode=false
+ return t
 }
 export function start(t,km){
 if(axleOverloaded(t))return

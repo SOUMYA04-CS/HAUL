@@ -1,4 +1,5 @@
-import {fuelText,temperature,refuelTruck,chargeBatteries,serviceTruck,punctureTyre,repairTyres} from './telemetry.js'
+import {fuelText,temperature,refuelTruck,chargeBatteries,refillCoolant,replaceEngineOil,getMaintenanceStatus,serviceTruck,punctureTyre,repairTyres} from './telemetry.js'
+import {extractVehicleCondition,applyVehicleCondition,loadVehicleCondition,createConditionSaver} from './storage.js'
 import {advanceTipper,resetTipper,maxTip} from './tipper.js'
 import {createMirrorRenderer} from './mirrors.js'
 import {createSkids} from './skid.js'
@@ -18,7 +19,7 @@ import {chassis,cargo} from './chassis.js'
 import {interior} from './interior.js'
 import {updateEicherInterior,applyEicherMirrors} from './eicherInterior.js'
 import {buildDustAndDirt,updateEicherExterior,applyTyreDirt} from './eicherExterior.js'
-import {model,reset,advance,clamp,start,overlaps,wheelPose,setLoad,toggleLiftAxle,axleOverloaded} from './physics.js'
+import {model,reset,resetVehicle,advance,clamp,start,overlaps,wheelPose,setLoad,toggleLiftAxle,axleOverloaded} from './physics.js'
 import {ground,stage} from './render.js'
 const $=id=>document.getElementById(id),canvas=$('road'),pad=$('floor'),scene=new T.Scene()
 const marker=missionMarker(scene),tyreTracks=createTracks(scene),skids=createSkids(scene)
@@ -57,6 +58,8 @@ interior(t,cab)
 navigation.mount(t,cab)
 return t}
 let trucks=[construct(false),construct(true,await fmx)],idx=0,truck=trucks[0]
+const conditionSaver=createConditionSaver(5)
+trucks.forEach(t=>loadVehicleCondition(t))
 let focus=false,camMode=0,pan=-pi+.52,alt=.221,zoom=1,wide=true,head=0,tilt=0
 let dirty=true,flashTimer,time=performance.now(),accum=0,frames=0,visible=true
 let steerKeys={},manual={},history=[],gameConnected=false,prevButtons=[],padInput={gas:0,brake:0,steer:0,clutch:0}
@@ -204,8 +207,15 @@ if(n===0&&truck.ignition!=='running'){pan=-pi+.26;alt=.115}
 if(n===1){pan=mode==='town'?.191:mode==='lane'?.46:.156;alt=mode==='town'?.302:.485}
 $('view').textContent=['Orbit','Chase near','Cockpit'][n];document.body.classList.toggle('cab',n===2);dirty=true
 }
-function resetPose(t,keepSetup=false){
- Object.assign(t,reset(t.v,keepSetup?t:undefined));t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0
+function resetPose(t,keepSetup=false,resetMode='ordinary'){
+ const setup=keepSetup?{payload:t.payload,lift:t.lift,liftGoal:t.liftGoal,liftAir:t.liftAir}:{}
+ if(resetMode==='ordinary'&&t.diagnosticMode){
+  if(t._preDiagnosticCondition){applyVehicleCondition(t,t._preDiagnosticCondition);t._preDiagnosticCondition=null}
+  else loadVehicleCondition(t)
+ }
+ if(resetMode==='ordinary')setup.refuelOnEmpty=t.ignition==='empty'
+ resetVehicle(t,resetMode,setup)
+ t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0
  if(t.updateTipper)resetTipper(t)
  t.lever.reset();for(let m of t.mirrors)m.tex.visible=false
  applyEicherMirrors(t);updateEicherInterior(t,1,performance.now())
@@ -269,6 +279,7 @@ function saveSettings(){
 }
 function select(i){
 if(idx!==i){
+conditionSaver.flush(truck)
 if(truck.speed||truck.run)notice('Previous truck parked')
 Object.assign(truck,{speed:0,run:null,record:null,brake:0,applied:0,pedal:0})
 idx=i;truck=trucks[i];head=tilt=0
@@ -354,18 +365,26 @@ $('closeTelemetry').onclick=()=>showTelemetry(false)
 $('telemetryBtn').onclick=()=>showTelemetry()
 if($('refuelBtn'))$('refuelBtn').onclick=()=>{
  if(abs(truck.speed)>.1){notice('Stop before refuelling');return}
- refuelTruck(truck,50);notice('Added 50 L diesel ('+fuelText(truck)+' / '+truck.fuelCap+' L)');dirty=true;hud()
+ refuelTruck(truck,50);conditionSaver.flush(truck);notice('Added 50 L diesel ('+fuelText(truck)+' / '+truck.fuelCap+' L)');dirty=true;hud()
 }
 if($('refuelFullBtn'))$('refuelFullBtn').onclick=()=>{
  if(abs(truck.speed)>.1){notice('Stop before refuelling');return}
- refuelTruck(truck,truck.fuelCap);notice('Tank filled ('+truck.fuelCap+' L)');dirty=true;hud()
+ refuelTruck(truck,truck.fuelCap);conditionSaver.flush(truck);notice('Tank filled ('+truck.fuelCap+' L)');dirty=true;hud()
 }
 if($('chargeBatBtn'))$('chargeBatBtn').onclick=()=>{
- chargeBatteries(truck);notice('Exide 24V batteries charged (100%)');dirty=true;hud()
+ chargeBatteries(truck);conditionSaver.flush(truck);notice('Exide 24V batteries charged (100%)');dirty=true;hud()
+}
+if($('refillCoolBtn'))$('refillCoolBtn').onclick=()=>{
+ if(abs(truck.speed)>.1){notice('Stop before refilling coolant');return}
+ refillCoolant(truck);conditionSaver.flush(truck);notice('Coolant refilled ('+truck.coolantCap+' L)');dirty=true;hud()
+}
+if($('changeOilBtn'))$('changeOilBtn').onclick=()=>{
+ if(abs(truck.speed)>.1){notice('Stop before replacing oil');return}
+ replaceEngineOil(truck);conditionSaver.flush(truck);notice('Engine oil replaced ('+truck.oilCap+' L)');dirty=true;hud()
 }
 if($('serviceBtn'))$('serviceBtn').onclick=()=>{
  if(abs(truck.speed)>.1){notice('Stop before servicing');return}
- serviceTruck(truck);notice('Tyres, brakes, coolant & batteries serviced');dirty=true;hud()
+ serviceTruck(truck);conditionSaver.flush(truck);notice('Full service complete: fluids, tyres, brakes & electrics');dirty=true;hud()
 }
 function toggleExhaustBrake(t){t.exhaustBrake=!t.exhaustBrake;notice(t.exhaustBrake?'Exhaust brake ON':'Exhaust brake OFF')}
 function toggleDiffLock(t){t.diffLock=!t.diffLock;notice(t.diffLock?'Differential lock ON':'Differential lock OFF')}
@@ -377,11 +396,13 @@ if($('punctureBtn'))$('punctureBtn').onclick=()=>{
  const ax=Math.floor(Math.random()*truck.tyres.length)
  const row=truck.tyres[ax],ti=Math.floor(Math.random()*row.length)
  punctureTyre(truck,ax,ti)
+ conditionSaver.flush(truck)
  notice('Tyre puncture! Axle '+(ax+1)+' wheel '+(ti+1)+' losing pressure')
  dirty=true;hud()
 }
 if($('airLeakBtn'))$('airLeakBtn').onclick=()=>{
  truck.airLeak=truck.airLeak>0?0:1.8
+ conditionSaver.flush(truck)
  notice(truck.airLeak>0?'Air-line leak simulated! Watch air pressure':'Air leak repaired')
  dirty=true;hud()
 }
@@ -392,7 +413,7 @@ function toggleIgnitionKey(t){
   else if(t.startBlocked)notice(t.startBlocked)
  }
  else if(t.ignition==='running'){
-  if(abs(t.speed)<.05){t.ignition='off';t.acc=false;t.rpm=0;t.speed=0;notice('Engine off')}
+  if(abs(t.speed)<.05){t.ignition='off';t.acc=false;t.rpm=0;t.speed=0;conditionSaver.flush(t);notice('Engine off')}
   else notice('Stop before turning off ignition')
  }
 }
@@ -444,9 +465,10 @@ if(axleOverloaded(truck)){closePanel();return}
 let km=Number(btn.textContent)
 skids.clear();tyreTracks.clear()
 if(mode!=='flat')choose('flat',scene,renderer.gpu)
-trucks.forEach(t=>resetPose(t,t===truck))
+for(let t of trucks){if(!t.diagnosticMode){t._preDiagnosticCondition=extractVehicleCondition(t);conditionSaver.flush(t)}}
+trucks.forEach(t=>resetPose(t,t===truck,'diagnostic'))
 if(focus)setMode(0)
-start(truck,km);truck.lever.reset();truck.z=-55;wide=false;dirty=true
+start(truck,km);truck.diagnosticMode=true;truck.lever.reset();truck.z=-55;wide=false;dirty=true
 if(turnTest){
  truck.run=null
  if(camMode===0)setMode(1)
@@ -752,8 +774,8 @@ $('direction').textContent=t.dir<0?'M1':'R'
    $('cargoHint').textContent=t.speed?'Stop to adjust cargo':'Lower axle at '+t.liftThreshold/1000+' t or more'
   }
   $('truckName').textContent=t.v?'Volvo FMX D11':'Eicher Pro 6048 XP'
-  $('diesel').textContent=fuel;$('coolant').textContent=coolant+(t.overheating?' !':'')
-  $('coolant').style.color=t.overheating?'#d93829':''
+  $('diesel').textContent=fuel;$('coolant').textContent=coolant+(t.overheating?' !':t.coolantLow?' LOW':'')
+  $('coolant').style.color=(t.overheating||t.coolantLow)?'#d93829':''
   $('brakeAir').textContent=t.air.toFixed(1)+' bar'
   $('fuelFill').style.width=fill;$('fuelFill').style.background=color
   if($('batVal')){
@@ -780,12 +802,30 @@ $('direction').textContent=t.dir<0?'M1':'R'
    $('oilVal').textContent=(t.oilBar??0).toFixed(1)+' bar'
    $('oilVal').style.color=t.oilLow?'#d93829':''
   }
+  if($('coolLvlVal')){
+   const cap=t.coolantCap||34,lvl=t.coolant??cap
+   $('coolLvlVal').textContent=lvl.toFixed(1)+'/'+cap+' L'
+   $('coolLvlVal').style.color=t.coolantLow?'#d93829':''
+  }
+  if($('oilLvlVal')){
+   const cap=t.oilCap||24,lvl=t.oil??cap,ot=Math.round(t.oilTemp??32)
+   $('oilLvlVal').textContent=lvl.toFixed(1)+' L · '+ot+'°'
+   $('oilLvlVal').style.color=(t.oilLevelLow||ot>=118)?'#d93829':''
+  }
+  if($('maintVal')){
+   const ms=getMaintenanceStatus(t)
+   $('maintVal').textContent=ms.status
+   $('maintVal').title=ms.operatingHours.toFixed(1)+' h · '+ms.kmSinceService.toFixed(1)+' km since service'+(ms.warnings.length?' · '+ms.warnings.join(', '):'')
+   $('maintVal').style.color=ms.status==='WARN'||ms.status==='OVERDUE'?'#d93829':ms.status==='DUE'?'#e69500':''
+  }
   if($('wearVal')){
    $('wearVal').textContent=Math.round(t.tyreWear??100)+'/'+Math.round(t.brakeWear??100)+'%'
    $('wearVal').style.color=Math.min(t.tyreWear??100,t.brakeWear??100)<25?'#d93829':''
   }
   if($('refuelBtn'))$('refuelBtn').disabled=abs(t.speed)>.1||t.fuel>=t.fuelCap
   if($('refuelFullBtn'))$('refuelFullBtn').disabled=abs(t.speed)>.1||t.fuel>=t.fuelCap
+  if($('refillCoolBtn'))$('refillCoolBtn').disabled=abs(t.speed)>.1
+  if($('changeOilBtn'))$('changeOilBtn').disabled=abs(t.speed)>.1
   if($('serviceBtn'))$('serviceBtn').disabled=abs(t.speed)>.1
   if($('exhBrakeBtn')){
    $('exhBrakeBtn').textContent='Exh Brk: '+(t.exhaustBrake?'ON':'OFF')
@@ -862,7 +902,7 @@ if(t.ignition==='off'&&control.gas&&!t.prompted){notice('Start the engine first'
 if(!control.gas)t.prompted=false
 let x=t.x,z=t.z,yaw=t.yaw,old=t.result
 control=before(t,control)
-const hadFuel=t.fuel>0,wasStalled=!!t.stalled,wasRolled=!!t.rolled,wasSpring=!!(t.springBrake&&!t.handbrake),wasBatDead=!!t.batDead
+const hadFuel=t.fuel>0,wasStalled=!!t.stalled,wasRolled=!!t.rolled,wasSpring=!!(t.springBrake&&!t.handbrake),wasBatDead=!!t.batDead,wasHot=!!t.overheating,wasOilLow=!!t.oilLow
 advance(t,control,dt)
 if(hadFuel&&!t.fuel)notice('Out of fuel · Reset for 30 L')
 if(!wasStalled&&t.stalled)notice('Engine stalled! Press clutch or N, then E')
@@ -871,6 +911,8 @@ if(!wasSpring&&t.springBrake&&!t.handbrake)notice('LOW AIR! Spring parking brake
 if(t.gearPopped)notice('Gear popped out under lugging!')
 if(t.starterFailed){notice(t.starterFailed);t.starterFailed=''}
 if(!wasBatDead&&t.batDead)notice('24V battery depleted · Charge batteries')
+if(!wasHot&&t.overheating)notice('Engine overheating! Check coolant level')
+if(!wasOilLow&&t.oilLow)notice('Low oil pressure! Check engine oil')
 let warning=move(t,{x,z,yaw},dt)
 if(warning){notice(warning);job.hit()}
 tyreTracks.update(t,mode)
@@ -894,7 +936,7 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt)
  skids.update(t,mode)
  }
 function idleReadout(t){
- return [fuelText(t),temperature(t),t.air.toFixed(1),t.liftAir.toFixed(1),t.pressureMap.version,(t.battery??25.2).toFixed(1),Math.round(t.batCharge??100),t.starterState||'idle',(t.oilBar??0).toFixed(1),Math.round(t.tyreWear??100),Math.round(t.brakeWear??100)].join()
+ return [fuelText(t),temperature(t),t.air.toFixed(1),t.liftAir.toFixed(1),t.pressureMap.version,(t.battery??25.2).toFixed(1),Math.round(t.batCharge??100),t.starterState||'idle',(t.oilBar??0).toFixed(1),Math.round((t.coolant??0)*10),Math.round((t.oil??0)*10),Math.round(t.oilTemp??32),t.maintenanceStatus||'OK',Math.round(t.tyreWear??100),Math.round(t.brakeWear??100)].join()
 }
 function loop(now){
  let delta=clamp((now-time)/1000,0,renderer.gpu?.12:.285);time=now
@@ -911,6 +953,7 @@ function loop(now){
 accum+=delta
 const old=!dirty&&idleReadout(t)
 while(accum>=1/120){simulate(1/120,i);accum-=1/120}
+conditionSaver.tick(t,delta)
 if(!dirty){
  t.pressureUpdate()
  dirty=old!==idleReadout(t)
@@ -932,4 +975,5 @@ if(window.AudioContext)prepareAudio()
 
 canvas.addEventListener('webglcontextrestored',()=>{dirty=true;resize()})
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();clear();notice('Restoring graphics…')})
-document.addEventListener('visibilitychange',()=>{if(!visible&&audioKit)audioKit.gain.gain.setTargetAtTime(0,audioKit.ac.currentTime,.05)})
+document.addEventListener('visibilitychange',()=>{if(!visible){trucks.forEach(t=>conditionSaver.flush(t));if(audioKit)audioKit.gain.gain.setTargetAtTime(0,audioKit.ac.currentTime,.05)}})
+addEventListener('pagehide',()=>trucks.forEach(t=>conditionSaver.flush(t)))

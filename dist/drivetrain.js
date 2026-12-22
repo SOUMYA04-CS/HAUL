@@ -201,10 +201,15 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
   return 0
  }
 
- // Turbo boost & turbo lag
+ // Turbo boost, turbo lag & thermal/lubrication engine protection
  const dmgFactor=max(.55,1-(t.engineWear||0)*.42)
+ const thermalDerate=t.thermalDerate??1
+ const lubeDerate=t.lubeDerate??1
+ const coldLoss=1-min(.035,t.coldOilDrag||0)
+ const engineProtect=dmgFactor*thermalDerate*lubeDerate*coldLoss
+ t.engineProtect=engineProtect
  const rpmSpool=max(.08,min(1,((t.rpm||idle)-idle*.75)/(red*.68-idle*.75)))
- const boostTarget=t.pedal*spec.turboMaxBoost*rpmSpool*dmgFactor
+ const boostTarget=t.pedal*spec.turboMaxBoost*rpmSpool*engineProtect
  const boostRate=boostTarget>(t.boost||0)?spec.turboSpoolUp:spec.turboSpoolDown
  t.boost=(t.boost||0)+(boostTarget-(t.boost||0))*(1-exp(-dt*boostRate))
  const boostFrac=max(0,min(1,(t.boost||0)/spec.turboMaxBoost))
@@ -289,7 +294,7 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
 
  const pull=min(t.traction,t.power*.9/max(1,limit/3.6*.66,km/3.6))
  const torqueShape=t.gear<3||t.dir<0?max(.62,curveTorque):curveTorque
- const drive=effectivePedal*pull*torqueShape*boostMult*dmgFactor*lugPenalty*gearEff*clutchTransfer*max(0,min(1,(limit-km)/1.45))
+ const drive=effectivePedal*pull*torqueShape*boostMult*engineProtect*lugPenalty*gearEff*clutchTransfer*max(0,min(1,(limit-km)/1.45))
 
  // Realistic engine braking & exhaust braking (disconnected when clutch pressed)
  let eb=0

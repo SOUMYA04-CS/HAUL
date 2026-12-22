@@ -92,14 +92,39 @@ export function serviceElectricalState(t){
  coolStarterState(t)
 }
 
-// Sync external direct mutations to t.batCharge into both series batteries.
-function syncPackSoc(t){
+// Resolve synchronized 24 V series pack state without mutating t.
+export function resolveBatteryPackState(t){
+ const spec=getSpec(t.v)
+ const health=clamp(t.batHealth??100,20,100)
+ const effCap=max(1,spec.batCapacityAh*(health/100))
  const cur=clamp(t.batCharge??100,0,100)
- if(t._lastBatCharge==null||Math.abs(cur-t._lastBatCharge)>1e-9){
-  t.bat1Charge=cur
-  t.bat2Charge=cur
-  t._lastBatCharge=cur
+ const hasS1=typeof t.bat1Charge==='number'&&Number.isFinite(t.bat1Charge)
+ const hasS2=typeof t.bat2Charge==='number'&&Number.isFinite(t.bat2Charge)
+ const rawS1=hasS1?clamp(t.bat1Charge,0,100):cur
+ const rawS2=hasS2?clamp(t.bat2Charge,0,100):cur
+ const batChargeChanged=t._lastBatCharge==null||Math.abs(cur-t._lastBatCharge)>1e-9
+ let bat1Charge,bat2Charge,batCharge
+ if(batChargeChanged){
+  if(hasS1&&hasS2&&Math.abs((rawS1+rawS2)*.5-cur)<=1e-6){
+   bat1Charge=rawS1;bat2Charge=rawS2;batCharge=cur
+  }else{
+   bat1Charge=cur;bat2Charge=cur;batCharge=cur
+  }
+ }else{
+  bat1Charge=rawS1;bat2Charge=rawS2;batCharge=(rawS1+rawS2)*.5
  }
+ const batAh=effCap*(batCharge/100)
+ return {bat1Charge,bat2Charge,batCharge,batAh,batHealth:health,effCap}
+}
+
+// Sync external direct mutations to t.batCharge into both series batteries & batAh.
+function syncPackSoc(t){
+ const pack=resolveBatteryPackState(t)
+ t.bat1Charge=pack.bat1Charge
+ t.bat2Charge=pack.bat2Charge
+ t.batCharge=pack.batCharge
+ t._lastBatCharge=pack.batCharge
+ t.batAh=pack.batAh
 }
 
 // Gate starter solenoid engagement before entering 'starting'.

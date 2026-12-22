@@ -1,6 +1,7 @@
 import {eicher,volvo} from './front.js'
+import {addMirror,auxiliaryMirrors} from './mirrors.js'
 import {halos} from './lights.js'
-import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,panel,side,label,decal,bake,canvas,black,rubber,iron,plastic,deep,rim,chrome,steel,orange,white,lens,red,diskLogo,grille} from './parts.js'
+import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,panel,side,label,decal,bake,black,rubber,iron,plastic,deep,rim,chrome,steel,orange,white,lens,red,diskLogo,grille} from './parts.js'
 const foil=mat(0xc2d1dd,.12,.65),light=mat(0xeaf8ff,.23,.27,{emissive:0x8799a4}), graphite=mat(0x20242b,.37,.38),darkGrey=mat(0x101319,.38,.04)
 export function bumper(t,p){
 let {v,paint:m}=t
@@ -31,6 +32,7 @@ box(p,m,0,1.899,.221,W*2,.466,.265,.052)
 for(let s of both)box(p,m,s*(W-.056),1.936,1.338,.112,.447,back-.267,.026)
 box(p,m,0,1.934,back-.133,W*2,.43,.182,.034)
 t.mirrors=[]
+if(v)auxiliaryMirrors(t,p)
 box(p,m,0,1.427,1.597,W*2,.364,back-1.597,.064)
 box(p,m,0,2.563,back-.086,W*2,1.352,.171,.046)
 box(p,m,0,H-.098,(back+.32)/2,W*2,.202,back-.27,.085)
@@ -96,10 +98,7 @@ path(p,black,[[s*(W-.015),3.107,.435],[u,3.056,.42],[u,2.138,.364],[s*(W+.012),2
 for(let [y,h] of [[2.734,.454],[2.341,.259]]){
 let g=group(p,u,y,.464);g.rotation.y=-s*.22
 box(g,black,0,0,0,.261,h,.177,.045);box(g,foil,0,0,.093,.226,h-.043,.018,.008)
-let tex=canvas(160,h>.3?292:158)
-tex.transparent=false;tex.depthWrite=true;tex.visible=false
-decal(g,tex,0,0,.104,.222,h-.047)
-t.mirrors.push({s,top:h>.3,tex})
+addMirror(t,g,s,h>.3?'rear':'wide',.222,h-.047,.106)
 }
 box(p,black,x,2.055,.38,.087,.179,.199,.032)
 box(p,black,x,3.098,.459,.1,.087,.179,.016)

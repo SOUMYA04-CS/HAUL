@@ -1,6 +1,7 @@
 // Adapted from "volvo fmx" by yarifmx (CC BY 4.0). Full credit in the
 // controls dialog and GLB metadata. Coordinates are metres, nose along -Z.
-import {T,mat,mesh,group,box,side,bake,decal,canvas,label,both,pi,iron,black,plastic} from './parts.js'
+import {T,mat,mesh,group,box,side,bake,label,both,pi,iron,black,plastic} from './parts.js'
+import {addMirror,auxiliaryMirrors} from './mirrors.js'
 import {halos} from './lights.js'
 
 // The bundled GLB uses tightly packed float positions and source normals.
@@ -28,7 +29,7 @@ export function decodeFMX(data){
   parts[node.name]=g
  }
  if(triangles!==555856)throw Error('Incomplete FMX geometry')
- for(const name of ['paint','trim','grille','step','alloy','glass','head','drl','turnL','turnR','frame','inserts',
+ for(const name of ['paint','trim','grille','frontMirror','step','alloy','glass','head','drl','turnL','turnR','frame','inserts',
   'guard1L','guard1R','guard2L','guard2R','guard3L','guard3R']){
   if(!parts[name])throw Error('Missing FMX part '+name)
  }
@@ -45,7 +46,7 @@ export async function unpackFMX(data){
 export async function loadFMX(){
  const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),60000)
  try{
-  const response=await fetch(new URL('./fmx-full.glb.gz',import.meta.url),{signal:abort.signal})
+  const response=await fetch(new URL('./fmx-full.glb.gz?v=2',import.meta.url),{signal:abort.signal})
   if(!response.ok)throw Error('HTTP '+response.status)
   return await unpackFMX(await response.arrayBuffer())
  }catch(error){
@@ -113,16 +114,14 @@ export function attachFMX(t,base,skin){
  bake(lining)
  t.mirrors=[]
  for(const s of both){
-  for(const [y,h,z] of [[2.54,.378,.692],[2.148,.192,.65]]){
+  for(const [y,h,z] of [[2.54,.378,.692],[2.17,.192,.65]]){
    const mount=group(skin,s*1.482,y,z)
    mount.rotation.y=-s*.15
    box(mount,black,0,0,-.007,.196,h+.019,.011,.005)
-   const tex=canvas(160,h>.3?292:158)
-   tex.transparent=false;tex.depthWrite=true;tex.visible=false
-   decal(mount,tex,0,0,0,.173,h-.007)
-   t.mirrors.push({s,top:h>.3,tex})
+   addMirror(t,mount,s,h>.3?'rear':'wide',.173,h-.007,.004)
   }
  }
+ auxiliaryMirrors(t,skin)
  box(skin,black,0,.929,-.108,.534,.158,.032,.012)
  label(skin,'WB 25 F 0411',0,.93,-.126,.49,.124,pi,'#191a19','#ffc327','bold 89px Arial')
  halos(t,base,skin)

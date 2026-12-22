@@ -1,3 +1,4 @@
+import {createMirrorRenderer} from './mirrors.js'
 import {createSkids} from './skid.js'
 import {holdCamera} from './garage.js'
 import {missionPanel,missionMarker} from './missions.js'
@@ -99,43 +100,7 @@ if(quick)mult=Math.min(1,860/innerWidth,620/innerHeight)
 let w=round(innerWidth*mult),h=round(innerHeight*mult)
 renderer.resize(w,h);pad.width=w;pad.height=h;dirty=true}
 resize();addEventListener('resize',resize)
-const mirrorCamera=new T.PerspectiveCamera(65,.545,.06,136)
-let backing=document.createElement('canvas');backing.width=160;backing.height=292
-const mirrorOut=document.createElement('canvas');mirrorOut.width=160;mirrorOut.height=292
-let mirrorEngine,lastMirror=0
-function mirrors(t){
-let now=performance.now()
-if(now-lastMirror<92&&t.mirrors[0].tex.visible)return
-lastMirror=now
-if(!mirrorEngine){
-if(renderer.gpu)mirrorEngine=renderer
-else {mirrorEngine=stage(mirrorOut,scene);mirrorEngine.resize(160,292)}
-}
-let w=canvas.width,h=canvas.height
-if(renderer.gpu)renderer.viewport(160,292)
-for(let {tex} of t.mirrors)tex.visible=false
-for(let s of [-1,1]){
-let record=t.mirrors.find(x=>x.s===s&&x.top)
-mirrorCamera.position.copy(V(s*1.51,2.732,.753).applyMatrix4(t.inside.matrixWorld))
-mirrorCamera.up.copy(V(0,1,0).transformDirection(t.inside.matrixWorld))
-mirrorCamera.lookAt(V(s*2.53,1.219,6.7).applyMatrix4(t.inside.matrixWorld))
-mirrorCamera.updateMatrixWorld()
-ground(backing,mirrorCamera)
-if(renderer.gpu||!record.cache||mode!=='flat'&&now-(record.fresh||0)>580){
-record.fresh=now
-mirrorEngine.draw(scene,mirrorCamera,center(t),true)
-if(!record.cache){record.cache=document.createElement('canvas');record.cache.width=160;record.cache.height=292}
-let ctx=record.cache.getContext('2d');ctx.clearRect(0,0,160,292);ctx.drawImage(renderer.gpu?canvas:mirrorOut,0,renderer.gpu?h-292:0,160,292,0,0,160,292)}
-for(let m of t.mirrors.filter(a=>a.s===s)){
-let c=m.tex.map.image.getContext('2d'),H=c.canvas.height
-c.setTransform(-1,0,0,1,160,0)
-for(let pic of [backing,record.cache])c.drawImage(pic,0,m.top?0:129,160,m.top?292:157,0,0,160,H)
-c.fillStyle='#44658430';c.fillRect(0,0,160,H)
-m.tex.map.needsUpdate=true}
-}
-for(let {tex} of t.mirrors)tex.visible=true
-if(renderer.gpu)renderer.viewport(w,h)
-}
+const mirrors=createMirrorRenderer(renderer,scene,canvas)
 function render(){
 let t=truck,point=center(t)
 scene.userData.truck=t
@@ -162,12 +127,12 @@ for(let u of trucks){
 if(camMode===2){
 camera.fov=aspect<1?94:clamp(93-8*aspect,78,87);camera.aspect=aspect;camera.updateProjectionMatrix()
 t.inside.updateWorldMatrix(true,false)
-if(!renderer.gpu){t.base.visible=true;for(let w of t.wheels)w.pivot.visible=true}
-mirrors(t)
-if(!renderer.gpu){t.base.visible=false;for(let w of t.wheels)w.pivot.visible=false}
 camera.position.set(.598,2.704+t.heave*.2+(t.ride?t.ride.eye-t.ride.cab:0),1.809+t.neck*.71).applyMatrix4(t.inside.matrixWorld)
 camera.quaternion.setFromRotationMatrix(t.inside.matrixWorld)
 camera.rotateY(head);camera.rotateX(-.358+tilt+t.neck*.55);camera.updateMatrixWorld()
+if(!renderer.gpu){t.base.visible=true;for(let w of t.wheels)w.pivot.visible=true}
+mirrors(t,camera,point,mode)
+if(!renderer.gpu){t.base.visible=false;for(let w of t.wheels)w.pivot.visible=false}
 }else if(focus){
   let front=center(t,1.003,.02),d=clamp(5.06/aspect,2.82,10.6)*zoom
   orient(front,d,t.yaw+pan,alt,aspect<.65?43:35)
@@ -223,7 +188,7 @@ if(n===1){pan=mode==='town'?.191:mode==='lane'?.46:.156;alt=mode==='town'?.302:.
 $('view').textContent=['Orbit','Chase near','Cockpit'][n];document.body.classList.toggle('cab',n===2);dirty=true
 }
 function resetPose(t){
- Object.assign(t,reset(t.v));t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0;t.tip=0;t.tipGoal=0;t.updateTipper?.();t.lever.reset();for(let m of t.mirrors)m.cache=null
+ Object.assign(t,reset(t.v));t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0;t.tip=0;t.tipGoal=0;t.updateTipper?.();t.lever.reset();for(let m of t.mirrors)m.tex.visible=false
  for(let w of t.wheels){w.phase=0;w.heading=0}
  pose(t)
 }

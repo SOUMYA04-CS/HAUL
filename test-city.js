@@ -10,7 +10,7 @@ import {locate,bridge,pathAt,total,wrap} from './dist/course.js'
 import {updateMud,isOnOffroadDirt} from './dist/tracks.js'
 const ctx={fillRect(){},strokeRect(){},fillText(){},putImageData(){},createImageData(w,h){return {data:new Uint8ClampedArray(4*w*h)}}}
 let nodes={},node=id=>nodes[id]||=( {classList:{toggle(){}},setAttribute(){},dataset:{} } )
-globalThis.document={createElement:()=>({getContext:()=>ctx}),getElementById:node,body:node('body')}
+globalThis.document={createElement:()=>({dataset:{},getContext:()=>ctx}),getElementById:node,body:node('body')}
 let scene=new T.Scene()
 console.time('city')
 choose('town',scene,true)
@@ -396,7 +396,7 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
   assert.equal(skin.getObjectByName('FMX turnL').material,t.flash[-1])
   assert.equal(skin.getObjectByName('FMX turnR').material,t.flash[1])
   assert.equal(skin.getObjectByName('FMX inserts').visible,false,'Keep the duplicate LHD wheel out of the active cockpit')
-  assert.equal(t.mirrors.length,4)
+  assert.equal(fmx.frontMirror.index.count/3,1172)
   assert.deepEqual(t.axes,[1.48,3.49,6.04,7.48])
   assert.equal(t.wheels.length,8)
   for(const w of t.wheels){
@@ -406,6 +406,57 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
   }
  }else {exterior(t,skin);bake(skin)}
  interior(t,cab)
+ assert.equal(t.mirrors.length,v?7:4)
+ assert.equal(new Set(t.mirrors.map(m=>m.tex.map)).size,t.mirrors.length)
+ for(const s of [-1,1]){
+  const pick=kind=>t.mirrors.find(m=>m.s===s&&m.kind===kind)
+  const upper=pick('rear'),lower=pick('wide')
+  assert(upper.center.y>lower.center.y&&upper.fov<lower.fov)
+  assert(upper.target.z>lower.target.z&&lower.target.y<upper.target.y)
+  if(v){
+   const kerb=pick('kerb')
+   assert(kerb.target.y===0&&kerb.target.x*s>1.3&&kerb.target.z<2)
+  }
+ }
+ if(parts){
+  const {createMirrorRenderer}=await import('./dist/mirrors.js')
+  const front=t.mirrors.find(m=>m.kind==='front')
+  assert(front.target.z<0&&front.target.y===0)
+  t.inside=cab
+  t.glass.visible=false
+  cab.updateWorldMatrix(true,true)
+  const eye=cab.localToWorld(new T.Vector3(.598,2.704,1.809))
+  for(const m of t.mirrors){
+   const dir=cab.localToWorld(m.center.clone()).sub(eye).normalize()
+   const hits=new T.Raycaster(eye,dir).intersectObject(cab)
+   assert.equal(hits.find(h=>h.object.material!==t.glass)?.object.material===m.tex,true,
+    'Blocked driver sightline to '+m.s+' '+m.kind)
+  }
+  t.glass.visible=true
+  const driver=new T.PerspectiveCamera(79,1.85,.025,500)
+  driver.position.copy(eye);driver.rotateX(-.358);driver.updateMatrixWorld()
+  const views=[],output={width:900,height:460}
+  let viewport
+  ctx.drawImage=ctx.setTransform=()=>{}
+  const renderer={gpu:true,viewport(w,h){viewport=[w,h]},draw(scene,cam){
+   assert(!cab.visible,'Mirror should never capture the cab or its own texture')
+   views.push(cam.getWorldDirection(new T.Vector3()).toArray().join(','))
+  }}
+  const render=createMirrorRenderer(renderer,scene,output)
+  render(t,driver,eye,'town',0)
+  const first=views.length
+  assert(first>=3&&first<7&&new Set(views).size===first&&front.tex.visible)
+  assert(cab.visible);assert.deepEqual(viewport,[900,460])
+  render(t,driver,eye,'town',20)
+  assert.equal(views.length,first)
+  render(t,driver,eye,'town',100)
+  assert.equal(views.length,first+2,'Stagger visible mirror refreshes even when stationary')
+  driver.rotation.set(0,1.12,0);driver.updateMatrixWorld()
+  render(t,driver,eye,'town',110)
+  assert(t.mirrors.find(m=>m.kind==='kerb'&&m.s===-1).tex.visible)
+  assert(t.mirrors.every(m=>m.s!==1||!m.tex.visible))
+  console.log('Cab sightlines, individual mirror cameras and refresh scheduling passed')
+ }
  // In cab coordinates the seat starts at z=1.451. Check the entire
  // steering assembly, including rotating spokes, against its front edge.
  const wheel=t.steering

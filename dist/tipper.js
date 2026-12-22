@@ -10,10 +10,13 @@ export function resetTipper(t){
 }
 
 export function advanceTipper(t,dt){
- const delta=t.tipGoal-t.tip
- const step=Math.sign(delta)*min(abs(delta),.24*dt)
- t.tip=abs(delta)<=.24*dt?t.tipGoal:t.tip+step
- if(t.ignition==='running')t.pitchVel+=step*1.4
+ const running=t.ignition==='running'
+ if(running){
+  const delta=t.tipGoal-t.tip
+  const step=Math.sign(delta)*min(abs(delta),.24*dt)
+  t.tip=abs(delta)<=.24*dt?t.tipGoal:t.tip+step
+  t.pitchVel+=step*1.4
+ }
 
  // Integrate in world space. Positive angles put the bottom edge forward.
  // Opening is measured relative to the bed, including its closed rake.

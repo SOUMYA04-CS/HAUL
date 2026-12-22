@@ -301,7 +301,16 @@ function toggleNeutral(){
  dirty=true;hud()
 }
 function toggleTipper(){
- if(!truck.v){notice('Hydraulic tipper is on the Volvo FMX');return}
+ if(!truck.v){
+  if(truck.ignition!=='running'){notice('Start the engine first');return}
+  const steps=[0,8000,16000,24000]
+  const next=steps[(steps.indexOf(truck.payload??16000)+1)%steps.length]
+  setLoad(truck,next)
+  notice(`Cargo load ${(next/1000).toFixed(0)} t · Lift axle ${truck.liftGoal>.5?'raising (light load)':'lowering (heavy load)'}`)
+  dirty=true;hud()
+  return
+ }
+ if(truck.ignition!=='running'){notice('Start the engine first');return}
  const raising=(truck.tipGoal||0)<.4
  if(raising&&abs(truck.speed)*3.6>12){notice('Slow down to raise the tipper');return}
  truck.tipGoal=raising?maxTip:0
@@ -447,12 +456,22 @@ let t=truck;readings(t);job.draw(t,mode)
  $('neutral').setAttribute('aria-pressed',inNeutral)
  const tipEl=$('tipBtn')
  if(tipEl){
-  tipEl.hidden=!t.v
+  tipEl.hidden=false
+  tipEl.disabled=t.ignition!=='running'
   if(t.v){
    const deg=round((t.tip||0)*180/pi),up=(t.tipGoal||0)>.4||deg>2
+   tipEl.title=t.ignition==='running'?'Hydraulic tipper (U)':'Start engine to operate hydraulic tipper'
+   tipEl.setAttribute('aria-label','Hydraulic tipper')
    tipEl.classList.toggle('active',up)
    tipEl.setAttribute('aria-pressed',up)
    tipEl.querySelector('span').textContent=deg>1?deg+'°':'Dump'
+  }else{
+   const tonnes=round((t.payload??16000)/1000),lifted=(t.liftGoal??0)>.5||(t.lift??0)>.5
+   tipEl.title=t.ignition==='running'?'Cycle cargo load & lift axle (U)':'Start engine to change cargo load / lift axle'
+   tipEl.setAttribute('aria-label','Cargo load and lift axle')
+   tipEl.classList.toggle('active',lifted)
+   tipEl.setAttribute('aria-pressed',lifted)
+   tipEl.querySelector('span').textContent=`${tonnes}t ${lifted?'↑':'↓'}`
   }
  }
 $('speed').textContent=round(abs(t.speed)*3.6);$('gear').textContent=displayGear(t)
@@ -498,27 +517,29 @@ tyreTracks.update(t,mode)
 if(mode==='town')job.update(t,dt);else job.cancel('Job cancelled: left Burdwan')
 if(mode==='town'&&$('destination').value==='garage'&&!t.guided&&t.z<=0)$('destination').value='45'
 advance(other,{gas:0,brake:0,steer:0},dt)
-for(let u of trucks){
- u.lever.update(dt)
- if(u.updateTipper){
-  if(u===t&&u.tipGoal>.01&&abs(u.speed)*3.6>12){u.tipGoal=0;notice('Lowering tipper for travel')}
-  advanceTipper(u,dt)
+ for(let u of trucks){
+  u.lever.update(dt)
+  if(u.updateTipper){
+   if(u===t&&u.tipGoal>.01&&abs(u.speed)*3.6>12){u.tipGoal=0;notice('Lowering tipper for travel')}
+   advanceTipper(u,dt)
+  }
+  advanceLiftAxle(u,dt)
+  for(let w of u.wheels)wheelPose(u,w);selfCancel(u)
  }
- for(let w of u.wheels)wheelPose(u,w);selfCancel(u)
-}
-if(t.result&&old!==t.result){history.unshift({...t.result,name:t.v?'Volvo':'Eicher'});history.length=min(3,history.length)}
-if(mode==='flat'&&(x!==t.x||z!==t.z)&&overlaps(t,other)){
-settleGrip(t);Object.assign(t,{x,z,yaw,speed:0,travel:0,run:null,record:null,pedal:0});notice('Truck contact · Q to shift or R to reset')}
-skids.update(t,mode)
-}
-function loop(now){
-let delta=clamp((now-time)/1000,0,renderer.gpu?.12:.285);time=now
-gamepad()
-let i=input(),t=truck,other=trucks[1-idx]
-if(visible&&!$('guide').open){
-for(let u of trucks)if(syncLights(u,now))dirty=true
-const tipping=trucks.some(u=>u.updateTipper&&(u.tipGoal!==u.tip||u.gateMoving))
-if(mode==='town'||tipping||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||t.lever.moving||other.lever.moving||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true
+ if(t.result&&old!==t.result){history.unshift({...t.result,name:t.v?'Volvo':'Eicher'});history.length=min(3,history.length)}
+ if(mode==='flat'&&(x!==t.x||z!==t.z)&&overlaps(t,other)){
+ settleGrip(t);Object.assign(t,{x,z,yaw,speed:0,travel:0,run:null,record:null,pedal:0});notice('Truck contact · Q to shift or R to reset')}
+ skids.update(t,mode)
+ }
+ function loop(now){
+ let delta=clamp((now-time)/1000,0,renderer.gpu?.12:.285);time=now
+ gamepad()
+ let i=input(),t=truck,other=trucks[1-idx]
+ if(visible&&!$('guide').open){
+ for(let u of trucks)if(syncLights(u,now))dirty=true
+ const tipping=trucks.some(u=>u.updateTipper&&(u.tipGoal!==u.tip||u.gateMoving))
+ const lifting=trucks.some(u=>u.updateLiftAxle&&abs((u.liftGoal||0)-(u.lift||0))>1e-4)
+ if(mode==='town'||tipping||lifting||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||t.lever.moving||other.lever.moving||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true
 if(dirty){
 if(!renderer.gpu&&(mode==='town'||t.speed||t.run||i.gas||i.brake||i.steer||pointers.size||abs(t.dipVel)>.001)){
 if(!quick){quick=true;resize()}

@@ -388,19 +388,33 @@ function doors(p,t){
   box(p,black,s*1.15,2.477,2.402,.115,.941,.129,.045)
   for(let i=0;i<18;i++)box(p,iron,s*1.205,2.116+i*.043,2.405,.011,.021,.097,.004)
   decal(p,t.blinkGlow[s],s*1.24,1.444,.489,.413,.363,s*pi/2)
-  const u=s*1.407
-  box(p,black,x,2.063,.668,.088,.085,.167,.021)
-  box(p,black,x,3.112,.703,.069,.064,.131,.016)
-  path(p,black,[[x,3.125,.703],[s*1.36,3.139,.604],[u,3.125,.563],[u,3.093,.545],[u,2.126,.545],[u,2.09,.559],[s*1.361,2.063,.594],[x,2.063,.666]],.016)
-  for(const [y,h] of [[2.734,.454],[2.341,.259]]){
-   const g=group(p,u,y,.655);g.rotation.y=-s*.22
-   box(g,black,0,0,0,.261,h,.177,.048)
-   box(g,graphite,0,0,-.063,.218,h-.046,.073,.033)
-   cyl(g,black,0,0,-.112,.054,.051,'z',28)
-   cyl(g,iron,0,0,-.137,.026,.011,'z',20)
-   box(g,nickel,0,0,.093,.226,h-.043,.018,.008)
-   addMirror(t,g,s,h>.3?'rear':'wide',.222,h-.047,.106)
-  }
+  // Eicher Pro 6048 XP twin-arm mirrors: chrome/black tubular bracket, painted aero main cap, offset wide-angle pod.
+  const u=s*1.418,w=s*1.462
+  box(p,black,x,2.085,.69,.088,.082,.152,.02)
+  box(p,black,x,3.09,.72,.072,.062,.128,.016)
+  // Upper & lower chrome tubular struts meeting dark knuckle collars.
+  path(p,chrome,[[x,3.095,.72],[s*1.345,3.11,.625],[u,3.085,.565]],.016)
+  path(p,chrome,[[x,2.09,.69],[s*1.345,2.08,.615],[u,2.13,.565]],.016)
+  line(p,black,[u,3.085,.565],[u,2.46,.565],.019)
+  line(p,black,[u,2.46,.565],[w,2.30,.615],.016)
+  line(p,black,[u,2.13,.565],[w,2.24,.615],.015)
+  for(const y of [2.98,2.52,2.16])cyl(p,graphite,u,y,.565,.026,.042,'y',14)
+  // Main rear mirror: taller tapered housing with body-painted red aero back cap and chrome accent rib.
+  const mainM=group(p,u,2.755,.655);mainM.rotation.y=-s*.22
+  box(mainM,black,0,0,0,.272,.472,.146,.044)
+  box(mainM,t.paint,0,.028,-.068,.246,.396,.082,.038)
+  box(mainM,chrome,0,.115,-.106,.198,.016,.014,.006)
+  box(mainM,graphite,0,-.188,-.056,.228,.062,.054,.018)
+  cyl(mainM,black,0,-.03,-.108,.044,.032,'z',24)
+  box(mainM,nickel,0,0,.078,.234,.428,.018,.008)
+  addMirror(t,mainM,s,'rear',.226,.412,.091)
+  // Separate outboard lower wide-angle convex mirror pod.
+  const wideM=group(p,w,2.295,.685);wideM.rotation.set(.08,-s*.27,0,'YXZ')
+  box(wideM,black,0,0,0,.248,.224,.138,.052)
+  box(wideM,graphite,0,0,-.054,.214,.182,.064,.034)
+  box(wideM,t.paint,0,.068,-.072,.186,.048,.026,.012)
+  box(wideM,nickel,0,0,.074,.212,.186,.016,.008)
+  addMirror(t,wideM,s,'wide',.204,.178,.086)
  }
 }
 export function eicherCab(t,p){

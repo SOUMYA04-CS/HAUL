@@ -8,12 +8,13 @@ const {abs,min,max,cos,sin,tan,atan,sign,exp}=Math
 export function model(v){
 let axes=v?[1.48,3.49,6.04,7.48]:[1.48,3.56,7.02,8.46,9.90],rear=v?6.76:8.46
 return {v,axes,L:v?8.91:11.79,R:v?.553:.52,rear,wheelbase:rear-(axes[0]+axes[1])/2,
-mass:v?23800:30200,power:v?559000:455000,traction:v?85200:77400,
+mass:v?23800:30200,tareMass:v?13800:14200,payload:v?10000:16000,liftThreshold:10000,liftMax:.098,
+power:v?559000:455000,traction:v?85200:77400,
 brakeForce:v?148000:174000,response:v?.122:.174,delay:v?.08:.128,
 cg:v?1.49:1.62,load:v?.43:.39,
 ...reset(v)}
 }
-export function reset(v){return {ignition:'running',crank:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,
+export function reset(v){return {ignition:'running',crank:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:0,liftGoal:0,
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'
@@ -90,11 +91,29 @@ if(max(...p)<min(...q)||max(...q)<min(...p))return false}
 return true
 }
 
+// Weight-responsive pneumatic lift axle for the Eicher Pro 6048 XP (axle index 2).
+export function setLoad(t,kg){
+ t.payload=clamp(kg,0,24000)
+ t.mass=t.tareMass+t.payload
+ if(!t.v)t.liftGoal=t.payload<t.liftThreshold?1:0
+}
+export function advanceLiftAxle(t,dt){
+ if(t.v||!t.updateLiftAxle)return
+ if(t.ignition==='running'){
+  const delta=(t.liftGoal||0)-(t.lift||0)
+  const step=1.35*dt
+  if(abs(delta)>1e-4)t.lift=abs(delta)<=step?t.liftGoal:t.lift+sign(delta)*step
+ }
+ t.updateLiftAxle()
+}
+
 // Ackermann wheel pointing and wheel-specific rolling distances.
 export function wheelPose(t,w){
 const rack=tan(t.angle)/t.wheelbase
 const along=1-w.s*1.062*rack
 const across=w.i<2?(t.rear-w.z)*rack:0
 w.heading=-atan(across/along)
+// Lifted pusher axle clears the road so it does not spin with travel.
+if(!t.v&&w.i===2&&(t.lift||0)>.35)return
 w.phase=((w.phase||0)-t.travel*Math.hypot(along,across)/t.R)%(2*Math.PI)
 }

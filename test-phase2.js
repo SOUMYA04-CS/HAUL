@@ -123,13 +123,17 @@ function step(t,input,seconds){
  step(flat,{gas:0,brake:0,steer:0.8},0.25)
  assert.ok(flat.rollRisk>heavy.rollRisk*1.05,`Outer flat tyre must increase LTR rollover risk (${flat.rollRisk.toFixed(2)} vs ${heavy.rollRisk.toFixed(2)})`)
 
+ assert.ok(heavy.innerLoad<light.innerLoad,'Heavier cargo must unload inside wheels more strongly')
  // Sustained extreme cornering on high-grip dry tarmac triggers physical rollover & cuts engine
  const r=model(false)
  r.payload=24000;r.mass=r.tareMass+24000;r.ignition='running';r.speed=30;r.gear=8;r.angle=0.45
- step(r,{gas:0,brake:0,steer:1},1.5)
+ step(r,{gas:0,brake:0,steer:1},2.5)
  assert.equal(r.rolled,true,'Sustained extreme LTR must trigger physical rollover')
  assert.equal(r.ignition,'off','Rollover must shut off engine')
- console.log(`PASS 5: Physical LTR rollover (light=${light.rollRisk.toFixed(2)}, heavy=${heavy.rollRisk.toFixed(2)}, outerFlat=${flat.rollRisk.toFixed(2)})`)
+ assert.equal(r.innerLoad,0,'Inside wheels must be fully unloaded when rolled')
+ assert.ok(r.innerLift>0.3,'Inside wheels must lift off the ground when rolled')
+ assert.ok(Math.abs(r.roll)>0.95,`Rolled truck must settle onto its side, got ${r.roll.toFixed(2)} rad`)
+ console.log(`PASS 5: Physical LTR rollover (light=${light.rollRisk.toFixed(2)}, heavy=${heavy.rollRisk.toFixed(2)}, outerFlat=${flat.rollRisk.toFixed(2)}, settledRoll=${r.roll.toFixed(2)} rad)`)
 }
 
 // 6. Individual brake circuit force distribution in grip()

@@ -55,7 +55,7 @@ if(t.ignition==='starting'){
 }
 
 // Stationary key-off / cranking in garage: wheels at rest, brakes & instruments still tick
-if((t.ignition==='off'||t.ignition==='starting')&&a<.001){
+if((t.ignition==='off'||t.ignition==='starting')&&a<.001&&!t.rolled){
  t.speed=t.travel=t.pedal=t.vibY=t.vibR=t.vibP=0
  if(t.ignition==='off')t.rpm=0
  const clutchGoal=t.ignition==='starting'?.85:(input.clutch??t.clutchInput??0)
@@ -162,6 +162,9 @@ const outerFlat=(t.tyres||[]).some((row,i)=>{
 const effTrack=halfTrack*(outerFlat?.88:1)
 const restoring=9.81*effTrack*max(.15,cos(abs(t.roll||0)))
 t.rollRisk=abs(ay)*cgEff/max(.1,restoring)
+// Progressive inside-wheel unloading (1 = full load, 0 = airborne) and lift height
+t.innerLoad=t.rolled?0:max(0,min(1,1-t.rollRisk))
+t.innerLift=t.rolled?0.45:max(0,min(0.45,(t.rollRisk-0.85)*0.55))
 if(t.rollRisk>1.05&&!rolling&&!t.run){
  t.rollTimer=(t.rollTimer||0)+dt*(1+(t.rollRisk-1.05)*1.6)
  if(t.rollTimer>.35||abs(t.roll||0)>.56){
@@ -183,7 +186,7 @@ spring(t,'flex',clamp(torsionGoal,-.055,.055),7.6,.48,dt)
 t.chassisTwist=t.flex
 spring(t,'pitch',clamp(ax*cg/(L*(v?93:74)),-.025,.018)+lugShudder*.4,v?9.9:8.2,.5,dt)
 const tipBoost=t.rollRisk>1.05?1+(t.rollRisk-1.05)*.8:1
-spring(t,'roll',t.rolled?t.rolledSide*.68:ay*(v?.014:.017)*tipBoost,t.rolled?3.2:7.1,t.rolled?.62:.53,dt)
+spring(t,'roll',t.rolled?t.rolledSide*1.18:ay*(v?.014:.017)*tipBoost,t.rolled?3.2:7.1,t.rolled?.68:.53,dt)
 spring(t,'dip',ax*(v?.0067:.0085)-t.pitchVel*.024+lugShudder,v?11.7:10.1,v?.39:.33,dt)
 spring(t,'heave',ax*(v?.0037:.0046)-t.pitchVel*.042,12.2,.39,dt)
 spring(t,'sway',ay*.009,9.2,.43,dt)

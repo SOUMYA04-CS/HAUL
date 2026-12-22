@@ -269,7 +269,8 @@ export function suspend(t,dt){
   for(let w of q.w){
    if(!w.support){w.gap=w.rel=w.springForce=w.damperForce=w.bumpForce=0;continue}
    let gap=w.y-q.y-w.a*q.p-w.b*q.r,rel=w.v-q.vy-w.a*q.vp-w.b*q.vr,mu=w.i<2?.084:.115
-   let kSpring=v?121:90,cDamp=v?8.6:6.22
+   const loadScale=1+(t.payload/24000)*(w.i<2?.12:.24)
+   let kSpring=(v?121:90)*loadScale,cDamp=(v?8.6:6.22)*Math.sqrt(loadScale)
    let sF=!v&&w.i===2?airForce(t,gap,0):kSpring*gap
    let dF=!v&&w.i===2?5.85*rel:cDamp*rel
    let bF=640*max(0,gap-.091)+420*min(0,gap+.127)

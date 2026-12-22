@@ -72,5 +72,5 @@
   2. Functional suspension spring/damper telemetry & raised axle unloading.
   3. Chassis torsional twisting (`flat = 0.0000 rad` vs `twisted = 0.0028 rad`).
   4. Continuous cabin vibration at idle (`span = 0.00323 m`, zeroed on `off` including `vibP`).
-  5. Physical LTR rollover (`light = 0.32`, `heavy = 0.40`, `outerFlat = 0.46`; dry-tarmac extreme turn triggers rollover & cuts engine).
+  5. Physical LTR rollover (`light = 0.32`, `heavy = 0.40`, `outerFlat = 0.46`, `settledRoll = 1.23 rad`, `innerLoad = 0`, `innerLift = 0.45`; dry-tarmac extreme turn triggers rollover, cuts engine, and settles onto its side).
   6. Individual brake circuit dynamics in `grip()` (`pFail yawRate = 0.0585` vs `sFail yawRate = 0.0502`).

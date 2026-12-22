@@ -63,8 +63,9 @@ let steerKeys={},manual={},history=[],gameConnected=false,prevButtons=[],padInpu
 const center=(t,y=1.62,z=t.L*.5)=>V(0,y,z-t.rear).applyMatrix4(t.root.matrix)
 function pose(t){
 let {root,frame,cab}=t
-root.position.set(t.x,0,t.z);root.rotation.y=t.yaw;root.updateMatrix()
-frame.rotation.x=t.pitch;frame.rotation.z=t.roll*.72+(t.flex||0)*.5
+const rollTilt=t.rolled?t.roll:0
+root.position.set(t.x,rollTilt?Math.sin(abs(rollTilt))*0.62:0,t.z);root.rotation.set(0,t.yaw,rollTilt*.82);root.updateMatrix()
+frame.rotation.x=t.pitch;frame.rotation.z=(t.rolled?0:t.roll*.72)+(t.flex||0)*.5
 cab.rotation.x=t.dip+(t.vibP||0);cab.rotation.z=t.sway-(t.flex||0)+(t.vibR||0);cab.position.y=1.38+t.heave+(t.vibY||0)
 t.light.emissiveIntensity=t.brake>.05?1:0
 t.steering.rotation.z=-t.angle*12.8

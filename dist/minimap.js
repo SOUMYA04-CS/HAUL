@@ -1,18 +1,33 @@
 import {T,group,box,cyl,line,decal,black,steel,deep,iron,bake} from './parts.js'
-import {total,pathAt,places} from './course.js'
+import {total,highwayStart,pathAt,places,signals,signalPhase} from './course.js'
 import {exitLength,exitPose} from './garage.js'
 const points=(d,fn)=>Array.from({length:Math.ceil(d/8)+1},(_,i)=>fn(i*d/Math.ceil(d/8)))
 const route=points(total,s=>pathAt(s)),link=points(exitLength,exitPose)
 const branch=[{x:0,z:-292},{x:41,z:-292},{x:41,z:-328}]
+const saktP=pathAt(places.saktigarh),tollP=pathAt(places.toll),palP=pathAt(places.palsit),endP=pathAt(total)
+// Explicit alignment & offset prevent label overlap in both zoomed and overview modes.
 const locations=[
- [-25.5,190,'Garage'],
- [0,-65,'Market'],
- [0,-205,'Curzon Gate'],
- [41,-328,'Station'],
- [0,-490,'Flyover'],
- [pathAt(places.saktigarh).x,pathAt(places.saktigarh).z,'Saktigarh'],
- [pathAt(places.toll).x,pathAt(places.toll).z,'Toll Plaza'],
- [pathAt(places.palsit).x,pathAt(places.palsit).z,'Palsit']
+ {x:-25.5,z:190,label:'Garage',align:'left',dx:9,dy:4},
+ {x:0,z:-65,label:'GT Market',align:'left',dx:10,dy:4},
+ {x:0,z:-205,label:'Curzon Gate',align:'right',dx:-10,dy:4},
+ {x:41,z:-328,label:'Station',align:'left',dx:9,dy:4},
+ {x:0,z:-490,label:'Flyover',align:'right',dx:-10,dy:4},
+ {x:saktP.x,z:saktP.z,label:'Saktigarh',align:'center',dx:0,dy:-12},
+ {x:tollP.x,z:tollP.z,label:'Toll Plaza',align:'center',dx:0,dy:18},
+ {x:palP.x,z:palP.z,label:'Palsit',align:'center',dx:0,dy:-12}
+]
+// Precompute paddy field patches & ponds for fast canvas redraws.
+const paddies=[]
+for(const [s0,s1] of [[780,960],[1210,1430],[1550,1850]]){
+ for(let s=s0;s<s1;s+=65)for(const side of [-1,1]){
+  if(Math.abs(s-places.palsit)<85&&side>0)continue
+  const fp=pathAt(s,side*42)
+  paddies.push({x:fp.x-22,z:fp.z-24,w:44,h:48})
+ }
+}
+const ponds=[
+ pathAt(places.saktigarh-35,-36),
+ pathAt(places.palsit+35,36)
 ]
 // Frame the centre console and instruments together in portrait mode.
 export function cockpitFrame(aspect,city){
@@ -81,9 +96,10 @@ export function navigatorMap(button,canvas){
   }
   if(now-last<80)return
   last=now
-  const size=200,scale=overview?.128:.72
+  const size=200,scale=overview?.132:.72
   ctx.setTransform(canvas.width/size,0,0,canvas.height/size,0,0)
-  let X=x=>100+scale*(x-(overview?590:t.x)),Z=z=>100+scale*(z-(overview?-310:t.z))
+  const cx=overview?585:t.x,cz=overview?-280:t.z
+  const X=x=>100+scale*(x-cx),Z=z=>100+scale*(z-cz)
   ctx.fillStyle='#142731';ctx.fillRect(0,0,200,200)
   ctx.lineJoin=ctx.lineCap='round'
   function path(pts,width,color){
@@ -92,35 +108,78 @@ export function navigatorMap(button,canvas){
    ctx.stroke()
   }
   const rect=(x,z,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(X(x),Z(z),w*scale,h*scale)}
-  // Burdwan city block tint & railway tracks
-  rect(-36,-360,26,355,'#2f4550');rect(12,-360,20,355,'#2f4550')
-  rect(13,-345,75,65,'#304752')
-  // Rural village tints for Saktigarh & Palsit
-  for(const vs of [places.saktigarh,places.palsit]){
-   const vp=pathAt(vs)
-   rect(vp.x-60,vp.z-38,120,76,'#214239')
+  // Paddy fields along NH 19
+  for(const f of paddies)rect(f.x,f.z,f.w,f.h,'#1e3a2f')
+  // Rural village ground tints for Saktigarh & Palsit
+  for(const vp of [saktP,palP])rect(vp.x-72,vp.z-42,144,84,'#25473e')
+  // Village ponds (pukur)
+  for(const pd of ponds)rect(pd.x-10,pd.z-8,20,16,'#245e78')
+  // Burdwan city building strips & station plaza
+  for(let i=0;i<18;i++){
+   const bz=-i*19.5-18
+   if(bz>-360&&bz<-92)rect(-34,bz,21,14,'#2f4550')
+   if(bz>-275)rect(13,bz,19,14,'#2f4550')
   }
-  for(let z of [-494,-485])path([{x:-100,z},{x:275,z}],1.6,'#80939b')
-  const w=overview?4:13
-  path(route,w+2,'#9daeb4');path(link,w*.65+2,'#9daeb4')
-  path(route,w,'#50646e');path(link,w*.65,'#50646e');path(branch,w*.69,'#50646e')
-  path(route,1.3,'#f1c777')
-  for(let [x,z,label] of locations){
-   let px=X(x),pz=Z(z)
-   if(px<5||px>195||pz<9||pz>190)continue
-   ctx.fillStyle='#f8e1a1';ctx.beginPath();ctx.arc(px,pz,2.9,0,Math.PI*2);ctx.fill()
-   ctx.font=cockpit?(overview?'bold 12px Arial':'bold 16px Arial'):(overview?'bold 10px Arial':'bold 12px Arial')
-   ctx.textAlign=px>132?'right':'left'
-   const gap=8
-   const tx=px+(ctx.textAlign==='left'?gap:-gap)
-   ctx.lineWidth=3;ctx.strokeStyle='#13252f';ctx.strokeText(label,tx,pz+4);ctx.fillStyle='#fff';ctx.fillText(label,tx,pz+4)
+  rect(-36,162,21,34,'#49625e') // Garage bay
+  rect(13,-345,75,65,'#304752') // Bardhaman Jn plaza
+  // Howrah-Bardhaman Main Line railway tracks
+  for(let z of [-494,-485])path([{x:-120,z},{x:285,z}],1.5,'#80939b')
+  // Road network: offroad link (amber edge), city GT Road, divided NH 19 highway
+  const w=overview?4.2:13
+  path(link,w*.68+2,'#a6804b')
+  path(link,w*.68,'#6c5840')
+  path(route,w+2,'#9daeb4')
+  path(route,w,'#50646e')
+  path(branch,w*.68,'#50646e')
+  // Center divider highlight (gold on NH 19, crisp dashed feel in city)
+  const hwyPts=route.filter((_,i)=>i*8>=highwayStart-16)
+  path(route,1.1,'#e6e8df')
+  path(hwyPts,1.6,'#f1c777')
+  // Turnaround apron at NH 19 east end
+  rect(endP.x-12,endP.z-14,24,28,'#50646e')
+  // Palsit Toll Plaza gantry bar across NH 19
+  {
+   const px=X(tollP.x),pz=Z(tollP.z)
+   ctx.save();ctx.translate(px,pz);ctx.rotate(-tollP.yaw)
+   ctx.fillStyle='#1d4d7a';ctx.strokeStyle='#ffbd30';ctx.lineWidth=1
+   ctx.fillRect(-w*.95,-2.5,w*1.9,5);ctx.strokeRect(-w*.95,-2.5,w*1.9,5)
+   ctx.restore()
   }
+  // Live traffic light & village beacon dots (synced directly with 3D signal state)
+  const clock=now*.001
+  for(const [i,sig] of signals.entries()){
+   const sp=pathAt(sig.s),sx=X(sp.x),sz=Z(sp.z)
+   if(sx<2||sx>198||sz<2||sz>198)continue
+   const ph=city?.signals?.[i]?.phase||signalPhase(sig,clock)
+   const dotCol=ph==='red'?'#ff3b30':ph==='green'?'#22c55e':ph==='amber'?'#ffb020':'#526068'
+   ctx.fillStyle='#0c1821';ctx.beginPath();ctx.arc(sx,sz,overview?2.6:3.6,0,Math.PI*2);ctx.fill()
+   ctx.fillStyle=dotCol;ctx.beginPath();ctx.arc(sx,sz,overview?1.7:2.4,0,Math.PI*2);ctx.fill()
+  }
+  // Landmark dots & non-overlapping labels
+  for(const loc of locations){
+   const px=X(loc.x),pz=Z(loc.z)
+   if(px<6||px>194||pz<10||pz>188)continue
+   ctx.fillStyle='#f8e1a1';ctx.beginPath();ctx.arc(px,pz,overview?2.4:3,0,Math.PI*2);ctx.fill()
+   ctx.font=cockpit?(overview?'bold 10px Arial':'bold 15px Arial'):(overview?'bold 9.5px Arial':'bold 11.5px Arial')
+   ctx.textAlign=loc.align
+   const tx=px+loc.dx,ty=pz+loc.dy
+   ctx.lineWidth=3;ctx.strokeStyle='#13252f';ctx.strokeText(loc.label,tx,ty);ctx.fillStyle='#fff';ctx.fillText(loc.label,tx,ty)
+  }
+  // NH 19 route shield in overview mode
+  if(overview){
+   const sh=pathAt(880),sx=X(sh.x),sy=Z(sh.z)+16
+   ctx.fillStyle='#155b38';ctx.strokeStyle='#fff';ctx.lineWidth=1
+   ctx.fillRect(sx-14,sy-6,28,12);ctx.strokeRect(sx-14,sy-6,28,12)
+   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 8px Arial';ctx.fillText('NH 19',sx,sy+3)
+  }
+  // Live traffic vehicles (zoomed-in mode)
   if(!overview)for(let car of city.cars){
    const p=car.g.position
    const px=X(p.x),pz=Z(p.z)
    if(px<0||px>200||pz<0||pz>200)continue
    ctx.fillStyle='#99dee5';ctx.beginPath();ctx.arc(px,pz,cockpit?3.1:2.2,0,Math.PI*2);ctx.fill()
   }
+  // Active mission pickup/drop marker or edge pointer
   if(target){
    const tp=pathAt(target.s,-2.38),tx=X(tp.x),tz=Z(tp.z)
    const col=target.hold>0?'#22c55e':target.stage==='pickup'?'#ffb020':'#38bdf8'
@@ -137,6 +196,7 @@ export function navigatorMap(button,canvas){
     ctx.restore()
    }
   }
+  // Player truck arrow
   ctx.save()
   ctx.translate(X(t.x),Z(t.z));ctx.rotate(-t.yaw)
   if(overview)ctx.scale(.65,.65)
@@ -144,6 +204,7 @@ export function navigatorMap(button,canvas){
   ctx.fillStyle='#ff561e';ctx.strokeStyle='#fff';ctx.lineWidth=2.5
   ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,6);ctx.lineTo(-9,10);ctx.closePath();ctx.fill();ctx.stroke()
   ctx.restore()
+  // Compass & scale bar
   ctx.fillStyle='#0c1821';ctx.beginPath();ctx.arc(18,18,13,0,Math.PI*2);ctx.fill()
   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 13px Arial';ctx.fillText('N',18,23)
   ctx.fillStyle='#fff';ctx.fillRect(142,185,scale*(overview?400:50),2)

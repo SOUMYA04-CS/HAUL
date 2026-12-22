@@ -125,7 +125,6 @@ export function place(t){
   f.rotation.x+=q.p;f.rotation.z+=q.r
   c.position.y+=q.cab-q.y-(q.cg-1.24)*q.p;c.rotation.x+=q.tilt-q.p;c.rotation.z+=q.lean-q.r
  }
- t.updateLiftAxle?.()
  for(let [i,w] of t.wheels.entries()){
   if(!t.v&&w.i===2&&t.lift>0){
    w.guard.position.y=.018*t.lift;w.pivot.rotation.z=0
@@ -141,6 +140,8 @@ export function place(t){
    w.beam.rotation.z=w.pivot.rotation.z
   }
  }
+ // Resolve the air spring endpoints after posing the beam.
+ t.updateLiftAxle?.()
  for(let obj of t.origin.children)if(obj.userData.floor)obj.visible=mode==='flat'
 }
 export function readings(t){

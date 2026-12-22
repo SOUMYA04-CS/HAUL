@@ -89,6 +89,98 @@ let m=canvas(128,128,(c,W,H)=>{let l=c.createRadialGradient(64,64,1,64,64,64);l.
 return m}
 let tireSh=shadow(1,1,.84),shadowBody=shadow(1,1,.64),softer=shadow(1,1,.26)
 function shade(g,m,x,z,w,h){let o=decal(g,m,x,.009,z,w,h);o.rotation.x=-pi/2;o.renderOrder=-1;o.userData.floor=true;return o}
+// Matched side guards between the two steering axles. The left tray
+// carries two transverse batteries with their service ends facing out.
+function sideEquipment(p,s){
+ const rack=group(p,0,0,2.565)
+ for(const j of both){
+  const z=j*.266
+  box(rack,iron,s*.87,1.151,z,.64,.058,.043,.009)
+  box(rack,black,s*1.184,.819,z,.063,.713,.047,.009)
+  box(rack,iron,s*1.184,1.14,z,.067,.081,.052,.01)
+  cyl(rack,steel,s*1.221,1.14,z,.013,.018,'x',6)
+  line(rack,iron,[s*.56,.82,z],[s*1.16,.5,z],.048,.04)
+ }
+ for(const y of [.514,.778]){
+  box(rack,iron,s*1.217,y,0,.045,.081,.565,.009)
+  box(rack,steel,s*1.24,y,0,.008,.051,.541,.003)
+  for(const d of both){
+   box(rack,rim,s*1.241,y+d*.033,0,.011,.008,.55,.003)
+   cyl(rack,black,s*1.248,y,d*.249,.016,.009,'x',12)
+   cyl(rack,rim,s*1.255,y,d*.249,.011,.011,'x',6)
+  }
+ }
+ if(s>0){
+  box(rack,black,.857,.838,0,.541,.555,.487,.029)
+  box(rack,iron,1.125,.851,0,.016,.492,.446,.008)
+  box(rack,deep,1.135,.851,0,.011,.469,.427,.005)
+  for(const z of [-.199,.199])for(const y of [.64,1.058])cyl(rack,steel,1.146,y,z,.008,.012,'x',6)
+  return
+ }
+ const ivory=mat(0xd5d6cf,.53),terminal=mat(0xb51d1f,.47)
+ box(rack,black,-.873,.766,0,.58,.044,.497,.009)
+ box(rack,black,-.873,1.142,0,.583,.048,.508,.014)
+ label(rack,'EICHER',-1.167,1.142,0,.204,.038,-pi/2,'#14171d','#d5d6cf')
+ // Recessed wiring cover under the battery tray.
+ box(rack,black,-.945,.638,0,.296,.22,.436,.024)
+ cyl(rack,iron,-1.103,.646,0,.09,.045,'x',24)
+ cyl(rack,rubber,-1.133,.646,0,.071,.026,'x',24)
+ for(const j of both)cyl(rack,rim,-1.098,.644,j*.182,.013,.021,'x',6)
+ // Reuse the printed end label on both batteries.
+ const badge=canvas(384,152,c=>{
+  c.fillStyle='#b80d1e';c.fillRect(0,0,384,102)
+  c.fillStyle='#fff';c.font='italic bold 95px Arial';c.textAlign='center'
+  c.fillText('EXIDE',192,87,355)
+  c.fillStyle='#182332';c.fillRect(0,102,384,50)
+  c.fillStyle='#fff';c.font='bold 32px Arial';c.fillText('12 V    HEAVY DUTY',192,139,355)
+ })
+ for(const j of both){
+  const z=j*.121
+  box(rack,ivory,-.88,.903,z,.503,.236,.228,.012).name='Exide case'
+  for(let k=-4;k<=4;k++)box(rack,ivory,-1.134,.919,z+k*.022,.009,.165,.006,.002)
+  box(rack,black,-.88,1.027,z,.519,.031,.238,.008)
+  box(rack,terminal,-.88,1.046,z,.505,.009,.226,.004)
+  decal(rack,badge,-1.141,.929,z,.191,.084,-pi/2)
+  for(let k=0;k<6;k++)cyl(rack,black,-.689-k*.068,1.057,z,.016,.014,'y',12)
+  for(const end of both){
+   const u=z+end*.078
+   cyl(rack,steel,-1.077,1.069,u,.017,.04)
+   cyl(rack,end<0?terminal:black,-1.077,1.08,u,.024,.021,'y',12)
+   cyl(rack,rim,-1.077,1.094,u,.01,.01,'y',6)
+  }
+  box(rack,iron,-.885,.727,z,.51,.038,.032)
+  line(rack,iron,[-.622,.709,z],[-.622,1.141,z],.038,.03)
+ }
+ path(rack,black,[[-1.077,1.08,-.043],[-1.123,1.093,-.032],[-1.123,1.093,.032],[-1.077,1.08,.043]],.012)
+ for(const j of both)path(rack,j<0?terminal:black,[[-1.077,1.08,j*.199],[-1.148,1.08,j*.199],[-1.154,.94,j*.227],[-1.15,.744,j*.223],[-1.114,.668,j*.141],[-1.08,.653,j*.14]],.01)
+}
+
+// The narrow gap behind the cab leaves the translucent end of the
+// expansion bottle, its fill neck and the overflow hose visible.
+function coolantBottle(p){
+ const bottle=group(p,-1.037,1.861,2.59)
+ const shell=mat(0xf8f4df,.38,0,{transparent:true,opacity:.57,depthWrite:false})
+ const nylon=mat(0xd9d5c6,.5),fluid=mat(0xdc727d,.31)
+ box(bottle,iron,.196,-.094,0,.046,.563,.103,.012)
+ box(bottle,iron,.325,-.348,0,.272,.054,.096,.009)
+ box(bottle,black,.045,-.183,0,.349,.023,.114,.009)
+ box(bottle,shell,0,0,0,.339,.351,.133,.041).name='Coolant reservoir'
+ box(bottle,fluid,0,-.057,0,.316,.215,.118,.032)
+ box(bottle,nylon,0,.058,0,.345,.011,.14,.005)
+ for(const y of [-.091,.018]){
+  box(bottle,nylon,-.17,y,-.018,.005,.005,.051)
+  label(bottle,y<0?'MIN':'MAX',-.174,y+.013,-.009,.037,.022,-pi/2,'#454043')
+ }
+ cyl(bottle,nylon,-.105,.187,.016,.036,.052)
+ cyl(bottle,iron,-.105,.216,.016,.043,.012)
+ cyl(bottle,steel,-.105,.233,.016,.046,.025,'y',24)
+ for(let k=0;k<16;k++)cyl(bottle,iron,-.105+.046*Math.sin(tau*k/16),.233,.016+.046*Math.cos(tau*k/16),.003,.019,'y',6)
+ cyl(bottle,black,-.178,-.022,-.036,.019,.038,'x')
+ cyl(bottle,steel,-.195,-.022,-.036,.016,.009,'x')
+ path(bottle,rubber,[[-.198,-.022,-.036],[-.208,-.059,-.036],[-.202,-.19,-.034],[-.151,-.265,0],[.09,-.465,0],[.44,-.651,0],[.548,-.813,0]],.011)
+ path(bottle,black,[[-.119,.205,.044],[-.175,.193,.064],[-.187,.136,.062],[-.192,.02,.053],[-.2,-.117,.013],[-.172,-.235,-.004],[.126,-.448,0],[.474,-.658,0],[.578,-.813,0]],.006)
+}
+
 // Suspension reservoir on the right frame rail, with retaining straps,
 // rounded end caps, drain, supply line and a cross-feed to the far bag.
 function airTank(p,z){
@@ -105,46 +197,47 @@ function airTank(p,z){
  }
  cyl(tank,brass,0,-.182,0,.019,.039,'y',6)
  tor(tank,steel,0,-.22,0,.024,.004)
- label(tank,'AIR',.171,0,0,.19,.068,pi/2,'#edf4f9','#293a48')
- path(tank,hose,[[0,0,.4],[0,0,.43],[0,.19,.46],[0,.245,.5],[0,.245,.61]],.012)
- path(tank,hose,[[0,.245,.61],[-1.86,.245,.61]],.013)
- for(const x of [0,-1.86]){
-  cyl(tank,brass,x,.218,.61,.021,.066,'y',6)
-  cyl(tank,hose,x,.193,.61,.012,.04)
+ label(tank,'AIR',.17,-.042,0,.19,.068,pi/2,'#edf4f9','#293a48')
+ const axleZ=z+1.49
+ path(p,hose,[[.93,.796,z+.4],[.93,.796,z+.46],[.84,.731,z+.55],[.32,.731,z+.55],[.31,.952,z+.67],[-.31,.952,z+.67]],.012)
+ for(const s of both){
+  const x=s*.31
+  path(p,hose,[[x,.952,z+.67],[x,.952,axleZ-.05],[x,.918,axleZ]],.011)
+  cyl(p,brass,x,.903,axleZ,.018,.043,'y',6)
  }
 }
-// The upper plate is bolted to the frame. Scale a two-lobe rubber profile
-// between plates and move the lower saddle with the axle on this side.
-function airSpring(p,s,z){
- const x=s*.93,top=.955,full=.197,offset=.88
- const seat=group(p.parent,x,top,z-offset)
- box(p,iron,s*.785,top+.044,z-offset,.56,.052,.28,.012)
- cyl(p,steel,x,top+.014,z-offset,.15,.028,'y',24)
- for(const j of both)cyl(p,rim,s*1.065,top+.045,z-offset+.088*j,.017,.024,'x',6)
+// The top plate travels with the chassis, the bottom plate with the
+// axle beam. Work in the top mount's coordinates to account for roll.
+function airSpring(p,s,z,beam){
+ const x=s*.31,top=.845,seat=group(p.parent,x,top,z)
+ box(p,iron,s*.388,top+.041,z,.22,.036,.205,.008)
+ cyl(p,steel,x,top+.012,z,.105,.024,'y',24)
+ for(const j of both)cyl(p,rim,s*.285,top+.066,z+j*.073,.011,.015,'y',6)
+ box(beam,iron,x,.071,0,.163,.048,.152,.009)
+ cyl(beam,steel,x,.105,0,.105,.02,'y',24)
  const profile=[[.103,-1],[.127,-.96],[.143,-.84],[.147,-.74],[.143,-.63],[.13,-.56],[.113,-.51],[.113,-.49],[.13,-.44],[.143,-.37],[.147,-.26],[.143,-.16],[.127,-.04],[.103,0]]
  const bag=group(seat)
  bag.name='Pusher bellows '+(s<0?'left':'right')
  mesh(bag,new T.LatheGeometry(profile.map(a=>new T.Vector2(...a)),32),wall,0,0,0)
  cyl(bag,steel,0,-.5,0,.12,.055,'y',24)
  bake(bag)
- const saddle=group(seat)
- cyl(saddle,steel,0,-.012,0,.145,.024,'y',24)
- box(saddle,iron,-s*.19,-.062,0,.56,.081,.18,.012)
- cyl(saddle,rim,s*.092,-.061,0,.027,.016,'x',6)
- bake(saddle)
- // Inboard trailing arm clears the inner twin tyre.
- const arm=group(seat,-s*.42,0,0)
- box(arm,iron,0,-.085,offset/2,.098,.102,offset,.014).rotation.x=Math.atan(.17/offset)
- cyl(arm,steel,0,-.17,offset,.095,.112,'x',18)
- bake(arm)
+ // Trailing link between the rail pivot and the axle collar.
+ const pivot=group(p.parent,s*.49,.702,z-.64)
+ box(p,iron,s*.49,.75,z-.64,.108,.176,.137,.012)
+ cyl(p,steel,s*.49,.702,z-.64,.038,.139,'x',16)
+ cyl(beam,iron,s*.49,0,0,.095,.115,'x',24)
+ const arm=box(pivot,iron,0,0,0,.074,1,.079)
+ const end=V(),down=V(0,-1,0),up=V(0,1,0)
  return {update(t){
-  const q=t.ride,w=q?.w[s<0?4:5]
-  const axle=t.lift>0?t.lift*t.liftMax:(w?w.y-q.y-w.a*q.p-w.b*q.r:0)
-  const stroke=Math.min(full-.055,Math.max(-.105,axle))
-  const bulge=1+.095*stroke/t.liftMax
-  bag.scale.set(bulge,full-stroke,bulge)
-  saddle.position.y=stroke-full
-  arm.position.y=saddle.position.y-.062
+  seat.worldToLocal(beam.localToWorld(end.set(x,.115,0)))
+  const length=end.length(),compression=(top-t.R-.115-length)/t.liftMax
+  const width=.68+.055*Math.max(-1,Math.min(1,compression))
+  bag.scale.set(width,length,width)
+  bag.quaternion.setFromUnitVectors(down,end.normalize())
+  pivot.worldToLocal(beam.localToWorld(end.set(s*.49,0,0)))
+  arm.position.copy(end).multiplyScalar(.5)
+  arm.scale.y=end.length()
+  arm.quaternion.setFromUnitVectors(up,end.normalize())
  }}
 }
 export function chassis(t,p){
@@ -167,7 +260,7 @@ t.wheels.push({pivot,spin,i,z,s,low,wh,guard,beam:s<0?beam:null})
 const sh=shade(root,tireSh,s*(dual?.907:1.06),z,dual?1.18:.66,1.22)
 if(isLift)liftParts.shadows.push(sh)
 if(isLift){
- liftParts.bellows.push(airSpring(p,s,z))
+ liftParts.bellows.push(airSpring(p,s,z,beam))
 }else{
  for(let j=0;j<4;j++)box(beam,iron,s*.598,.665-R+j*.028,0,.135,.022,.88-j*.135)
  line(p,steel,[s*.65,.58,z],[s*.65,1,z+.26],.043)
@@ -184,6 +277,7 @@ bake(guard)
 }
 }bake(beam)}
 if(liftParts){
+ coolantBottle(p)
  airTank(p,axes[2]-1.49)
  for(const sh of liftParts.shadows)sh.material=sh.material.clone()
  // The body and wheel origin share rest coordinates. In the raised
@@ -216,10 +310,16 @@ cyl(p,black,s*1.147,.934,mid-w*.23,.067,.079,'x')
 for(let z of [mid-.32*w,mid+.32*w]){
 box(p,steel,s*1.187,.705,z,.059,.79,.088)
 for(let y of [.45,.83])cyl(p,black,s*1.234,y,z,.016,.04,'x',6)}
-box(p,rim,s*1.214,.839,mid,.051,.083,w+.18,.012)
+box(p,rim,s*1.214,.839,railMid,.051,.083,railLength,.012)
 box(p,rim,s*1.214,.451,railMid,.051,.083,railLength,.012)
-if(!v)line(p,steel,[s*.54,.89,axes[2]-.67],[s*1.2,.451,axes[2]-.67],.052,.063)
-if(!t.fmx){
+if(!v){
+ const end=axes[2]-.74
+ box(p,black,s*1.176,.803,end,.067,.802,.078,.012)
+ box(p,iron,s*.866,1.14,end,.633,.087,.066,.008)
+ for(const y of [.451,.839,1.14])cyl(p,steel,s*(y>1?1.211:1.246),y,end,.015,.022,'x',6)
+}
+if(!v)sideEquipment(p,s)
+else if(!t.fmx){
 box(p,black,s*.89,.882,2.52,.59,.546,.468,.04)
 for(let y of [.79,.875,.96])box(p,iron,s*1.19,y,2.52,.012,.022,.39)
 }

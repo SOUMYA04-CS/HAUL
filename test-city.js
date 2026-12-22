@@ -414,7 +414,20 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  t.root=group();t.origin=group(t.root,0,0,-t.rear)
  t.frame=group(t.origin,0,1.1,t.L*.512)
  let body=group(t.frame,0,-1.1,-t.L*.512),base=group(body)
- chassis(t,base);cargo(t,base,body);if(!parts)bumper(t,base);bake(base)
+ chassis(t,base);cargo(t,base,body);if(!parts)bumper(t,base)
+ if(!v){
+  base.updateWorldMatrix(true,true)
+  const cases=[]
+  base.traverse(o=>{if(o.name==='Exide case')cases.push(new T.Box3().setFromObject(o))})
+  assert.equal(cases.length,2)
+  assert(!cases[0].intersectsBox(cases[1]))
+  for(const b of cases){
+   assert(b.max.x<0&&b.min.z>t.axes[0]-t.rear+t.R&&b.max.z<t.axes[1]-t.rear-t.R)
+  }
+  const bottle=new T.Box3().setFromObject(base.getObjectByName('Coolant reservoir'))
+  assert(bottle.min.y>1.4&&bottle.max.x<0&&bottle.min.z+t.rear>2.49&&bottle.max.z+t.rear<2.662)
+ }
+ bake(base)
  if(v){
   assert(t.tipPivot&&t.gatePivot&&t.hoist&&t.updateTipper,'Volvo should have hydraulic tipper rig')
   const h0=t.hoist.children.reduce((m,c)=>Math.max(m,c.position.y+c.scale.y*.5),0)
@@ -672,8 +685,18 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  Object.assign(t,{dir:1,gear:1,shift:0})
  lever.reset()
  console.log('Steering clearance and',slots.size,'lever positions passed')
+ function checkSpringMounts(){
+  for(const [i,bag] of bags.entries()){
+   const s=i===0?-1:1
+   const lower=bag.localToWorld(new T.Vector3(0,-1,0))
+   const seat=t.wheels[4].beam.localToWorld(new T.Vector3(s*.31,.115,0))
+   assert(lower.distanceTo(seat)<1e-6,'Air spring detached from axle saddle')
+   assert(bag.scale.y>.015&&bag.scale.y<.43,'Invalid air spring length')
+   assert(Math.abs(bag.parent.position.x)<.425&&bag.parent.position.z===t.axes[2])
+  }
+ }
+ const bags=v?[]:['left','right'].map(side=>body.getObjectByName('Pusher bellows '+side))
  if(!v){
-  const bags=['left','right'].map(side=>body.getObjectByName('Pusher bellows '+side))
   const extended=bags[0].scale.y
   setLoad(t,8000);toggleLiftAxle(t)
   const raised=ride(t,30)
@@ -682,6 +705,7 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
    advance(t,idle,dt)
    t.frame.rotation.set(0,0,0);t.cab.rotation.set(0,0,0);t.cab.position.y=1.38
    place(t)
+   checkSpringMounts()
    if(t.lift!==1)continue
    for(const j of [4,5]){
     const w=t.wheels[j]
@@ -710,6 +734,7 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
   advance(t,idle,dt)
   t.frame.rotation.set(0,0,0);t.cab.rotation.set(0,0,0);t.cab.position.y=1.38
   place(t)
+  checkSpringMounts()
   assert(t.wheels.length===q.w.length)
   if(i%60===0){
    t.root.updateMatrixWorld(true)

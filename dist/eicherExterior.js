@@ -24,8 +24,8 @@ const dustMatBase=mat(0x9c8264,.95,0,{transparent:true,opacity:0,depthWrite:fals
 // 1. Detailed inline-6 diesel engine, turbocharger, radiator & gearbox under tiltable cab
 export function buildEicherEngine(t,body){
  const eng=t.eicherEngine=group(body,0,0,0)
- // Engine block (mounted between front frame rails x = ±0.49, z = 0.72..2.22)
- const blk=group(eng,0,1.02,1.38)
+ // Engine block (mounted between front frame rails x = ±0.49, z = 0.72..2.22, clear beneath cab floor)
+ const blk=group(eng,0,.86,1.38)
  // Oil pan sump
  box(blk,engCover,0,-.30,.02,.46,.22,.98,.03)
  box(blk,iron,0,-.41,.06,.34,.05,.62,.015)
@@ -90,16 +90,16 @@ export function buildEicherEngine(t,body){
  for(let i=-2;i<=2;i++)box(gbx,engAlu,0,.17,.24+i*.09,.28,.025,.02,.005)
  cyl(gbx,iron,0,-.04,.56,.11,.16,'z',16)
  // Radiator & intercooler pack at front
- const rad=group(eng,0,1.02,.59)
+ const rad=group(eng,0,.86,.59)
  box(rad,black,0,0,0,.92,.72,.085,.02)
  box(rad,engAlu,0,0,-.05,.82,.64,.04,.01)
  for(let y=-.28;y<=.28;y+=.06)box(rad,iron,0,y,.045,.86,.012,.015)
  path(rad,coolantMat,[[-.32,.26,.04],[-.32,.32,.18],[-.12,.36,.28]],.026)
  path(rad,coolantMat,[[.32,-.24,.04],[.34,-.20,.16],[.18,-.08,.24]],.026)
  // Cooling fan shroud + animated fan blades
- const fanShroud=group(eng,0,1.00,.72)
+ const fanShroud=group(eng,0,.84,.72)
  tor(fanShroud,black,0,0,0,.28,.025,'z',28)
- const fanBlades=t.engineFan=group(eng,0,1.00,.74)
+ const fanBlades=t.engineFan=group(eng,0,.84,.74)
  cyl(fanBlades,engCover,0,0,0,.065,.05,'z',16)
  for(let i=0;i<7;i++){
   const b=group(fanBlades);b.rotation.z=i*tau/7

@@ -1,7 +1,7 @@
 import {advanceTipper,resetTipper,maxTip} from './tipper.js'
 import {createMirrorRenderer} from './mirrors.js'
 import {createSkids} from './skid.js'
-import {holdCamera} from './garage.js'
+import {holdCamera,inDepot} from './garage.js'
 import {missionPanel,missionMarker} from './missions.js'
 import {createTracks} from './tracks.js'
 import {displayGear,shiftGear,neutralGear,gears} from './drivetrain.js'
@@ -312,6 +312,7 @@ function toggleTipper(){
  }
  if(truck.ignition!=='running'){notice('Start the engine first');return}
  const raising=(truck.tipGoal||0)<.4
+ if(raising&&mode==='town'&&inDepot(truck)){notice('Exit the garage to raise the tipper');return}
  if(raising&&abs(truck.speed)*3.6>12){notice('Slow down to raise the tipper');return}
  truck.tipGoal=raising?maxTip:0
  notice(raising?'Raising hydraulic tipper':'Lowering hydraulic tipper')

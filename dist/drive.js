@@ -109,11 +109,12 @@ export function place(t){
   c.position.y+=q.cab-q.y-(q.cg-1.24)*q.p;c.rotation.x+=q.tilt-q.p;c.rotation.z+=q.lean-q.r
  }
  for(let [i,w] of t.wheels.entries()){
+  const lift=(!t.v&&w.i===2)?(t.lift||0)*(t.liftMax||.098):0
   w.guard.position.y=q?q.w[i].y-min(t.v?.024:.052,max(-.105,q.w[i].y-q.y-q.w[i].a*q.p-q.w[i].b*q.r)):0
-  w.pivot.position.y=t.R+(q?q.w[i].y:0)
+  w.pivot.position.y=t.R+lift+(q?q.w[i].y:0)
   w.pivot.rotation.z=q?atan((q.w[i|1].y-q.w[i&~1].y)/2.124):0
   if(w.beam){
-   w.beam.position.y=t.R+(q?(q.w[i].y+q.w[i+1].y)*.5:0)
+   w.beam.position.y=t.R+lift+(q?(q.w[i].y+q.w[i+1].y)*.5:0)
    w.beam.rotation.z=w.pivot.rotation.z
   }
  }

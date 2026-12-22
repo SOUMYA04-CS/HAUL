@@ -114,6 +114,6 @@ const along=1-w.s*1.062*rack
 const across=w.i<2?(t.rear-w.z)*rack:0
 w.heading=-atan(across/along)
 // Lifted pusher axle clears the road so it does not spin with travel.
-if(!t.v&&w.i===2&&(t.lift||0)>.35)return
+if(!t.v&&w.i===2&&(t.lift||0)>.15)return
 w.phase=((w.phase||0)-t.travel*Math.hypot(along,across)/t.R)%(2*Math.PI)
 }

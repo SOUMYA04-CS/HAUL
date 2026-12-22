@@ -1,48 +1,53 @@
 // Adapted from "volvo fmx" by yarifmx (CC BY 4.0). Full credit in the
 // controls dialog and GLB metadata. Coordinates are metres, nose along -Z.
-import {T,mat,mesh,group,box,cyl,side,bake,decal,canvas,label,both,pi,iron,black,steel,plastic} from './parts.js'
+import {T,mat,mesh,group,box,side,bake,decal,canvas,label,both,pi,iron,black,plastic} from './parts.js'
 import {halos} from './lights.js'
 
-// Only the bundled model's static, indexed KHR_mesh_quantization layout.
-// Expand once because the software renderer also reads raw float arrays.
+// The bundled GLB uses tightly packed float positions and source normals.
+// Guard translations are provided by the wheel rig during assembly.
 export function decodeFMX(data){
  const header=new DataView(data),size=header.getUint32(12,true)
  if(header.getUint32(0,true)!==0x46546c67||header.getUint32(8,true)!==data.byteLength)
   throw Error('Incomplete FMX model')
  const gltf=JSON.parse(new TextDecoder().decode(new Uint8Array(data,20,size)))
- function attribute(id,Type,width){
+ function attribute(id,width){
   const a=gltf.accessors[id],view=gltf.bufferViews[a.bufferView]
-  return new Type(data,28+size+view.byteOffset,a.count*width)
+  const Type={5123:Uint16Array,5125:Uint32Array,5126:Float32Array}[a.componentType]
+  const values=new Type(data,28+size+view.byteOffset,a.count*width)
+  return new T.BufferAttribute(values,width)
  }
  const parts={}
+ let triangles=0
  for(const node of gltf.nodes){
   const part=gltf.meshes[node.mesh].primitives[0]
-  const p=attribute(part.attributes.POSITION,Int16Array,4)
-  const n=attribute(part.attributes.NORMAL,Int8Array,4)
-  const indices=attribute(part.indices,Uint16Array,1)
-  const pos=new Float32Array(p.length/4*3),normal=new Float32Array(pos.length)
-  for(let i=0,j=0;i<p.length;i+=4,j+=3)for(let k=0;k<3;k++){
-   pos[j+k]=p[i+k]*node.scale[k]
-   normal[j+k]=n[i+k]/127
-  }
   const g=new T.BufferGeometry()
-  g.setAttribute('position',new T.BufferAttribute(pos,3))
-  g.setAttribute('normal',new T.BufferAttribute(normal,3))
-  g.setIndex(new T.BufferAttribute(indices,1))
+  g.setAttribute('position',attribute(part.attributes.POSITION,3))
+  g.setAttribute('normal',attribute(part.attributes.NORMAL,3))
+  g.setIndex(attribute(part.indices,1))
+  triangles+=g.index.count/3
   parts[node.name]=g
  }
- for(const name of ['paint','trim','grille','step','alloy','glass','head','drl','turnL','turnR','frame',
+ if(triangles!==555856)throw Error('Incomplete FMX geometry')
+ for(const name of ['paint','trim','grille','step','alloy','glass','head','drl','turnL','turnR','frame','inserts',
   'guard1L','guard1R','guard2L','guard2R','guard3L','guard3R']){
   if(!parts[name])throw Error('Missing FMX part '+name)
  }
  return parts
 }
+export async function unpackFMX(data){
+ // Hosting providers may already have decoded Content-Encoding: gzip.
+ if(new Uint8Array(data)[0]===0x1f){
+  const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
+  data=await new Response(stream).arrayBuffer()
+ }
+ return decodeFMX(data)
+}
 export async function loadFMX(){
- const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),6500)
+ const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),60000)
  try{
-  const response=await fetch(new URL('./fmx.glb',import.meta.url),{signal:abort.signal})
+  const response=await fetch(new URL('./fmx-full.glb.gz',import.meta.url),{signal:abort.signal})
   if(!response.ok)throw Error('HTTP '+response.status)
-  return decodeFMX(await response.arrayBuffer())
+  return await unpackFMX(await response.arrayBuffer())
  }catch(error){
   console.warn('Using the original Volvo while the FMX model is unavailable',error)
   return null
@@ -53,7 +58,7 @@ export function attachFMX(t,base,skin){
  const parts=t.fmx
  const glass=t.glass=mat(0x304658,.14,.26,{transparent:true,opacity:.59,depthWrite:false})
  glass.userData.glass=true
- const materials={paint:t.paint,glass,head:t.headGlass,drl:t.drl,
+ const materials={paint:t.paint,inserts:plastic,glass,head:t.headGlass,drl:t.drl,
   turnL:t.flash[-1],turnR:t.flash[1],frame:iron,step:mat(0x424950,.6,.3),
   trim:mat(0x252c32,.55,.22),grille:mat(0x101419,.7,.16),alloy:mat(0xc0cbd1,.27,.53)}
  // Frame follows chassis pitch and roll. Cab parts follow the suspended cab.
@@ -62,28 +67,50 @@ export function attachFMX(t,base,skin){
   o.name='FMX '+name
   o.castShadow=o.receiveShadow=name!=='glass'
   if(name==='glass')o.renderOrder=3
+  // The live right-hand-drive seat and wheel replace the static LHD props.
+  if(name==='inserts')o.visible=false
  }
  // The six guards were recentered around the original wheel pivots.
  for(const {i,s,guard} of t.wheels)if(i){
   const o=mesh(guard,parts['guard'+i+(s<0?'L':'R')],iron,-guard.position.x)
   o.castShadow=o.receiveShadow=true
  }
- // The source is a bare frame. Fit the tipper subframe and rear hinge
- // between its rails and the existing bed, clear of the moving mudguards.
- const mountings=group(base),lining=group(skin)
+ const lining=group(skin)
  for(const s of both){
-  box(mountings,iron,s*.47,1.193,5.61,.14,.282,5.23)
-  box(mountings,steel,s*.47,1.302,5.61,.18,.043,5.23)
-  cyl(mountings,iron,s*.59,1.207,8.035,.134,.32,'x')
-  cyl(mountings,steel,s*.59,1.207,8.035,.082,.35,'x')
+  // Return flanges behind the door shut lines, step and lamp pockets.
+  // Model these on the cab so the reveals stay closed under suspension.
+  side(lining,black,[[.29,.51],[.411,.51],[.441,1.381],[.268,1.381]],s*1.083,.09)
+  // Painted return on the trailing edge of the headlamp housing.
+  const lip=side(lining,t.paint,[[.263,1.19],[.383,1.19],[.383,1.273],
+   [.318,1.38],[.298,1.412],[.265,1.412]],s*1.146,.058,.003)
+  const edge=lip.geometry.attributes.position
+  for(let i=0;i<edge.count;i++){
+   const inset=Math.max(0,edge.getY(i)-1.23)*.35+Math.max(0,.326-edge.getZ(i))*.82
+   edge.setX(i,edge.getX(i)-s*inset)
+  }
+  lip.geometry.computeVertexNormals()
+  box(lining,black,s*1.124,1.06,.382,.084,.523,.035,.007)
+  box(lining,black,s*1.095,1.105,.623,.096,.5,.42,.024)
+  side(lining,black,[[.397,1.206],[.838,1.206],[1.22,1.361],[2.185,1.35],
+   [2.185,1.91],[.4,1.91]],s*1.081,.092)
+  box(lining,black,s*1.067,2.057,.302,.074,.161,.246,.012)
+  box(lining,black,s*1.084,2.961,1.268,.096,.15,1.588,.02)
   // Interior faces of the door and B-pillar, around the imported glass.
   side(lining,plastic,[[.36,1.79],[2.18,1.79],[2.18,3.13],[.35,3.13],
    [.35,2.57],[.52,2.71],[.77,2.80],[1.368,2.84],[1.368,2.145],
    [.51,1.94],[.36,1.94]],s*1.157,.056)
   box(lining,plastic,s*1.116,2.53,.368,.091,1.04,.093,.024).rotation.x=.161
  }
- for(const z of [3.1,4.72,6.68,8.04])box(mountings,iron,0,1.21,z,1.19,.211,.14)
- bake(mountings);bake(lining)
+ // Solid backing for the air intake and a recessed radiator behind the grilles.
+ const intake=side(lining,black,[[1.104,3.33],[1.322,3.059],[2.202,3.07],[2.174,3.33]],-1.21,.009)
+ // Follow the curved roof under the slats without intersecting their faces.
+ const vertices=intake.geometry.attributes.position
+ for(let i=0;i<vertices.count;i++)vertices.setX(i,vertices.getX(i)+.155*(vertices.getY(i)-3.105))
+ intake.geometry.computeVertexNormals()
+ box(lining,black,0,1.25,.36,2.198,1.395,.31,.052)
+ box(lining,black,0,.805,.167,1.735,.587,.202,.044)
+ box(lining,black,0,2.043,.207,2.15,.089,.093,.02)
+ bake(lining)
  t.mirrors=[]
  for(const s of both){
   for(const [y,h,z] of [[2.54,.378,.692],[2.148,.192,.65]]){

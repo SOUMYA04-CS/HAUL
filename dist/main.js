@@ -25,10 +25,9 @@ if(renderer.gpu)for(let side of [-1,1]){
  let lamp=new T.SpotLight(0xffffff,0,38,.42,.52,1.5)
  scene.add(lamp,lamp.target);headlights.push({lamp,side})
 }
-// Default to the full procedural Volvo FMX cab (the decimated fmx.glb has missing/tangled triangles).
-const fmx=null
-function construct(v){
-let t=model(v);t.fmx=v&&fmx;lamps(t);syncLights(t,0)
+const fmx=loadFMX()
+function construct(v,parts=null){
+let t=model(v);t.fmx=parts;lamps(t);syncLights(t,0)
 t.paint=mat(v?0xffb718:0xe52628,.265,.245)
 t.light=mat(0xc21b23,.25,.28,{emissive:0xff0e00,emissiveIntensity:0})
 t.root=group(scene)
@@ -44,7 +43,7 @@ if(t.fmx)attachFMX(t,base,skin)
 else {exterior(t,skin);bake(skin)}
 interior(t,cab)
 return t}
-let trucks=[construct(false),construct(true)],idx=0,truck=trucks[0]
+let trucks=[construct(false),construct(true,await fmx)],idx=0,truck=trucks[0]
 let focus=false,camMode=0,pan=-pi+.52,alt=.221,zoom=1,wide=true,head=0,tilt=0
 let dirty=true,flashTimer,time=performance.now(),accum=0,frames=0,visible=true
 let steerKeys={},manual={},history=[],gameConnected=false,prevButtons=[],padInput={gas:0,brake:0,steer:0}

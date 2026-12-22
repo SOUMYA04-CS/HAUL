@@ -26,6 +26,8 @@ See [UPGRADE.md](UPGRADE.md) for what changed in this build and [HANDOFF.md](HAN
 
 ## Volvo FMX model
 
-[volvo fmx](https://sketchfab.com/3d-models/volvo-fmx-3bce8f6c34c44b5ba06ebbc8c3880a0e) by [yarifmx](https://sketchfab.com/socolouy) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The adaptation in `dist/fmx.glb` simplifies and quantizes the geometry, adjusts the frame to HAUL's axle spacing and separates the cab, windows, lights, frame and six mudguards for animation and recolouring.
+[volvo fmx](https://sketchfab.com/3d-models/volvo-fmx-3bce8f6c34c44b5ba06ebbc8c3880a0e) by [yarifmx](https://sketchfab.com/socolouy) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The adaptation in `dist/fmx-full.glb.gz` retains all 555,856 source triangles. The positions and normals are 32-bit floats. Gzip only compresses the download. The duplicate left-hand-drive seats and wheel remain in the asset and are hidden in the game so the existing right-hand-drive cockpit works.
 
-`dist/fmx.js` reads this asset's specific indexed KHR_mesh_quantization layout. Positions use padded signed shorts and normals use padded signed bytes. The cab follows the cab suspension, the frame supports the original tipper and each guard uses its existing wheel mount. Keep the mesh names and layout when re-exporting, or update the decoder and rig tests together. The original procedural Volvo is used if the model cannot load.
+To rebuild from the original Sketchfab GLB, run `python3 tools/fit-fmx.py path/to/volvo_fmx.glb` at the repository root with NumPy and SciPy installed. The script is specific to this model's mesh order. It fits the frame to the existing wheel positions, repositions the blind-spot mirror, separates the lamps and guards for animation and omits unused texture coordinates. Keep the geometry intact when making future edits.
+
+`dist/fmx.js` reads the bundled indexed GLB and adds inner panels behind the cab seams. The cab follows its suspension and the tipper pivots independently on the chassis. If the asset fails to load, the original procedural cab remains available.

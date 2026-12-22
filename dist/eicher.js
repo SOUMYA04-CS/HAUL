@@ -233,8 +233,19 @@ function shell(p,t){
  const paint=t.paint
  const glass=t.glass=mat(0x12212b,.11,.31,{transparent:true,opacity:.79,side:T.DoubleSide,depthWrite:false})
  glass.userData.glass=true
- lower.sheet(p,paint,pair([[3.443,2.08],[3.443,1.43],[3.32,1.356],[1.96,1.356],[1.85,1.317],[.816,1.307]]),0,.069,.044,.006)
- box(p,paint,0,1.561,1.273,2.238,.442,2.31,.073)
+ // Front cowl/nose and rear cab corners split around the real door openings (z=0.30..1.72).
+ const dFront=sideU(.30,2.08),dRear=sideU(1.72,2.08)
+ lower.sheet(p,paint,pair([[dFront,2.08],[dFront,1.356],[1.29,1.317],[.816,1.307]]),0,.069,.044,.006)
+ for(const s of both){
+  lower.sheet(p,paint,flip(s,[[dRear,2.08],[3.443,2.08],[3.443,1.43],[3.32,1.356],[dRear,1.356]]),0,.069,.044,.006)
+  // Low door threshold sill strip
+  lower.sheet(p,paint,flip(s,[[dFront,1.395],[dRear,1.395],[dRear,1.35],[dFront,1.318]]),0,.069,.012,.004)
+  // Dark inner door jamb / stepwell frame
+  box(p,black,s*1.12,1.72,.30,.12,.72,.04,.008)
+  box(p,black,s*1.12,1.72,1.72,.12,.72,.04,.008)
+ }
+ // Narrower inner floor/cab tub so open doorways reveal the cabin interior instead of a solid red wall.
+ box(p,paint,0,1.561,1.273,1.94,.442,2.28,.055)
  box(p,paint,0,2.26,2.397,2.351,1.751,.19,.085)
  box(p,paint,0,1.916,.171,2.166,.316,.186,.032)
  const wind=pair([[1.074,3.097],[1.133,2.137],[.78,2.121]])
@@ -413,30 +424,42 @@ function doors(p,t){
   const seam=[[.281,2.079],[.516,3.115],[1.561,3.115],[1.697,3.051],[1.728,2.971],[1.728,1.672],[1.13,1.367],[.331,1.358],[.277,1.423],[.281,2.079]]
   path(p,reveal,seam.map(([z,y])=>[x,y,z]),.006)
   // Door hinge barrels on the A-pillar
-  for(const hy of [1.56,1.98])cyl(p,iron,x+s*.006,hy,.285,.018,.075,'y',10)
+  for(const hy of [1.56,1.98])cyl(p,iron,x+s*.006,hy,.285,.02,.082,'y',10)
   // Articulated hinged door assembly (pivots outward at front seam x=s*1.182, z=0.281)
   const dPiv=t.doorPivots[key]=group(mHost,x,1.95,.281)
   const dBody=group(dPiv,-x,-1.95,-.281)
+  // Full-height solid lower door shell from hinge line (z=0.285) to rear latch edge (z=1.725)
+  const shellPts=[[.285,2.14],[1.725,2.14],[1.725,1.672],[1.13,1.369],[.335,1.362],[.285,1.425]]
+  side(dBody,t.paint,shellPts,x-s*.018,.048,.006)
+  // Solid hinge straps joining front door edge directly to the A-pillar hinge barrels
+  for(const hy of [1.56,1.98])box(dBody,iron,x-s*.002,hy,.308,.042,.048,.075,.006)
+  // Continuous window beltline sill uniting lower door panel and upper window frame
+  box(dBody,t.paint,x-s*.012,2.145,1.005,.058,.082,1.445,.012)
+  box(dBody,black,x-s*.012,2.185,1.005,.052,.028,1.43,.006)
+  // Raised exterior door stamping, orange accent stripe, flush handle & EICHER lettering
   const stamp=[[.366,1.607],[.366,1.904],[.423,1.967],[1.529,1.967],[1.647,1.859],[1.626,1.724],[1.082,1.507],[.459,1.507]]
-  side(dBody,reveal,stamp,x,.008,.006)
-  side(dBody,t.paint,scale(stamp,.966),x+s*.001,.011,.008)
-  side(dBody,orange,[[.588,1.47],[1.129,1.47],[1.056,1.418],[.588,1.418]],x,.011,.003)
-  box(dBody,black,x+s*.012,1.826,1.566,.036,.089,.257,.025)
-  box(dBody,graphite,x+s*.043,1.84,1.564,.037,.041,.252,.013)
-  cyl(dBody,chrome,x+s*.028,1.748,1.663,.019,.025,'x')
-  cyl(dBody,black,x+s*.042,1.748,1.663,.009,.009,'x')
-  label(dBody,'E I C H E R',x+s*.019,1.888,1.166,.361,.089,s*pi/2)
-  // Interior door trim panel, armrest & window switch recess
-  box(dBody,graphite,x-s*.028,1.77,1.02,.038,.66,1.24,.018)
-  box(dBody,black,x-s*.068,1.88,1.08,.062,.058,.48,.014)
-  box(dBody,steel,x-s*.055,1.84,.68,.018,.045,.075,.006)
-  // Sliding main side window pane attached to door (rolls vertically down into door pocket)
+  side(dBody,reveal,stamp,x+s*.006,.008,.006)
+  side(dBody,t.paint,scale(stamp,.966),x+s*.009,.011,.008)
+  side(dBody,orange,[[.588,1.47],[1.129,1.47],[1.056,1.418],[.588,1.418]],x+s*.008,.011,.003)
+  box(dBody,black,x+s*.02,1.826,1.566,.032,.089,.257,.02)
+  box(dBody,graphite,x+s*.042,1.84,1.564,.032,.041,.242,.011)
+  cyl(dBody,chrome,x+s*.024,1.748,1.655,.019,.024,'x')
+  cyl(dBody,black,x+s*.036,1.748,1.655,.009,.009,'x')
+  label(dBody,'E I C H E R',x+s*.022,1.888,1.166,.361,.089,s*pi/2)
+  // Interior door trim panel, armrest & window switch recess flush against inside face
+  const cardPts=[[.31,2.10],[1.70,2.10],[1.70,1.69],[1.12,1.40],[.35,1.39],[.31,1.45]]
+  side(dBody,graphite,cardPts,x-s*.048,.026,.006)
+  box(dBody,black,x-s*.078,1.88,1.08,.056,.056,.46,.014)
+  box(dBody,steel,x-s*.064,1.84,.68,.018,.045,.075,.006)
+  // Sliding main side window pane + solid upper sash frame connected down into the beltline
   const spec=t.doorWinSpecs?.[key]
   if(spec){
-   // Solid upper door window frame & black rubber seal so glass never looks detached when door opens
    const outerFrame=scale(spec.pts,1.032),innerFrame=scale(spec.pts,.962)
    top.sheet(dBody,t.paint,outerFrame,-.006,.056,spec.r,.004,[[innerFrame,spec.r]])
    top.sheet(dBody,black,scale(spec.pts,1.018),-.002,.048,spec.r,.002,[[scale(spec.pts,.972),spec.r]])
+   // Front & rear sash legs tying the window frame firmly down into the solid door beltline
+   box(dBody,t.paint,x-s*.012,2.19,.775,.054,.14,.055,.008)
+   box(dBody,t.paint,x-s*.012,2.19,1.662,.054,.14,.055,.008)
    const winGrp=t.doorWindows[key]=group(dBody)
    top.cover(winGrp,t.glass,spec.pts,.004,spec.r)
   }

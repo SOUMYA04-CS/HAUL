@@ -366,17 +366,17 @@ function face(p,t){
   path(p,black,[[x-.115,2.092,-.008],[x-.092,2.092,-.048],[x+.092,2.092,-.048],[x+.115,2.092,-.008]],.011)
   for(const end of [-1,1])cyl(p,iron,x+end*.115,2.092,-.012,.016,.014,'z',12)
  }
- // 3-wiper RHD Eicher Pro 6048 XP assembly with cranked connecting rods
- for(const a of [.88,.34,-.20]){
-  cyl(p,black,a,2.09,-.002,.026,.068,'z')
+ // 3-wiper RHD Eicher Pro 6048 XP assembly with long blades and cranked connecting rods
+ for(const a of [.92,.32,-.28]){
+  cyl(p,black,a,2.09,-.002,.028,.068,'z')
   const wp=group(mHost,a,2.09,-.033)
   const rel=pt=>[pt[0]-a,pt[1]-2.09,pt[2]+.033]
-  const elbow=rel(top.point(a-.22,2.192,-.042))
-  const mount=rel(top.point(a-.36,2.196,-.042))
-  path(wp,black,[[0,0,0],elbow,mount],.01)
-  const blade=(u,d)=>rel(top.point(a+u,2.196,-.026+d))
-  line(wp,black,blade(-.59,0),blade(-.14,0),.009)
-  path(wp,graphite,[blade(-.53,-.008),blade(-.40,-.024),blade(-.24,-.024),blade(-.17,-.008)],.007)
+  const elbow=rel(top.point(a-.28,2.195,-.042))
+  const mount=rel(top.point(a-.46,2.20,-.042))
+  path(wp,black,[[0,0,0],elbow,mount],.011)
+  const blade=(u,d)=>rel(top.point(a+u,2.20,-.026+d))
+  line(wp,black,blade(-.80,0),blade(-.16,0),.011)
+  path(wp,graphite,[blade(-.72,-.009),blade(-.54,-.028),blade(-.34,-.028),blade(-.20,-.009)],.008)
   t.eicherWipers.push({pivot:wp,normal:nrm})
  }
  // Windshield washer nozzles & spray jets on the cowl.

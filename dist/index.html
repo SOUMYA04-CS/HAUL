@@ -104,6 +104,19 @@
 <label class="cabRange"><span>Mirror yaw</span><input id="mirYaw" type="range" min="-0.25" max="0.25" step="0.01" value="0"></label>
 <label class="cabRange"><span>Mirror pitch</span><input id="mirPitch" type="range" min="-0.2" max="0.2" step="0.01" value="0"></label>
 </aside>
+<button id="extBtn" class="dark" hidden title="Cab tilt, doors, windows, cargo panels &amp; wash">Exterior</button>
+<aside id="extPanel" hidden>
+<div class="heading">Eicher exterior<button class="close" aria-label="Close exterior controls"><svg><use href="#cross"/></svg></button></div>
+<div class="cabGrid">
+<button id="extTilt">Cab: CLOSED</button><button id="extWash">Wash: 0%</button>
+<button id="extDoorL">Door L: CLOSED</button><button id="extDoorR">Door R: CLOSED</button>
+<button id="extCargoL">Side L: UP</button><button id="extCargoR">Side R: UP</button>
+<button id="extRear" style="grid-column:span 2">Rear doors: CLOSED</button>
+</div>
+<div class="cabSec">Side windows</div>
+<label class="cabRange"><span>Left window</span><input id="extWinL" type="range" min="0" max="1" step="0.02" value="0"></label>
+<label class="cabRange"><span>Right window</span><input id="extWinR" type="range" min="0" max="1" step="0.02" value="0"></label>
+</aside>
 <div id="message"></div>
 <aside id="tests" hidden>
 <div class="heading">Drive tests<button class="close" aria-label="Close tests"><svg><use href="#cross"/></svg></button></div>

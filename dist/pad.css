@@ -340,6 +340,8 @@ body:has(#tests:not([hidden])) #job{display:none}
 /* Eicher interior controls */
 #cabBtn{position:fixed;right:var(--gap);top:calc(var(--gap) + 56px);z-index:25;height:38px;padding:0 14px;font-size:13px;border-radius:12px}
 #cabPanel{top:calc(var(--gap) + 102px);right:var(--gap);width:296px;max-height:calc(100dvh - 160px);overflow:auto;z-index:26;padding:15px;touch-action:pan-y}
+#extBtn{position:fixed;right:var(--gap);top:calc(var(--gap) + 100px);z-index:25;height:38px;padding:0 14px;font-size:13px;border-radius:12px}
+#extPanel{top:calc(var(--gap) + 146px);right:var(--gap);width:296px;max-height:calc(100dvh - 200px);overflow:auto;z-index:26;padding:15px;touch-action:pan-y}
 .cabGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
 .cabGrid button{height:34px;font-size:12px;border-radius:9px;background:#f0f3f6;box-shadow:none}
 .cabGrid button.on{background:#1a2027;color:#fff}

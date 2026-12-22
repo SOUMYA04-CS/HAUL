@@ -18,7 +18,7 @@ cg:v?1.49:1.62,load:v?.43:.39,
 }
 export function reset(v,setup={}){
 const payload=setup.payload??(v?10000:0)
-return {ignition:'running',acc:false,crank:0,handbrake:false,wiperMode:0,washer:0,fanSpeed:0,domeLight:false,seatY:0,seatZ:0,colTilt:0,colReach:0,mirrorAdj:{lr:[0,0],lw:[0,0],rr:[0,0],rw:[0,0]},clutch:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
+return {ignition:'running',acc:false,crank:0,handbrake:false,wiperMode:0,washer:0,fanSpeed:0,domeLight:false,seatY:0,seatZ:0,colTilt:0,colReach:0,mirrorAdj:{lr:[0,0],lw:[0,0],rr:[0,0],rw:[0,0]},cabTilt:0,cabTiltGoal:0,doorL:0,doorGoalL:0,doorR:0,doorGoalR:0,winL:0,winGoalL:0,winR:0,winGoalR:0,cargoSideL:0,cargoSideGoalL:0,cargoSideR:0,cargoSideGoalR:0,cargoRear:0,cargoRearGoal:0,dirt:0,clutch:0,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,rpm:v?585:695,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'

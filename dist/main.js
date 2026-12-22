@@ -17,6 +17,7 @@ import {bumper,exterior} from './cab.js'
 import {chassis,cargo} from './chassis.js'
 import {interior} from './interior.js'
 import {updateEicherInterior,applyEicherMirrors} from './eicherInterior.js'
+import {buildDustAndDirt,updateEicherExterior,applyTyreDirt} from './eicherExterior.js'
 import {model,reset,advance,clamp,start,overlaps,wheelPose,setLoad,toggleLiftAxle,axleOverloaded} from './physics.js'
 import {ground,stage} from './render.js'
 const $=id=>document.getElementById(id),canvas=$('road'),pad=$('floor'),scene=new T.Scene()
@@ -41,7 +42,14 @@ let body=group(frame,0,-1.1,-t.L*.512)
 let base=t.base=group(body)
 chassis(t,base);cargo(t,base,body);if(!t.fmx)bumper(t,base);bake(base)
 let joint=t.cab=group(body,0,1.38,1.24)
-let cab=t.inside=group(joint,0,-1.38,-1.24)
+let cab=t.inside
+if(!v){
+ const tiltPivot=t.cabTiltPivot=group(joint,0,-.12,-.86)
+ cab=t.inside=group(tiltPivot,0,-1.26,-.38)
+ buildDustAndDirt(t,scene)
+}else{
+ cab=t.inside=group(joint,0,-1.38,-1.24)
+}
 let skin=t.skin=group(cab)
 if(t.fmx)attachFMX(t,base,skin)
 else {exterior(t,skin);bake(skin)}
@@ -199,6 +207,7 @@ function resetPose(t,keepSetup=false){
  if(t.updateTipper)resetTipper(t)
  t.lever.reset();for(let m of t.mirrors)m.tex.visible=false
  applyEicherMirrors(t);updateEicherInterior(t,1,performance.now())
+ updateEicherExterior(t,1,mode);if(!t.v&&t.dirtMats?.length)applyTyreDirt(t)
  for(let w of t.wheels){w.phase=0;w.heading=0}
  pose(t)
 }
@@ -533,6 +542,46 @@ if(cabBtn&&cabPanel){
   }
  }
 }
+const extBtn=$('extBtn'),extPanel=$('extPanel')
+if(extBtn&&extPanel){
+ extBtn.onclick=()=>{extPanel.hidden=!extPanel.hidden;dirty=true;hud()}
+ extPanel.querySelector('.close').onclick=()=>{extPanel.hidden=true;dirty=true}
+ $('extTilt').onclick=()=>{
+  if(truck.v)return
+  if(abs(truck.speed)*3.6>4){notice('Stop before tilting cab');return}
+  truck.cabTiltGoal=truck.cabTiltGoal>0?0:.72
+  notice(truck.cabTiltGoal>0?'Tilting cab forward…':'Lowering cab…')
+  dirty=true;hud()
+ }
+ $('extDoorL').onclick=()=>{
+  if(truck.v)return
+  if(abs(truck.speed)*3.6>6){notice('Stop to open door');return}
+  truck.doorGoalL=truck.doorGoalL>0?0:1;dirty=true;hud()
+ }
+ $('extDoorR').onclick=()=>{
+  if(truck.v)return
+  if(abs(truck.speed)*3.6>6){notice('Stop to open door');return}
+  truck.doorGoalR=truck.doorGoalR>0?0:1;dirty=true;hud()
+ }
+ $('extCargoL').onclick=()=>{
+  if(truck.v)return
+  truck.cargoSideGoalL=truck.cargoSideGoalL>0?0:1;dirty=true;hud()
+ }
+ $('extCargoR').onclick=()=>{
+  if(truck.v)return
+  truck.cargoSideGoalR=truck.cargoSideGoalR>0?0:1;dirty=true;hud()
+ }
+ $('extRear').onclick=()=>{
+  if(truck.v)return
+  truck.cargoRearGoal=truck.cargoRearGoal>0?0:1;dirty=true;hud()
+ }
+ $('extWash').onclick=()=>{
+  if(truck.v)return
+  truck.dirt=0;applyTyreDirt(truck);notice('Truck washed clean');dirty=true;hud()
+ }
+ $('extWinL').oninput=e=>{if(!truck.v){truck.winGoalL=+e.target.value;dirty=true}}
+ $('extWinR').oninput=e=>{if(!truck.v){truck.winGoalR=+e.target.value;dirty=true}}
+}
 function hud(){
 let t=truck;readings(t);job.draw(t,mode)
 if(cabBtn&&cabPanel){
@@ -554,6 +603,27 @@ if(cabBtn&&cabPanel){
   $('colTilt').value=t.colTilt||0;$('colReach').value=t.colReach||0
   const [mp,my]=t.mirrorAdj?.[activeMir]||[0,0]
   $('mirPitch').value=mp;$('mirYaw').value=my
+ }
+}
+if(extBtn&&extPanel){
+ const showExt=!t.v
+ extBtn.hidden=!showExt
+ if(!showExt)extPanel.hidden=true
+ if(showExt){
+  $('extTilt').textContent='Cab: '+((t.cabTiltGoal||0)>0?'TILTED':'CLOSED')
+  $('extTilt').classList.toggle('on',(t.cabTiltGoal||0)>0)
+  $('extDoorL').textContent='Door L: '+((t.doorGoalL||0)>0?'OPEN':'CLOSED')
+  $('extDoorL').classList.toggle('on',(t.doorGoalL||0)>0)
+  $('extDoorR').textContent='Door R: '+((t.doorGoalR||0)>0?'OPEN':'CLOSED')
+  $('extDoorR').classList.toggle('on',(t.doorGoalR||0)>0)
+  $('extCargoL').textContent='Side L: '+((t.cargoSideGoalL||0)>0?'DOWN':'UP')
+  $('extCargoL').classList.toggle('on',(t.cargoSideGoalL||0)>0)
+  $('extCargoR').textContent='Side R: '+((t.cargoSideGoalR||0)>0?'DOWN':'UP')
+  $('extCargoR').classList.toggle('on',(t.cargoSideGoalR||0)>0)
+  $('extRear').textContent='Rear doors: '+((t.cargoRearGoal||0)>0?'OPEN':'CLOSED')
+  $('extRear').classList.toggle('on',(t.cargoRearGoal||0)>0)
+  $('extWash').textContent='Wash: '+Math.round((t.dirt||0)*100)+'%'
+  $('extWinL').value=t.winGoalL||0;$('extWinR').value=t.winGoalR||0
  }
 }
  $('manualGear').textContent=displayGear(t)
@@ -671,6 +741,7 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt)
  for(let u of trucks){
   u.lever.update(dt)
   updateEicherInterior(u,dt,performance.now())
+  updateEicherExterior(u,dt,mode)
   if(u.updateTipper){
    if(u===t&&u.tipGoal>.01&&abs(u.speed)*3.6>12){u.tipGoal=0;notice('Lowering tipper for travel')}
    advanceTipper(u,dt)
@@ -693,7 +764,8 @@ function loop(now){
  for(let u of trucks)if(syncLights(u,now))dirty=true
  const tipping=trucks.some(u=>u.updateTipper&&(u.tipGoal!==u.tip||u.gateMoving))
  const lifting=trucks.some(u=>u.updateLiftAxle&&abs((u.liftGoal||0)-(u.lift||0))>1e-4)
- const eicherAnim=!t.v&&((t.wiperMode||0)>0&&(t.ignition!=='off'||t.acc)||t.washer>0||(t.wiperSweep||0)>.005||((t.fanSpeed||0)>0&&(t.ignition!=='off'||t.acc))||abs((t.handbrake?1:0)-(t.handbrakeAnim||0))>.002||abs((t.ignition==='starting'?1.35:t.ignition==='running'?.9:t.acc?.45:0)-(t.keyAnim||0))>.002||t.ignition==='starting')
+ const eicherExtAnim=!t.v&&(abs((t.cabTiltGoal||0)-(t.cabTilt||0))>.002||abs((t.doorGoalL||0)-(t.doorL||0))>.002||abs((t.doorGoalR||0)-(t.doorR||0))>.002||abs((t.winGoalL||0)-(t.winL||0))>.002||abs((t.winGoalR||0)-(t.winR||0))>.002||abs((t.cargoSideGoalL||0)-(t.cargoSideL||0))>.002||abs((t.cargoSideGoalR||0)-(t.cargoSideR||0))>.002||abs((t.cargoRearGoal||0)-(t.cargoRear||0))>.002||((t.cabTilt||0)>.05&&t.ignition==='running')||t.dustPool?.some(p=>p.mesh.visible))
+ const eicherAnim=eicherExtAnim||!t.v&&((t.wiperMode||0)>0&&(t.ignition!=='off'||t.acc)||t.washer>0||(t.wiperSweep||0)>.005||((t.fanSpeed||0)>0&&(t.ignition!=='off'||t.acc))||abs((t.handbrake?1:0)-(t.handbrakeAnim||0))>.002||abs((t.ignition==='starting'?1.35:t.ignition==='running'?.9:t.acc?.45:0)-(t.keyAnim||0))>.002||t.ignition==='starting')
  if(mode==='town'||tipping||lifting||eicherAnim||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||t.lever.moving||other.lever.moving||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true
 // Simulate idle on quiet pads without forcing continuous 3D redraws.
 accum+=delta

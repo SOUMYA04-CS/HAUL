@@ -1,4 +1,5 @@
 import {gateRake,gateLength,resetTipper} from './tipper.js'
+import {buildEicherEngine,buildDriveshaft,buildSuspensionLinks,buildFlexibleMudflaps,buildChassisWiring} from './eicherExterior.js'
 import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,panel,side,label,decal,bake,canvas,black,rubber,iron,plastic,deep,rim,chrome,steel,orange,white,lens,red} from './parts.js'
 const tread=mat(0x191c1f,.88,0),wall=mat(0x292b2e,.76,0),hub=mat(0x525960,.38,.5)
 const sets={}
@@ -24,17 +25,26 @@ if(dual){
  for(let i=0;i<10;i++){
   let a=i*tau/10,c=Math.cos(a),s=Math.sin(a)
   cyl(b,deep,-.076,c*.194,s*.194,.029,.014,'x',10)
-  cyl(b,steel,-.074,s*.128,c*.128,.017,.024,'x',6)
-  cyl(b,iron,-.059,s*.128,c*.128,.012,.014,'x',6)
+  // Lug nut washer collar + stepped stud + hex nut
+  cyl(b,rim,-.078,s*.128,c*.128,.023,.008,'x',12)
+  cyl(b,steel,-.074,s*.128,c*.128,.017,.026,'x',6)
+  cyl(b,iron,-.059,s*.128,c*.128,.012,.016,'x',6)
+  cyl(b,chrome,-.050,s*.128,c*.128,.007,.01,'x',8)
  }
  // Recessed dark reduction hub deep inside the barrel (stays well behind the +0.126 rim lip).
  cyl(b,iron,-.026,0,0,.103,.116,'x',32)
+ tor(b,steel,.022,0,0,.098,.006,'x',28)
  cyl(b,black,.032,0,0,.083,.024,'x',24)
  cyl(b,hub,.045,0,0,.066,.012,'x',24)
+ cyl(b,chrome,.051,0,0,.028,.008,'x',16)
  for(let i=0;i<8;i++){
   let a=i*tau/8
-  cyl(b,steel,.042,Math.cos(a)*.069,Math.sin(a)*.069,.008,.014,'x',6)
+  cyl(b,steel,.042,Math.cos(a)*.069,Math.sin(a)*.069,.008,.016,'x',6)
  }
+ // Brass valve stem + wheel balance weight
+ cyl(b,steel,.12,.265,0,.007,.048,'y',8)
+ cyl(b,black,.12,.286,0,.009,.014,'y',8)
+ box(b,iron,.128,-.274,.0,.018,.016,.056,.003)
 }else{
  // Front steer wheel: outward-domed silver rim dish + prominent black hub cap + 10 bright chrome lug nuts.
  const dish=[[.286,.122],[.281,.132],[.263,.126],[.232,.148],[.175,.157],[.106,.149],[.106,-.04],[.286,-.04],[.286,.122]]
@@ -45,16 +55,25 @@ if(dual){
  for(let i=0;i<10;i++){
   let a=i*tau/10,c=Math.cos(a),s=Math.sin(a)
   cyl(b,deep,.147,c*.206,s*.206,.024,.012,'x',10)
+  // Lug nut washer collar + chrome nut cover + recessed stud
+  cyl(b,rim,.150,s*.132,c*.132,.026,.008,'x',12)
   cyl(b,iron,.158,s*.132,c*.132,.02,.024,'x',8)
-  cyl(b,chrome,.174,s*.132,c*.132,.014,.024,'x',6)
+  cyl(b,chrome,.174,s*.132,c*.132,.015,.026,'x',6)
+  cyl(b,black,.186,s*.132,c*.132,.006,.008,'x',6)
  }
  cyl(b,black,.166,0,0,.097,.052,'x',28)
+ tor(b,steel,.190,0,0,.091,.006,'x',28)
  cyl(b,iron,.195,0,0,.083,.014,'x',24)
  cyl(b,black,.205,0,0,.056,.014,'x',20)
+ cyl(b,chrome,.211,0,0,.026,.008,'x',16)
  for(let i=0;i<6;i++){
   let a=i*tau/6
-  cyl(b,chrome,.202,Math.cos(a)*.069,Math.sin(a)*.069,.007,.012,'x',6)
+  cyl(b,chrome,.202,Math.cos(a)*.069,Math.sin(a)*.069,.007,.014,'x',6)
  }
+ // Valve stem + rim balance weight
+ cyl(b,steel,.129,.265,0,.007,.048,'y',8)
+ cyl(b,black,.129,.286,0,.009,.014,'y',8)
+ box(b,iron,.131,-.274,0,.018,.016,.056,.003)
 }
 }
 sets[key]=bake(p);return p.clone()}
@@ -242,8 +261,16 @@ function airSpring(p,s,z,beam){
 }
 export function chassis(t,p){
 const {v,L,axes,R,origin:root,paint}=t
+const body=p.parent||p
 t.wheels=[]
 const liftParts=!v?{rig:group(root),shadows:[],bellows:[]}:null
+// Per-truck dirtable rubber clones so Eicher tyres pick up dust/mud independently.
+const dirtRubber=!v?new Map():null
+if(!v){for(const src of [rubber,wall,tread])dirtRubber.set(src,src.clone())}
+const tagDirt=obj=>{
+ if(v||!dirtRubber)return
+ obj.traverse(o=>{if(o.isMesh&&dirtRubber.has(o.material)){o.material=dirtRubber.get(o.material);o.userData.dirtable=true}})
+}
 shade(root,softer,-.47,L*.54,5.3,L*1.46)
 for(let i=1.25;i<L;i+=2.4)shade(root,shadowBody,0,i,3.55,5.25)
 for(let [i,z] of axes.entries()){
@@ -253,7 +280,7 @@ let beam=group(mount,0,R,z);cyl(beam,black,0,0,0,.078,2.13,'x')
 if(dual){cyl(beam,iron,0,0,0,.19,.38,'x');cyl(beam,black,0,0,0,.151,.49,'z')}
 for(let s of both){
 let pivot=group(mount,s*1.062,R,z),spin=group(pivot)
-let wh=wheel(v,dual);wh.rotation.y=s<0?pi:0;spin.add(wh)
+let wh=wheel(v,dual);wh.rotation.y=s<0?pi:0;tagDirt(wh);spin.add(wh)
 let low=simple(v,dual);low.rotation.y=wh.rotation.y;low.visible=false;spin.add(low)
 let guard=group(mount,s*.963,0,z)
 t.wheels.push({pivot,spin,i,z,s,low,wh,guard,beam:s<0?beam:null})
@@ -261,7 +288,7 @@ const sh=shade(root,tireSh,s*(dual?.907:1.06),z,dual?1.18:.66,1.22)
 if(isLift)liftParts.shadows.push(sh)
 if(isLift){
  liftParts.bellows.push(airSpring(p,s,z,beam))
-}else{
+}else if(v){
  for(let j=0;j<4;j++)box(beam,iron,s*.598,.665-R+j*.028,0,.135,.022,.88-j*.135)
  line(p,steel,[s*.65,.58,z],[s*.65,1,z+.26],.043)
 }
@@ -271,18 +298,22 @@ let m=dual?rubber:iron
 box(guard,m,0,1.181,0,.606,.08,.94,.026)
 for(let a of both)line(guard,m,[0,1.181,a*.43],[0,.85,a*.658],.59,.075)
 }
-if(!t.fmx||i===axes.length-1)box(guard,rubber,s*.023,.542,.665,.55,.58,.041)
-if(i===axes.length-1)label(guard,v?'V O L V O':'E I C H E R',s*.023,.37,.691,.411,.10)
+if((!t.fmx||i===axes.length-1)&&!(i===axes.length-1&&!v))box(guard,rubber,s*.023,.542,.665,.55,.58,.041)
+if(i===axes.length-1&&v)label(guard,'V O L V O',s*.023,.37,.691,.411,.10)
 bake(guard)
 }
 }bake(beam)}
 if(liftParts){
  coolantBottle(p)
  airTank(p,axes[2]-1.49)
+ buildEicherEngine(t,body)
+ buildDriveshaft(t,body)
+ buildSuspensionLinks(t,body,root)
+ buildFlexibleMudflaps(t,body)
+ buildChassisWiring(t,p)
  for(const sh of liftParts.shadows)sh.material=sh.material.clone()
  // The body and wheel origin share rest coordinates. In the raised
  // position the entire rig inherits frame pitch, roll and heave.
- const body=p.parent
  t.updateLiftAxle=()=>{
   const l=t.lift,sc=1-l*.22
   const parent=l>0?body:root
@@ -333,7 +364,7 @@ for(let k of [-.047,-.025,0,.025,.047])box(p,iron,x+k,.923,L-.024,.0025,.13,.004
 box(p,red,s*.876,.405,L-.15,.297,.067,.037)
 }
 if(!t.fmx)for(let z=1;z<L;z+=1.6)box(p,black,0,.94,z,1.4,.2,.143)
-cyl(p,iron,0,.627,L/2,.08,L-2,'z')
+if(v)cyl(p,iron,0,.627,L/2,.08,L-2,'z')
 box(p,steel,0,.41,L-.23,2.35,.158,.121,.012)
 // Stowed spare on the rear overhang, slung between the frame rails.
 cyl(p,tread,0,.702,L-.977,R,.289,'y',32)
@@ -347,31 +378,74 @@ export function cargo(t,p,rig=p){
 let {L,v}=t
 if(!v){
 const red=mat(0xb6161c,.4,.23),rib=mat(0xde2326,.32,.28),groove=mat(0x7d1516),inner=mat(0x842127),a=2.745,w=L-a,c=a+w/2
+// Fixed bed floor & underbody crossmembers (baked with chassis)
 box(p,groove,0,1.315,c,2.487,.212,w,.028)
 box(p,inner,0,1.423,c,2.43,.04,w-.09)
+// Structural upper corner posts & top rails (fixed frame so bed keeps silhouette)
 for(let s of both){
-box(p,red,s*1.195,2.035,c,.065,1.31,w)
-for(let i=0;i<78;i++){
-let z=a+(i+.5)*w/78
-box(p,groove,s*1.231,2.025,z,.012,1.32,.065)
-box(p,rib,s*1.236,2.025,z+.036,.022,1.32,.019)}
-for(let j=0;j<=10;j++){
-let z=a+.044+j*(w-.088)/10
-box(p,rib,s*1.248,2.39,z,.073,2.213,.069,.01)
-for(let y of [1.53,2.51]){box(p,groove,s*1.278,y,z,.027,.08,.109);cyl(p,steel,s*1.294,y,z,.015,.024,'x',6)}
-box(p,iron,s*1.246,1.343,z,.07,.088,.118)
-if(j%2===0)box(p,orange,s*1.287,1.31,z,.03,.047,.114)
+ for(let j=0;j<=10;j++){
+  let z=a+.044+j*(w-.088)/10
+  if(j===0||j===10)box(p,rib,s*1.248,2.39,z,.073,2.213,.069,.01)
+  box(p,iron,s*1.246,1.343,z,.07,.088,.118)
+  if(j%2===0)box(p,orange,s*1.287,1.31,z,.03,.047,.114)
+ }
+ for(let y of [2.669,2.945,3.22,3.475])box(p,rib,s*1.22,y,c,.079,.058,w,.009)
 }
-for(let y of [1.382,2.669,2.945,3.22,3.475])box(p,rib,s*1.22,y,c,.079,.058,w,.009)
-box(p,orange,s*1.27,1.448,c,.01,.034,w)
+// Fixed front bulkhead
+{
+ const z=a
+ box(p,red,0,2.395,z,2.44,2.16,.081)
+ for(let y=1.42;y<3.45;y+=.139)box(p,rib,0,y,z,2.49,.044,.127)
+ for(let x of [-1.19,-.58,0,.58,1.19])box(p,rib,x,2.4,z,.073,2.21,.166)
 }
-for(let z of [a,L-.048]){
-box(p,red,0,2.395,z,2.44,2.16,.081)
-for(let y=1.42;y<3.45;y+=.139)box(p,rib,0,y,z,2.49,.044,.127)
-for(let x of [-1.19,-.58,0,.58,1.19])box(p,rib,x,2.4,z,.073,2.21,.166)
+// Hinged drop-side cargo panels (pivot along bottom edge y=1.38, x=±1.195)
+t.cargoSidePivots={}
+for(let s of both){
+ const key=s<0?'L':'R'
+ const piv=t.cargoSidePivots[key]=group(rig,s*1.195,1.38,c)
+ const local=group(piv,-s*1.195,-1.38,-c)
+ box(local,red,s*1.195,2.035,c,.065,1.31,w-.16)
+ for(let i=1;i<77;i++){
+  let z=a+(i+.5)*w/78
+  box(local,groove,s*1.231,2.025,z,.012,1.32,.065)
+  box(local,rib,s*1.236,2.025,z+.036,.022,1.32,.019)
+ }
+ for(let j=1;j<10;j++){
+  let z=a+.044+j*(w-.088)/10
+  box(local,rib,s*1.248,2.035,z,.073,1.32,.069,.01)
+  for(let y of [1.53,2.51]){box(local,groove,s*1.278,y,z,.027,.08,.109);cyl(local,steel,s*1.294,y,z,.015,.024,'x',6)}
+ }
+ box(local,rib,s*1.22,1.382,c,.079,.058,w-.12,.009)
+ box(local,orange,s*1.27,1.448,c,.01,.034,w-.12)
+ // Hinge barrels along bottom rail
+ for(let j=1;j<10;j+=2){
+  let z=a+.044+j*(w-.088)/10
+  cyl(local,steel,s*1.22,1.38,z,.022,.09,'z',10)
+ }
+ bake(local)
 }
-for(let s of both){box(p,red,s*.59,2.365,L+.044,1.044,.344,.025);label(p,s<0?'BLOW':'HORN',s*.59,2.37,L+.063,.845,.196)}
-box(p,orange,0,1.539,L+.05,2.46,.076,.02)
+// Functional rear double cargo doors (hinged at outer rear corner posts x=±1.21, z=L-.048)
+t.cargoRearPivots={}
+for(let s of both){
+ const key=s<0?'L':'R'
+ const piv=t.cargoRearPivots[key]=group(rig,s*1.21,2.395,L-.048)
+ const local=group(piv,-s*1.21,-2.395,-(L-.048))
+ const z=L-.048
+ // Half-door leaf (1.18m wide)
+ box(local,red,s*.60,2.395,z,1.18,2.14,.078)
+ for(let y=1.42;y<3.45;y+=.139)box(local,rib,s*.60,y,z,1.19,.044,.124)
+ for(let x of [s*.04,s*.58,s*1.16])box(local,rib,x,2.4,z,.068,2.18,.158)
+ // Vertical locking cam bar & latch handle
+ cyl(local,steel,s*.24,2.38,z+.095,.018,1.98,'y',10)
+ box(local,iron,s*.24,1.92,z+.125,.08,.04,.045,.006)
+ // Door hinges on outer post
+ for(const y of [1.62,2.38,3.16])cyl(local,steel,s*1.22,y,z+.045,.026,.095,'y',10)
+ // BLOW / HORN painted plates on each leaf
+ box(local,red,s*.59,2.365,L+.044,1.044,.344,.025)
+ label(local,s<0?'BLOW':'HORN',s*.59,2.37,L+.063,.845,.196)
+ box(local,orange,s*.60,1.539,L+.05,1.19,.076,.02)
+ bake(local)
+}
 }else{
  // Solid subframe & rear hinge pins mounted to the rigid chassis (baked with base).
  const sub=group(p)

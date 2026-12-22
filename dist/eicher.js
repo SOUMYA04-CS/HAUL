@@ -238,18 +238,23 @@ function shell(p,t){
  box(p,paint,0,2.26,2.397,2.351,1.751,.19,.085)
  box(p,paint,0,1.916,.171,2.166,.316,.186,.032)
  const wind=pair([[1.074,3.097],[1.133,2.137],[.78,2.121]])
- const panes=[[wind,.066]]
+ const panes=[[wind,.066,false]]
+ t.doorWinSpecs={}
  for(const s of both){
   const quarter=[[.306,2.134],[.53,3.088],[.743,3.088],[.737,2.157],[.63,2.127]]
   const main=[[.775,2.182],[.781,3.088],[1.54,3.088],[1.662,3.015],[1.662,2.186]]
   const berth=[[1.796,2.169],[1.796,3.045],[2.201,3.045],[2.289,2.932],[2.289,2.225],[2.202,2.154]]
-  for(const pts of [quarter,main,berth])panes.push([flip(s,windowCoords(pts)),.05])
+  const mainCoords=flip(s,windowCoords(main))
+  t.doorWinSpecs[s<0?'L':'R']={pts:mainCoords,r:.05}
+  panes.push([flip(s,windowCoords(quarter)),.05,false])
+  panes.push([mainCoords,.05,true])
+  panes.push([flip(s,windowCoords(berth)),.05,false])
  }
- top.sheet(p,paint,pair([[sideU(2.397,3.16),3.16],[sideU(2.397,2.08),2.08]]),0,.066,.019,.005,panes)
- for(const [pts,r] of panes){
+ top.sheet(p,paint,pair([[sideU(2.397,3.16),3.16],[sideU(2.397,2.08),2.08]]),0,.066,.019,.005,panes.map(([pts,r])=>[pts,r]))
+ for(const [pts,r,isDoorWin] of panes){
   const outer=scale(pts,1.029),inner=scale(pts,.959)
   top.sheet(p,black,outer,-.004,.051,r,.002,[[inner,r]])
-  top.cover(p,glass,pts,.004,r)
+  if(!isDoorWin)top.cover(p,glass,pts,.004,r)
  }
  // Rolled roof with a transverse crown, rain gutters and pressed ribs.
  roof(p,paint)
@@ -400,21 +405,37 @@ function face(p,t){
 }
 
 function doors(p,t){
- t.mirrors=[];t.mirrorMounts=[]
+ t.mirrors=[];t.mirrorMounts=[];t.doorPivots={};t.doorWindows={}
  const mHost=p.parent||p
  for(const s of both){
+  const key=s<0?'L':'R'
   const x=s*1.182
   const seam=[[.281,2.079],[.516,3.115],[1.561,3.115],[1.697,3.051],[1.728,2.971],[1.728,1.672],[1.13,1.367],[.331,1.358],[.277,1.423],[.281,2.079]]
   path(p,reveal,seam.map(([z,y])=>[x,y,z]),.006)
+  // Door hinge barrels on the A-pillar
+  for(const hy of [1.56,1.98])cyl(p,iron,x+s*.006,hy,.285,.018,.075,'y',10)
+  // Articulated hinged door assembly (pivots outward at front seam x=s*1.182, z=0.281)
+  const dPiv=t.doorPivots[key]=group(mHost,x,1.95,.281)
+  const dBody=group(dPiv,-x,-1.95,-.281)
   const stamp=[[.366,1.607],[.366,1.904],[.423,1.967],[1.529,1.967],[1.647,1.859],[1.626,1.724],[1.082,1.507],[.459,1.507]]
-  side(p,reveal,stamp,x,.008,.006)
-  side(p,t.paint,scale(stamp,.966),x+s*.001,.011,.008)
-  side(p,orange,[[.588,1.47],[1.129,1.47],[1.056,1.418],[.588,1.418]],x,.011,.003)
-  box(p,black,x+s*.012,1.826,1.566,.036,.089,.257,.025)
-  box(p,graphite,x+s*.043,1.84,1.564,.037,.041,.252,.013)
-  cyl(p,chrome,x+s*.028,1.748,1.663,.019,.025,'x')
-  cyl(p,black,x+s*.042,1.748,1.663,.009,.009,'x')
-  label(p,'E I C H E R',x+s*.019,1.888,1.166,.361,.089,s*pi/2)
+  side(dBody,reveal,stamp,x,.008,.006)
+  side(dBody,t.paint,scale(stamp,.966),x+s*.001,.011,.008)
+  side(dBody,orange,[[.588,1.47],[1.129,1.47],[1.056,1.418],[.588,1.418]],x,.011,.003)
+  box(dBody,black,x+s*.012,1.826,1.566,.036,.089,.257,.025)
+  box(dBody,graphite,x+s*.043,1.84,1.564,.037,.041,.252,.013)
+  cyl(dBody,chrome,x+s*.028,1.748,1.663,.019,.025,'x')
+  cyl(dBody,black,x+s*.042,1.748,1.663,.009,.009,'x')
+  label(dBody,'E I C H E R',x+s*.019,1.888,1.166,.361,.089,s*pi/2)
+  // Interior door trim panel, armrest & window switch recess
+  box(dBody,graphite,x-s*.028,1.77,1.02,.038,.66,1.24,.018)
+  box(dBody,black,x-s*.068,1.88,1.08,.062,.058,.48,.014)
+  box(dBody,steel,x-s*.055,1.84,.68,.018,.045,.075,.006)
+  // Sliding main side window pane attached to door (rolls vertically down into door pocket)
+  const spec=t.doorWinSpecs?.[key]
+  if(spec){
+   const winGrp=t.doorWindows[key]=group(dBody)
+   top.cover(winGrp,t.glass,spec.pts,.004,spec.r)
+  }
   box(p,black,x,1.444,.489,.063,.087,.168,.021)
   box(p,t.flash[s],x+s*.035,1.444,.489,.034,.063,.137,.018)
   box(p,black,s*1.15,2.477,2.402,.115,.941,.129,.045)

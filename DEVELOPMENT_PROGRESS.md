@@ -12,7 +12,7 @@
 - `f70c783`: Initial WIP mechanical physics upgrade (`dist/specs.js`, `dist/brakes.js`, updated drivetrain/grip/physics/audio/UI).
 - `a6884c8`: Fixed Eicher sightline (`test-city.js:567`), manual-clutch stall RPM floor, `dirtFactor` precedence, dash switches & telemetry readouts.
 - `f001995`: Independent review fixes (independent brake circuits, emergency spring brake guard, mobile/gamepad/analog clutch, stationary gear/reverse clutch checks, neutral after stall, per-wheel diff lock, `test-phase1.js`).
-- **This revision:** Clutch disengagement threshold correction (`clutchBite <= 0.18`), individual front/rear brake circuit distribution in `grip()`, restored eight-phase roadmap (including configurable mechanical failure probability system), and completed **Phase 2 — Suspension and Vehicle Dynamics** + `test-phase2.js`.
+- `746eea5` / `6a373b3` / `007c307`: Clutch disengagement threshold correction (`clutchBite <= 0.18`), individual front/rear brake circuit distribution in `grip()`, restored eight-phase roadmap, and completed **Phase 2 — Suspension and Vehicle Dynamics** + targeted rollover, inner-wheel lift, static suspension compression, air-bellows ride-height, and suspension link attachment corrections (`test-phase2.js`, 9 tests).
 
 ---
 
@@ -67,10 +67,13 @@
   - Eicher (empty, 14.2 t): `123.1 km/h`, `0–40: 4.22 s`, `0–60: 7.89 s`, `0–80: 12.99 s`, RPM `2233`, boost `1.85 bar`.
   - Eicher (20 t load, 34.2 t): `119.2 km/h`, `0–40: 9.08 s`, `0–60: 17.73 s`, `0–80: 30.85 s`, RPM `2163`, boost `1.85 bar`.
   - Volvo (10 t load, 23.8 t): `133.0 km/h`, `0–40: 5.60 s`, `0–60: 10.56 s`, `0–80: 17.40 s`, RPM `2084`, boost `2.15 bar`.
-- `test-phase2.js`: **6/6 PASSED**:
+- `test-phase2.js`: **9/9 PASSED** (reported in previous session; static code verification confirmed in current Windows environment where `node`/`npm` is not installed):
   1. Raised tyre puncture isolation (`raisedLoss = 0.06 bar` vs `groundedLoss = 1.08 bar`).
   2. Functional suspension spring/damper telemetry & raised axle unloading.
   3. Chassis torsional twisting (`flat = 0.0000 rad` vs `twisted = 0.0028 rad`).
   4. Continuous cabin vibration at idle (`span = 0.00323 m`, zeroed on `off` including `vibP`).
   5. Physical LTR rollover (`light = 0.32`, `heavy = 0.40`, `outerFlat = 0.46`, `settledRoll = 1.23 rad`, `innerLoad = 0`, `innerLift = 0.45`; dry-tarmac extreme turn triggers rollover, cuts engine, and settles onto its side).
   6. Individual brake circuit dynamics in `grip()` (`pFail yawRate = 0.0585` vs `sFail yawRate = 0.0502`).
+  7. Rollover survives `place()` / `pose()`, progressive sliding speed decay, restart blocked while rolled, and inner-wheel lift under lateral load.
+  8. Mass-dependent static suspension compression (`staticFrontSag` / `staticRearSag` with air-bellows ride-height compensation and preserved overload lock).
+  9. Suspension links (`axleRef`, `sBot`, leaf springs, shackles, shock absorbers) track live animated wheel pivots in `updateEicherExterior()`.

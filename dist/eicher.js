@@ -511,6 +511,15 @@ function doors(p,t){
   box(wideM,nickel,0,0,.074,.212,.186,.016,.008)
   addMirror(t,wideM,s,'wide',.204,.178,.086)
   {const m=t.mirrors[t.mirrors.length-1];t.mirrorMounts.push({key:(s<0?'l':'r')+'w',mount:wideM,baseRx:.08,baseRy:angle,mirror:m,baseTarget:m.target.clone()})}
+  // Compact curved kerb mirror attached directly to the top rail of the swinging door frame.
+  const kz=1.15
+  box(dBody,black,x,3.092,kz,.075,.046,.078,.014)
+  line(dBody,black,[x,3.095,kz],[s*1.29,3.112,kz],.012)
+  line(dBody,black,[s*1.29,3.112,kz],[s*1.29,3.065,kz],.011)
+  const kerbM=group(dBody,s*1.28,3.048,kz)
+  kerbM.rotation.set(.42,-s*(s>0?.86:1.05),0,'YXZ')
+  box(kerbM,black,0,0,0,.156,.086,.05,.024)
+  addMirror(t,kerbM,s,'kerb',.136,.066,.028)
  }
 }
 export function eicherCab(t,p){

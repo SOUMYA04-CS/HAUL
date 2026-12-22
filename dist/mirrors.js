@@ -41,23 +41,17 @@ export function addMirror(t,mount,s,kind,width,height,z){
 }
 
 export function auxiliaryMirrors(t,skin){
- for(const s of both){
-  // Roof rail and short stalk put the kerb lens well above and aft of the main mirror stack.
-  const isEicher=!t.v
-  const z=isEicher?(s>0?1.15:1.22):(s>0?.961:1.035)
-  const width=isEicher?(s>0?.19:.24):(s>0?.17:.328)
-  const height=isEicher?.118:.16
-  const rail=isEicher?3.145:2.989
-  const outX=isEicher?1.37:1.496
-  const dropY=isEicher?3.04:2.78
-  const podY=isEicher?2.99:2.742
-  box(skin,black,s*1.185,rail,z,.11,.085,.12,.024)
-  line(skin,black,[s*1.20,rail+.003,z],[s*outX,rail-.012,z],.019)
-  line(skin,black,[s*outX,rail-.006,z],[s*outX,dropY,z],.017)
-  const mount=group(skin,s*(outX-.015),podY,z)
-  mount.rotation.set(isEicher?.36:.22,-s*(s>0?.82:1.15),0,'YXZ')
-  box(mount,black,0,0,0,width,height,.068,.026)
-  addMirror(t,mount,s,'kerb',width-.024,height-.024,.037)
+ if(t.v)for(const s of both){
+  // Roof rail and short stalk put the kerb lens behind the main mirror stack.
+  const z=s>0?.961:1.035
+  const width=s>0?.17:.328,rail=2.989
+  box(skin,black,s*1.19,rail,z,.127,.123,.142,.027)
+  line(skin,black,[s*1.21,rail+.003,z],[s*1.496,rail-.019,z],.023)
+  line(skin,black,[s*1.496,rail-.009,z],[s*1.496,2.78,z],.021)
+  const mount=group(skin,s*1.48,2.742,z)
+  mount.rotation.set(.22,-s*(s>0?.82:1.15),0,'YXZ')
+  box(mount,black,0,0,0,width,.16,.079,.028)
+  addMirror(t,mount,s,'kerb',width-.027,.132,.043)
  }
  if(!t.v){
   // Keep the cross-view mirror clear of the Eicher’s right A-pillar.

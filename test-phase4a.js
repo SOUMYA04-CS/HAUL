@@ -7,7 +7,7 @@ import {updateElectrical} from './dist/electrical.js'
 import {
  FAILURE_IDS,getFailure,isFailureActive,getFailureSeverity,getActiveFailures,
  setFailureEnabled,setFailureProbability,configureFailure,
- activateFailure,activateDiagnosticFailure,repairFailure,clearDiagnosticFailures
+ activateFailure,activateDiagnosticFailure,repairFailure,clearDiagnosticFailures,exitDiagnosticMode
 } from './dist/failures.js'
 import {
  CONDITION_SAVE_VERSION,storageKeyFor,
@@ -424,6 +424,215 @@ function makeMemoryStorage(){
   assert.equal(getFailure(e,id).enabled,true)
  }
  console.log('11. Backward compatibility with Phase 3B (v1) saves passed')
+}
+
+
+// 12. Diagnostic condition isolation: snapshot, pre-existing ordinary faults & clean save after exit (Eicher + Volvo)
+{
+ for(const isVolvo of [false,true]){
+  const store=makeMemoryStorage()
+  const saver=createConditionSaver(5,store)
+  const t=model(isVolvo)
+
+  // Establish rich persistent condition + pre-existing ordinary coolantLeak + config
+  t.ignition='running';t.gear=0;t.rpm=1400;t.temp=88;t.oilTemp=91
+  t.fuel=135;t.coolant=27;t.oil=18.5;t.oilQuality=78;t.batCharge=71;t.batHealth=92
+  t.engineWear=0.09;t.clutchWear=0.04;t.gearboxWear=0.02;t.brakeWear=83;t.tyreWear=86
+  t.operatingHours=7.4;t.odometerKm=215;t.kmSinceService=215;t.hoursSinceService=7.4
+  t.kmSinceOilService=85;t.hoursSinceOilService=2.8
+  configureFailure(t,'starterFailure',{enabled:false,probability:18})
+  assert.equal(activateFailure(t,'coolantLeak',{severity:0.35}),true)
+  updateElectrical(t,0)
+  const expectedBatAh=t.batAh
+
+  // 12a. Activate diagnostic fault of the SAME type (coolantLeak) + additional diagnostic faults, run simulation
+  assert.equal(activateDiagnosticFailure(t,'coolantLeak',0.95),true)
+  assert.equal(activateDiagnosticFailure(t,'oilLeak',0.85),true)
+  assert.equal(activateDiagnosticFailure(t,'alternatorFailure',1.0),true)
+  assert.equal(getFailureSeverity(t,'coolantLeak'),0.95)
+  stepInstruments(t,45,15,1600,0.7)
+  assert.ok(t.coolant<20,'Diagnostic coolantLeak must drain coolant during testing')
+  assert.ok(t.oil<14,'Diagnostic oilLeak must drain oil during testing')
+  assert.ok(t.fuel<135,'Diagnostic run burns fuel temporarily')
+  assert.ok(t.operatingHours>7.4&&t.odometerKm>215,'Diagnostic run increments runtime counters temporarily')
+  assert.equal(saveVehicleCondition(t,store),false,'Saving must remain blocked during diagnostic fault testing')
+  assert.equal(saver.flush(t),false)
+
+  // Clearing diagnostic faults must restore exact persistent condition AND pre-existing ordinary coolantLeak
+  assert.equal(clearDiagnosticFailures(t),true)
+  assert.equal(t.fuel,135,'clearDiagnosticFailures must restore original fuel')
+  assert.equal(t.coolant,27,'clearDiagnosticFailures must restore original coolant')
+  assert.equal(t.oil,18.5,'clearDiagnosticFailures must restore original oil')
+  assert.equal(t.oilQuality,78)
+  assert.ok(Math.abs(t.batCharge-71)<1e-6,'clearDiagnosticFailures must restore original battery SoC')
+  assert.ok(Math.abs(t.batAh-expectedBatAh)<1e-6)
+  assert.equal(t.batHealth,92)
+  assert.equal(t.engineWear,0.09,'clearDiagnosticFailures must undo diagnostic engine wear')
+  assert.equal(t.clutchWear,0.04)
+  assert.equal(t.gearboxWear,0.02)
+  assert.equal(t.brakeWear,83)
+  assert.equal(t.tyreWear,86)
+  assert.equal(t.operatingHours,7.4,'clearDiagnosticFailures must restore original operatingHours')
+  assert.equal(t.odometerKm,215,'clearDiagnosticFailures must restore original odometerKm')
+  assert.equal(t.kmSinceService,215)
+  assert.equal(t.hoursSinceService,7.4)
+  assert.equal(t.kmSinceOilService,85)
+  assert.equal(t.hoursSinceOilService,2.8)
+  assert.equal(t.temp,88,'clearDiagnosticFailures must restore pre-diagnostic runtime coolant temperature')
+  assert.equal(isFailureActive(t,'coolantLeak'),true,'Pre-existing ordinary coolantLeak must NOT be destroyed')
+  assert.equal(getFailure(t,'coolantLeak').diagnostic,false)
+  assert.equal(getFailureSeverity(t,'coolantLeak'),0.35,'Pre-existing ordinary coolantLeak severity must be restored')
+  assert.equal(isFailureActive(t,'oilLeak'),false)
+  assert.equal(isFailureActive(t,'alternatorFailure'),false)
+  assert.equal(t.altFault,false)
+  assert.equal(getFailure(t,'starterFailure').enabled,false)
+  assert.equal(getFailure(t,'starterFailure').probability,18)
+
+  // Subsequent save after exiting diagnostic testing succeeds and contains ZERO diagnostic damage
+  assert.equal(saveVehicleCondition(t,store),true,'Saving must succeed after clearing diagnostic faults')
+  const afterClear=model(isVolvo)
+  assert.equal(loadVehicleCondition(afterClear,store).restored,true)
+  assert.equal(afterClear.fuel,135)
+  assert.equal(afterClear.coolant,27)
+  assert.equal(afterClear.oil,18.5)
+  assert.ok(Math.abs(afterClear.batCharge-71)<1e-6)
+  assert.equal(afterClear.engineWear,0.09)
+  assert.equal(afterClear.operatingHours,7.4)
+  assert.equal(afterClear.odometerKm,215)
+  assert.deepEqual(getActiveFailures(afterClear),['coolantLeak'])
+  assert.equal(getFailureSeverity(afterClear,'coolantLeak'),0.35)
+
+  // 12b. Ordinary reset while diagnostic faults are active also restores pre-diagnostic condition & ordinary faults
+  assert.equal(activateDiagnosticFailure(t,'coolantLeak',0.95),true)
+  assert.equal(activateDiagnosticFailure(t,'batteryDeterioration',0.8),true)
+  stepInstruments(t,35,15,1600,0.7)
+  assert.ok(t.coolant<22)
+  resetVehicle(t,'ordinary')
+  assert.equal(t.fuel,135)
+  assert.equal(t.coolant,27,'Ordinary reset after diagnostic fault must restore original coolant')
+  assert.equal(t.oil,18.5)
+  assert.ok(Math.abs(t.batCharge-71)<1e-6)
+  assert.equal(t.engineWear,0.09)
+  assert.equal(t.operatingHours,7.4)
+  assert.equal(t.odometerKm,215)
+  assert.deepEqual(getActiveFailures(t),['coolantLeak'])
+  assert.equal(getFailureSeverity(t,'coolantLeak'),0.35)
+  assert.equal(isFailureActive(t,'batteryDeterioration'),false)
+
+  // 12c. Diagnostic reset -> mutate -> exitDiagnosticMode() restores pre-diagnostic condition & allows clean save
+  resetVehicle(t,'diagnostic')
+  assert.equal(t.diagnosticMode,true)
+  activateFailure(t,'oilLeak',{severity:1.0})
+  stepInstruments(t,30,15,1600,0.7)
+  assert.equal(saveVehicleCondition(t,store),false)
+  assert.equal(exitDiagnosticMode(t),true)
+  assert.equal(t.diagnosticMode,false)
+  assert.equal(t.coolant,27)
+  assert.equal(t.oil,18.5)
+  assert.equal(t.engineWear,0.09)
+  assert.deepEqual(getActiveFailures(t),['coolantLeak'])
+  assert.equal(getFailureSeverity(t,'coolantLeak'),0.35)
+  assert.equal(saver.flush(t),true,'Throttled saver must save cleanly after exitDiagnosticMode()')
+  const afterExit=model(isVolvo)
+  assert.equal(loadVehicleCondition(afterExit,store).restored,true)
+  assert.equal(afterExit.coolant,27)
+  assert.equal(afterExit.oil,18.5)
+  assert.equal(afterExit.engineWear,0.09)
+  assert.equal(afterExit.operatingHours,7.4)
+  assert.equal(afterExit.odometerKm,215)
+  assert.deepEqual(getActiveFailures(afterExit),['coolantLeak'])
+  assert.equal(getFailureSeverity(afterExit,'coolantLeak'),0.35)
+ }
+ console.log('12. Diagnostic condition isolation, ordinary-fault preservation & clean post-exit saves passed (Eicher + Volvo)')
+}
+
+// 13. Alternator severity transitions (full -> partial -> full -> partial -> repair) & legacy altFault preservation
+{
+ for(const isVolvo of [false,true]){
+  const ref=model(isVolvo),t=model(isVolvo)
+  for(const u of [ref,t]){
+   u.ignition='running';u.gear=0;u.rpm=1600;u.batCharge=55;u.headlights=true
+  }
+  updateElectrical(ref,DT)
+  const healthyMax=ref.altMaxAvail
+  assert.ok(healthyMax>50)
+
+  // Full failure sets altFault=true and stops charging
+  assert.equal(activateFailure(t,'alternatorFailure',{severity:1.0}),true)
+  assert.equal(t.altFault,true)
+  updateElectrical(t,DT)
+  assert.equal(t.altMaxAvail,0)
+  assert.equal(t.altAmps,0)
+  assert.equal(t.alternator,false)
+
+  // Transition active alternatorFailure from full (1.0) to partial (0.5): must clear stale altFault & resume reduced charging
+  assert.equal(activateFailure(t,'alternatorFailure',{severity:0.5}),true)
+  assert.equal(t.altFault,false,'Transitioning alternatorFailure from full to partial must clear stale altFault')
+  updateElectrical(t,DT)
+  assert.equal(t.alternator,true,'Partial alternator failure must resume charging')
+  assert.ok(Math.abs(t.altMaxAvail-healthyMax*0.5)<0.5,`Partial (0.5) altMaxAvail (${t.altMaxAvail.toFixed(1)}) must be ~50% of healthy (${healthyMax.toFixed(1)})`)
+  assert.ok(t.altAmps>t.accessoryAmps,'Partial (0.5) alternator must carry headlights and recharge 55% pack')
+  const socBefore=t.batCharge
+  stepInstruments(t,4,0,1600,0.1)
+  assert.ok(t.batCharge>socBefore,'Reduced charging under partial alternator failure must replenish battery SoC')
+
+  // Transition back to full (0.98) then to partial (0.3)
+  assert.equal(activateFailure(t,'alternatorFailure',{severity:0.98}),true)
+  assert.equal(t.altFault,true)
+  updateElectrical(t,DT)
+  assert.equal(t.altAmps,0)
+  assert.equal(activateFailure(t,'alternatorFailure',{severity:0.3}),true)
+  assert.equal(t.altFault,false)
+  updateElectrical(t,DT)
+  assert.ok(Math.abs(t.altMaxAvail-healthyMax*0.7)<0.5,'Partial (0.3) failure must deliver ~70% alternator capacity')
+
+  // Save/reload at full failure -> transition to partial must also clear altFault cleanly
+  const store=makeMemoryStorage()
+  assert.equal(activateFailure(t,'alternatorFailure',{severity:1.0}),true)
+  assert.equal(saveVehicleCondition(t,store),true)
+  const reloaded=model(isVolvo)
+  assert.equal(loadVehicleCondition(reloaded,store).restored,true)
+  reloaded.ignition='running';reloaded.gear=0;reloaded.rpm=1600;reloaded.batCharge=55;reloaded.headlights=true
+  updateElectrical(reloaded,DT)
+  assert.equal(reloaded.altFault,true)
+  assert.equal(reloaded.altAmps,0)
+  assert.equal(activateFailure(reloaded,'alternatorFailure',{severity:0.5}),true)
+  assert.equal(reloaded.altFault,false,'Reloaded full alternatorFailure transitioning to partial must clear altFault')
+  updateElectrical(reloaded,DT)
+  assert.equal(reloaded.alternator,true)
+  assert.ok(Math.abs(reloaded.altMaxAvail-healthyMax*0.5)<0.5)
+
+  // Independent repair restores 100% output without touching unrelated failures
+  activateFailure(reloaded,'coolantLeak',{severity:0.5})
+  repairFailure(reloaded,'alternatorFailure')
+  assert.equal(reloaded.altFault,false)
+  assert.equal(reloaded.altHealth,1)
+  assert.equal(isFailureActive(reloaded,'coolantLeak'),true,'Repairing alternator must not clear unrelated coolantLeak')
+  updateElectrical(reloaded,DT)
+  assert.ok(Math.abs(reloaded.altMaxAvail-healthyMax)<0.5)
+
+  // Legacy direct t.altFault=true preservation & independent repair
+  const legacy=model(isVolvo)
+  legacy.ignition='running';legacy.gear=0;legacy.rpm=1600;legacy.batCharge=55;legacy.headlights=true
+  legacy.altFault=true
+  updateElectrical(legacy,DT)
+  assert.equal(legacy.altAmps,0,'Legacy altFault=true must stop charging')
+  assert.equal(legacy.alternator,false)
+  activateFailure(legacy,'coolantLeak',{severity:0.5})
+  repairFailure(legacy,'coolantLeak')
+  assert.equal(legacy.altFault,true,'Repairing unrelated failure must preserve legacy altFault')
+  const legStore=makeMemoryStorage()
+  assert.equal(saveVehicleCondition(legacy,legStore),true)
+  const legReload=model(isVolvo)
+  assert.equal(loadVehicleCondition(legReload,legStore).restored,true)
+  assert.equal(legReload.altFault,true,'Saving and reloading must preserve legacy altFault')
+  repairFailure(legReload,'alternatorFailure')
+  assert.equal(legReload.altFault,false,'Independent alternator repair must clear legacy altFault')
+  legReload.ignition='running';legReload.gear=0;legReload.rpm=1600;legReload.batCharge=55
+  updateElectrical(legReload,DT)
+  assert.equal(legReload.alternator,true)
+ }
+ console.log('13. Alternator severity transitions & legacy altFault preservation passed (Eicher + Volvo)')
 }
 
 console.log('All Phase 4 Checkpoint A mechanical failure tests passed!')

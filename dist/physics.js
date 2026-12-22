@@ -6,6 +6,7 @@ import {suspend} from './course.js'
 import {crankRate} from './electrical.js'
 import {getSpec} from './specs.js'
 import {extractVehicleCondition,applyVehicleCondition} from './storage.js'
+import {captureDiagnosticSnapshot,hasDiagnosticFailure} from './failures.js'
 // SI units. Origin is the centre of the rear group. The two axle groups
 // share vertical load via a pitch DOF. Cab mounts respond independently.
 export const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
@@ -262,17 +263,25 @@ else if(gas>.04&&brake<.01)t.record=null
 // Distinguish ordinary gameplay resets (preserving persistent wear/fluids/damage) from clean diagnostic test resets.
 export function resetVehicle(t,mode='ordinary',setup={}){
  if(mode==='diagnostic'){
+  captureDiagnosticSnapshot(t)
+  const preCond=t._preDiagnosticCondition
+  const preRt=t._preDiagnosticRuntime
   Object.assign(t,reset(t.v,setup))
   resetBrakes(t)
+  t._preDiagnosticCondition=preCond
+  t._preDiagnosticRuntime=preRt
   t.diagnosticMode=true
   return t
  }
- const snap=extractVehicleCondition(t)
- const wasEmpty=t.ignition==='empty'||t.fuel<=0
+ const fromDiag=!!(t._preDiagnosticCondition||t.diagnosticMode||hasDiagnosticFailure(t))
+ const snap=t._preDiagnosticCondition||extractVehicleCondition(t)
+ const wasEmpty=!fromDiag&&(t.ignition==='empty'||t.fuel<=0)
  Object.assign(t,reset(t.v,setup))
+ t._preDiagnosticCondition=null
+ t._preDiagnosticRuntime=null
+ t.diagnosticMode=false
  applyVehicleCondition(t,snap)
  if(wasEmpty&&setup.refuelOnEmpty)t.fuel=Math.max(t.fuel,30)
- t.diagnosticMode=false
  return t
 }
 export function start(t,km){

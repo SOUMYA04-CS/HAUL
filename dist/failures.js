@@ -1,5 +1,6 @@
 // Lightweight, extensible mechanical failure manager (Phase 4, Checkpoint A).
 // Probability settings are configuration-only in Checkpoint 4A (random scheduling starts in Phase 5).
+import {extractVehicleCondition,applyVehicleCondition} from './storage.js'
 
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
 const finite=(v,fallback)=>typeof v==='number'&&Number.isFinite(v)?v:fallback
@@ -100,6 +101,45 @@ export function hasDiagnosticFailure(t){
  return FAILURE_IDS.some(id=>!!(t.failures[id]?.active&&t.failures[id]?.diagnostic))
 }
 
+const RUNTIME_SNAPSHOT_KEYS=[
+ 'temp','thermostatOpen','coolingFan','overheating','criticalOverheat','thermalDerate',
+ 'oilTemp','oilBar','oilViscosity','coldOilDrag','oilLow','lubeDerate','engineRunTime',
+ 'starterTemp','starterOverheated','starterState','starterClickTimer','starterCrankTime','starterFailed',
+ 'brakeTemp','clutchTemp'
+]
+
+export function captureDiagnosticSnapshot(t){
+ if(!t||t._preDiagnosticCondition)return false
+ t._preDiagnosticCondition=extractVehicleCondition(t)
+ const rt={}
+ for(const k of RUNTIME_SNAPSHOT_KEYS){
+  if(k in t)rt[k]=t[k]
+ }
+ t._preDiagnosticRuntime=rt
+ return true
+}
+
+export function restoreDiagnosticSnapshot(t,{restoreRuntime=true,clearMode=true}={}){
+ if(!t)return false
+ const cond=t._preDiagnosticCondition
+ const rt=t._preDiagnosticRuntime
+ t._preDiagnosticCondition=null
+ t._preDiagnosticRuntime=null
+ if(clearMode)t.diagnosticMode=false
+ if(!cond)return false
+ if(restoreRuntime&&rt){
+  for(const k of RUNTIME_SNAPSHOT_KEYS){
+   if(k in rt)t[k]=rt[k]
+  }
+ }
+ applyVehicleCondition(t,cond)
+ return true
+}
+
+export function isDiagnosticActive(t){
+ return !!(t&&(t.diagnosticMode||t._preDiagnosticCondition||hasDiagnosticFailure(t)))
+}
+
 export function setFailureEnabled(t,id,enabled){
  const f=getFailure(t,id)
  if(!f)return false
@@ -128,8 +168,14 @@ export function configureFailure(t,id,cfg={}){
 // Sync immediate component flags when a failure activates or restores (without touching unrelated components).
 function syncFailureSideEffects(t,id,f){
  if(id==='alternatorFailure'){
-  if(f.active&&f.severity>=.95)t.altFault=true
-  else if(!f.active){t.altFault=false;t.altHealth=1}
+  if(f.active&&f.severity>=.95){
+   if(!t.altFault)t._altFaultByFailure=true
+   t.altFault=true
+  }else if(f.active){
+   if(t._altFaultByFailure){t.altFault=false;t._altFaultByFailure=false}
+  }else if(t._altFaultByFailure){
+   t.altFault=false;t._altFaultByFailure=false
+  }
  }else if(id==='starterFailure'){
   if(f.active&&t.ignition==='off')t.starterState='failed'
   else if(!f.active&&t.starterState==='failed'){
@@ -149,6 +195,7 @@ export function activateFailure(t,id,opts={}){
  const diagnostic=!!o.diagnostic
  const force=!!o.force
  if(!f.enabled&&!diagnostic&&!force)return false
+ if(diagnostic)captureDiagnosticSnapshot(t)
  const sev=def.supportsSeverity
   ?clamp(finite(o.severity,def.defaultSeverity),.05,1)
   :1
@@ -168,6 +215,7 @@ export function activateDiagnosticFailure(t,id,severity){
 export function repairFailure(t,id){
  const f=getFailure(t,id)
  if(!f)return false
+ const wasDiagnostic=!!f.diagnostic
  f.active=false
  f.severity=0
  f.diagnostic=false
@@ -179,10 +227,14 @@ export function repairFailure(t,id){
   }
  }else if(id==='alternatorFailure'){
   t.altFault=false
+  t._altFaultByFailure=false
   t.altHealth=1
  }else if(id==='starterFailure'){
   if(t.starterState==='failed')t.starterState=t.starterOverheated?'overheated':'idle'
   if(typeof t.starterFailed==='string'&&/failed/i.test(t.starterFailed))t.starterFailed=''
+ }
+ if(wasDiagnostic&&!t.diagnosticMode&&t._preDiagnosticCondition&&!hasDiagnosticFailure(t)){
+  restoreDiagnosticSnapshot(t,{restoreRuntime:true,clearMode:false})
  }
  return true
 }
@@ -192,11 +244,32 @@ export function repairAllFailures(t){
  for(const id of FAILURE_IDS)repairFailure(t,id)
 }
 
-export function clearDiagnosticFailures(t){
- if(!t?.failures)return
- for(const id of FAILURE_IDS){
-  if(t.failures[id]?.diagnostic)repairFailure(t,id)
+// Exit diagnostic testing cleanly, restoring the captured pre-diagnostic condition and ordinary faults.
+export function exitDiagnosticMode(t){
+ if(!t)return false
+ if(t._preDiagnosticCondition){
+  return restoreDiagnosticSnapshot(t,{restoreRuntime:true,clearMode:true})
  }
+ t.diagnosticMode=false
+ if(t.failures){
+  for(const id of FAILURE_IDS){
+   if(t.failures[id]?.diagnostic)repairFailure(t,id)
+  }
+ }
+ return false
+}
+
+export function clearDiagnosticFailures(t){
+ if(!t)return false
+ if(t._preDiagnosticCondition){
+  return restoreDiagnosticSnapshot(t,{restoreRuntime:true,clearMode:true})
+ }
+ if(!t.failures)return false
+ let cleared=false
+ for(const id of FAILURE_IDS){
+  if(t.failures[id]?.diagnostic){repairFailure(t,id);cleared=true}
+ }
+ return cleared
 }
 
 // Extract serializable failure configurations and non-diagnostic active faults.
@@ -219,10 +292,14 @@ export function extractFailureState(t){
 // Restore failure configurations & active faults cleanly (missing fields default to healthy Phase 3B baseline).
 export function applyFailureState(t,raw){
  const map=ensureFailures(t)
+ if(t._altFaultByFailure){t.altFault=false;t._altFaultByFailure=false}
  for(const id of FAILURE_IDS){
   map[id]=defaultEntry()
  }
- if(!raw||typeof raw!=='object'||Array.isArray(raw))return false
+ if(!raw||typeof raw!=='object'||Array.isArray(raw)){
+  if(t.starterState==='failed')t.starterState=t.starterOverheated?'overheated':'idle'
+  return false
+ }
  for(const id of FAILURE_IDS){
   const src=raw[id]
   if(!src||typeof src!=='object'||Array.isArray(src))continue

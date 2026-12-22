@@ -209,9 +209,8 @@ $('view').textContent=['Orbit','Chase near','Cockpit'][n];document.body.classLis
 }
 function resetPose(t,keepSetup=false,resetMode='ordinary'){
  const setup=keepSetup?{payload:t.payload,lift:t.lift,liftGoal:t.liftGoal,liftAir:t.liftAir}:{}
- if(resetMode==='ordinary'&&t.diagnosticMode){
-  if(t._preDiagnosticCondition){applyVehicleCondition(t,t._preDiagnosticCondition);t._preDiagnosticCondition=null}
-  else loadVehicleCondition(t)
+ if(resetMode==='ordinary'&&t.diagnosticMode&&!t._preDiagnosticCondition){
+  loadVehicleCondition(t)
  }
  if(resetMode==='ordinary')setup.refuelOnEmpty=t.ignition==='empty'
  resetVehicle(t,resetMode,setup)
@@ -465,7 +464,7 @@ if(axleOverloaded(truck)){closePanel();return}
 let km=Number(btn.textContent)
 skids.clear();tyreTracks.clear()
 if(mode!=='flat')choose('flat',scene,renderer.gpu)
-for(let t of trucks){if(!t.diagnosticMode){t._preDiagnosticCondition=extractVehicleCondition(t);conditionSaver.flush(t)}}
+for(let t of trucks){if(!t.diagnosticMode&&!t._preDiagnosticCondition){t._preDiagnosticCondition=extractVehicleCondition(t);conditionSaver.flush(t)}}
 trucks.forEach(t=>resetPose(t,t===truck,'diagnostic'))
 if(focus)setMode(0)
 start(truck,km);truck.diagnosticMode=true;truck.lever.reset();truck.z=-55;wide=false;dirty=true

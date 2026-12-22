@@ -98,7 +98,7 @@ export function coolStarterState(t){
 
 // Full workshop electrical maintenance (restores battery health, alternator, charge & starter).
 export function serviceElectricalState(t){
- t.batHealth=100;t.altHealth=1;t.altFault=false
+ t.batHealth=100;t.altHealth=1;t.altFault=false;t._altFaultByFailure=false
  chargeBatteriesState(t)
  coolStarterState(t)
 }
@@ -213,6 +213,13 @@ export function updateElectrical(t,dt){
 
  // 3. Alternator RPM-dependent output & voltage regulator
  const altFailSev=getFailureSeverity(t,'alternatorFailure')
+ if(altFailSev>=.95){
+  if(!t.altFault)t._altFaultByFailure=true
+  t.altFault=true
+ }else if(t._altFaultByFailure){
+  t.altFault=false
+  t._altFaultByFailure=false
+ }
  const altFailMult=altFailSev>=.95?0:clamp(1-altFailSev,0,1)
  const altHealth=t.altFault?0:clamp((t.altHealth??1)*altFailMult,0,1)
  const rpm=t.rpm||0

@@ -360,16 +360,20 @@ function face(p,t){
  const nrm=new T.Vector3(0,.228,-1).normalize()
  for(const s of both){
   const x=.497*s
-  box(p,black,x,2.043,-.001,.143,.056,.072,.017)
-  box(p,graphite,x,2.049,-.032,.114,.044,.027,.009)
-  const a=x+.248
-  cyl(p,black,a,2.071,.002,.029,.08,'z')
-  const wp=group(mHost,a,2.071,-.033)
-  const rel=pt=>[pt[0]-a,pt[1]-2.071,pt[2]+.033]
-  path(wp,black,[[0,0,0],rel([a-.07,2.105,-.037]),rel(top.point(x-.023,2.209,-.069))],.011)
-  const blade=(u,d)=>rel(top.point(x+u,2.203-u*.041,d))
-  line(wp,black,blade(-.437,-.028),blade(.437,-.028),.011)
-  path(wp,graphite,[blade(-.342,-.036),blade(-.191,-.059),blade(.172,-.059),blade(.342,-.036)],.009)
+  // Recessed cowl step/handhold pocket & tubular grab handle around the wipers
+  box(p,black,x,2.043,-.001,.156,.058,.072,.017)
+  box(p,graphite,x,2.049,-.032,.126,.044,.027,.009)
+  path(p,black,[[x-.072,2.043,-.022],[x-.056,2.043,-.054],[x+.056,2.043,-.054],[x+.072,2.043,-.022]],.01)
+  for(const end of [-1,1])cyl(p,iron,x+end*.072,2.043,-.024,.014,.012,'z',12)
+  // Tandem RHD wipers: pivots at bottom-right of each sweep zone so blades stay 100% on the glass
+  const a=s<0?-.06:.86
+  cyl(p,black,a,2.078,.002,.028,.075,'z')
+  const wp=group(mHost,a,2.078,-.033)
+  const rel=pt=>[pt[0]-a,pt[1]-2.078,pt[2]+.033]
+  path(wp,black,[[0,0,0],rel([a-.09,2.142,-.038]),rel(top.point(a-.41,2.156,-.048))],.01)
+  const blade=(u,d)=>rel(top.point(a+u,2.156,-.026+d))
+  line(wp,black,blade(-.76,0),blade(-.06,0),.01)
+  path(wp,graphite,[blade(-.68,-.01),blade(-.48,-.028),blade(-.22,-.028),blade(-.10,-.01)],.008)
   t.eicherWipers.push({pivot:wp,normal:nrm})
  }
  // Windshield washer nozzles & spray jets on the cowl.

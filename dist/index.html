@@ -86,7 +86,7 @@
 <div id="slide" hidden></div>
 <section id="touch"><div id="steerWrap"><div id="steerPad" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span class="steerArrow">◀</span><i id="steerThumb"></i><span class="steerArrow">▶</span></div></div><div><button id="direction">R</button><button data-code="KeyS" class="br">Brake</button><button data-code="KeyW" class="go">Drive</button></div></section>
 <div id="turn" hidden><b id="radius"></b> radius <i></i><b id="sideG"></b> lateral</div>
-<button id="cabBtn" class="dark" hidden title="Eicher interior controls">Cab</button>
+<button id="cabBtn" class="dark" hidden title="Adjust seat, steering column, mirrors &amp; cab switches">Seat · Mirrors</button>
 <aside id="cabPanel" hidden>
 <div class="heading">Eicher interior<button class="close" aria-label="Close interior controls"><svg><use href="#cross"/></svg></button></div>
 <div class="cabGrid">
@@ -124,4 +124,4 @@
 </dialog>
 <div id="loading">Preparing trucks…</div>
 <script>function fail(msg){let el=document.getElementById('loading');el.hidden=false;el.textContent='Unable to load the test pad. '+msg}window.onerror=(msg,url,n)=>fail(msg+' ('+n+')');window.onunhandledrejection=e=>fail(e.reason?.message||'Reload to try again.')</script>
-<script type="module" src="./main.js?v=21"></script></body></html>
+<script type="module" src="./main.js?v=22"></script></body></html>

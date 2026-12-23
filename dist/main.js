@@ -1,7 +1,7 @@
 import {fuelText,temperature,refuelTruck,chargeBatteries,refillCoolant,replaceEngineOil,getMaintenanceStatus,serviceTruck,punctureTyre,repairTyres} from './telemetry.js'
 import {extractVehicleCondition,applyVehicleCondition,loadVehicleCondition,createConditionSaver} from './storage.js'
 import {mountFailureSettings} from './failure-settings.js'
-import {activateFailure,repairFailure,isFailureActive,exitDiagnosticMode,isDiagnosticActive} from './failures.js'
+import {FAILURE_DEFS,activateFailure,repairFailure,isFailureActive,exitDiagnosticMode,isDiagnosticActive} from './failures.js'
 import {buildFluidVisuals,updateFluidVisuals,startTruckWash,clearFluidParticles} from './fluids.js'
 import {advanceTipper,resetTipper,maxTip} from './tipper.js'
 import {createMirrorRenderer} from './mirrors.js'
@@ -219,7 +219,7 @@ function resetPose(t,keepSetup=false,resetMode='ordinary'){
  }
  if(resetMode==='ordinary')setup.refuelOnEmpty=t.ignition==='empty'
  resetVehicle(t,resetMode,setup)
- t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0
+ t.result=null;t.auto=0;t.stop=false;t.mud=0;t.trackDist=0;t._autoFailureEvents=[]
  if(t.updateTipper)resetTipper(t)
  t.lever.reset();for(let m of t.mirrors)m.tex.visible=false
  applyEicherMirrors(t);updateEicherInterior(t,1,performance.now())
@@ -1029,6 +1029,14 @@ const wasUnsupported=!t.v&&(t.lift||0)<=.02&&(t.liftAir??8.5)<1.5
 const wasLowAirLock=!t.v&&t.payload>=t.liftThreshold&&(t.liftAir??8.5)<1.5
 const wasWashing=(t.fluidState?.washRemaining||0)>0
 advance(t,control,dt)
+if(t._autoFailureEvents?.length){
+ const evs=t._autoFailureEvents.splice(0)
+ conditionSaver.flush(t)
+ const last=evs[evs.length-1]
+ const def=FAILURE_DEFS[last.id]
+ notice('Mechanical failure: '+(def?.label||last.id))
+ dirty=true
+}
 if(wasWashing&&!(t.fluidState?.washRemaining>0)){
  applyTyreDirt(t)
  conditionSaver.flush(t)
@@ -1056,7 +1064,7 @@ if(warning){notice(warning);job.hit()}
 tyreTracks.update(t,mode)
 if(mode==='town')job.update(t,dt);else job.cancel('Job cancelled: left Burdwan')
 if(mode==='town'&&$('destination').value==='garage'&&!t.guided&&t.z<=0)$('destination').value='45'
-if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt)
+if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt,{skipFailureSchedule:true})
  for(let u of trucks){
   u.lever.update(dt)
   updateEicherInterior(u,dt,performance.now())

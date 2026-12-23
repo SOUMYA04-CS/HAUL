@@ -323,19 +323,21 @@ function createMockDocument(){
  console.log('6. Diagnostic isolation & post-exit configuration editing passed')
 }
 
-// 7. No automatic failure activation even at 100% probability across all failures (Eicher + Volvo)
+// 7. Zero-probability & disabled-failure isolation across all failures (Eicher + Volvo)
 {
  for(const isVolvo of [false,true]){
   const t=model(isVolvo)
   assert.equal(enableAllFailures(t),true)
-  for(const id of getSupportedFailureIds(isVolvo)){
-   assert.equal(setTruckFailureProbability(t,id,100),true)
-  }
+  assert.equal(zeroAllFailureProbabilities(t),true)
   t.ignition='running';t.gear=5;t.speed=15;t.rpm=1550
   stepPhysics(t,{gas:0.6,brake:0,steer:0},5)
-  assert.deepEqual(getActiveFailures(t),[],`${isVolvo?'Volvo':'Eicher'} must NOT automatically activate any failure at 100% probability in Phase 4C`)
+  assert.deepEqual(getActiveFailures(t),[],`${isVolvo?'Volvo':'Eicher'} must NOT activate any failure at 0% probability`)
+  assert.equal(disableAllFailures(t),true)
+  for(const id of getSupportedFailureIds(isVolvo))assert.equal(setTruckFailureProbability(t,id,100),true)
+  stepPhysics(t,{gas:0.6,brake:0,steer:0},5)
+  assert.deepEqual(getActiveFailures(t),[],`${isVolvo?'Volvo':'Eicher'} must NOT activate disabled failures even at 100%`)
  }
- console.log('7. Zero automatic failure activation at 100% probability passed (Eicher + Volvo)')
+ console.log('7. Zero-probability & disabled-failure isolation passed (Eicher + Volvo)')
 }
 
 // 8. UI controller (mountFailureSettings): dynamic rendering, truck switching, debounced persistence, diagnostic lock & event isolation

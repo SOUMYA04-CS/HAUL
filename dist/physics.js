@@ -105,7 +105,7 @@ function updateStaticSag(t){
  t.staticPitch=atan((t.staticRearSag-t.staticFrontSag)/max(.1,L))
  return liftRaised
 }
-export function advance(t,input,dt){
+export function advance(t,input,dt,opts={}){
 t._lastDt=dt
 if(t.fuel<=0&&t.ignition==='running')emptyTank(t)
 advanceLiftAxle(t,dt)
@@ -155,7 +155,7 @@ if((t.ignition==='off'||t.ignition==='starting')&&a<.001&&!t.rolled){
  t.clutchPedal=(t.clutchPedal??0)+(clutchGoal-(t.clutchPedal??0))*(1-exp(-dt*18))
  t.clutch=t.clutchPedal
  updatePneumaticBrakes(t,input.brake||0,false,0,dt)
- updateInstruments(t,dt,0,0)
+ updateInstruments(t,dt,0,0,opts)
  const liftRaisedOff=updateStaticSag(t)
  if(t.ride)suspend(t,dt)
  else t.susp={
@@ -335,7 +335,7 @@ if(t.ignition==='running'||t.ignition==='starting'){
  t.vibR=sin(t.vibPhase*1.3)*roadAmp*.6
  t.vibP=0
 }else{t.vibY=0;t.vibR=0;t.vibP=0}
-updateInstruments(t,dt,(a+abs(speed))/2,ax)
+updateInstruments(t,dt,(a+abs(speed))/2,ax,opts)
 updateFluidSimulation(t,dt)
 if(!t.fuel&&t.ignition==='running')emptyTank(t)
 if(!rolling&&footBrake>.01&&a>.1&&!t.record)t.record={km,dist:0,time:0,peak:0,nose:0}

@@ -97,13 +97,21 @@
 
 ---
 
+### Phase 5, Checkpoint A — Automatic Failure Probability & Exposure Scheduling (Branch: `phase-5-failure-simulation`)
+- [x] **Automatic 1-hour probability model (`dist/failures.js`, `dist/telemetry.js`, `dist/physics.js`):** Implemented frame-rate-independent cumulative hazard scheduling (`FAILURE_EXPOSURE_WINDOW_SEC = 3600 s`) across all 19 Eicher and 18 Volvo failures. `0%` never activates automatically; `100%` guarantees activation within 1 hour of eligible exposure; intermediate `p%` matches cumulative activation probability over 1 hour under baseline conditions.
+- [x] **Eligibility, targeting, pause & diagnostic isolation (`dist/failures.js`, `dist/main.js`):** Enforced per-failure operating eligibility (including engine-off leakage for `fuelLeak`, `coolantLeak`, `primaryBrakeLeak`, `secondaryBrakeLeak`, `liftAxleAirLeak`), valid random target selection for `tyrePuncture`, `shockAbsorberFailure`, and `springFailure` (excluding airborne raised Eicher lift axle), no repeated activation of active faults, schedule reset upon repair, automatic pause while paused or in diagnostic mode, and immediate save flush + HUD notice on automatic activation.
+- [x] **Versioned persistence (`dist/storage.js`):** Extended `CONDITION_SAVE_VERSION = 4` (backward compatible with v1/v2/v3 saves) to persist per-failure `exposure`, `hazard`, `scheduleRoll`, and per-truck `failureScheduleRng` independently for Eicher and Volvo without per-frame `localStorage` writes, preventing refresh/truck-switch exploits or duplication.
+- [x] **UI time basis & regression coverage (`dist/failure-settings.js`, `test-phase5a.js`, `package.json`):** Updated Probability Settings description and slider tooltips to state the 1-hour eligible exposure time basis clearly; added 12-scenario `test-phase5a.js` to `npm test`.
+
+---
+
 ## Original Eight-Phase Roadmap
 
 - [x] **1. Engine, gearbox and brakes.** (Approved; `test-phase1.js`.)
 - [x] **2. Suspension and vehicle dynamics.** (Approved; `test-phase2.js`.)
 - [x] **3. Electrical systems and maintenance.** (Approved at `99e6e32`; `test-phase3a.js`, `test-phase3b.js`.)
 - [~] **4. Individually configurable mechanical failures.** (Checkpoints 4A & 4B approved at `e43343d`; Checkpoint 4C implemented on `phase-4-failures`, `test-phase4c.js` pending local execution.)
-- [ ] **5. Failure probability and simulation logic.**
+- [~] **5. Failure probability and simulation logic.** (Checkpoint A implemented on `phase-5-failure-simulation`: automatic 1-hour eligible exposure scheduling, persistence v4, UI time-basis note & `test-phase5a.js`.)
 - [ ] **6. Diagnostics and garage repairs.**
 - [ ] **7. Existing visual corrections.**
 - [ ] **8. Performance optimisation and final testing.**

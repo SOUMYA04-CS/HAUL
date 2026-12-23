@@ -53,11 +53,14 @@ function makeMemoryStorage(){
    assert.equal(f.active,false)
    assert.equal(f.severity,0)
   }
-  // Setting high probability (100%) must remain configuration-only in Phase 4 (no random triggers)
-  for(const id of supported)setFailureProbability(t,id,100)
+  // Zero probability (and disabled failures at 100%) must never randomly trigger failures
   t.ignition='running';t.gear=0
   stepInstruments(t,120,16,1450,0.32)
-  assert.deepEqual(getActiveFailures(t),[],'Phase 4A must not randomly trigger failures even at 100% probability')
+  assert.deepEqual(getActiveFailures(t),[],'0% probability must never randomly trigger failures')
+  for(const id of supported){setFailureEnabled(t,id,false);setFailureProbability(t,id,100)}
+  stepInstruments(t,60,16,1450,0.32)
+  assert.deepEqual(getActiveFailures(t),[],'Disabled failures must never trigger even at 100% probability')
+  for(const id of supported){setFailureEnabled(t,id,true);setFailureProbability(t,id,0)}
   assert.equal(t.overheating,false)
   assert.equal(t.coolant,t.coolantCap)
   assert.equal(t.oil,t.oilCap)

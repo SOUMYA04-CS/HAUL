@@ -1,11 +1,11 @@
 import {getSpec,computeLiftAxleState} from './specs.js'
 import {updateElectrical,resolveBatteryPackState} from './electrical.js'
 import {getMaintenanceStatus} from './telemetry.js'
-import {extractFailureState,applyFailureState,isDiagnosticActive} from './failures.js'
+import {extractFailureState,applyFailureState,isDiagnosticActive,getFailureScheduleRng,setFailureScheduleSeed} from './failures.js'
 import {extractFluidContamination,applyFluidContamination,snapCoolantReservoir} from './fluids.js'
 
-export const CONDITION_SAVE_VERSION=3
-const SUPPORTED_SAVE_VERSIONS=new Set([1,2,3])
+export const CONDITION_SAVE_VERSION=4
+const SUPPORTED_SAVE_VERSIONS=new Set([1,2,3,4])
 const KEY_PREFIX='haul-condition-v1-'
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
 const finite=(v,fallback)=>typeof v==='number'&&Number.isFinite(v)?v:fallback
@@ -53,7 +53,8 @@ export function extractVehicleCondition(t){
   kmSinceOilService:Math.max(0,finite(t.kmSinceOilService,0)),
   hoursSinceOilService:Math.max(0,finite(t.hoursSinceOilService,0)),
   fluidStains:extractFluidContamination(t),
-  failures:extractFailureState(t)
+  failures:extractFailureState(t),
+  failureScheduleRng:getFailureScheduleRng(t)
  }
 }
 
@@ -63,7 +64,10 @@ export function applyVehicleCondition(t,raw){
  const coolCap=t.coolantCap||spec.coolantCap
  const oilCap=t.oilCap||spec.oilCap
  if(typeof raw.fuel==='number'&&Number.isFinite(raw.fuel))t.fuel=clamp(raw.fuel,0,t.fuelCap||350)
- // Restore failure configs & active faults first so battery/alternator derived quantities stay consistent
+ // Restore failure configs, scheduling state & active faults first so derived quantities stay consistent
+ if(typeof raw.failureScheduleRng==='number'&&Number.isFinite(raw.failureScheduleRng)&&raw.failureScheduleRng>0){
+  setFailureScheduleSeed(t,raw.failureScheduleRng)
+ }
  applyFailureState(t,raw.failures)
  if(typeof raw.coolant==='number'&&Number.isFinite(raw.coolant))t.coolant=clamp(raw.coolant,0,coolCap)
  if(typeof raw.oil==='number'&&Number.isFinite(raw.oil))t.oil=clamp(raw.oil,0,oilCap)

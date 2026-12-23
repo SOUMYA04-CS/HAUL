@@ -477,7 +477,7 @@ export function mountFailureSettings({
  const settingsPane=el(doc,'div','failPane')
  settingsPane.dataset.pane='settings'
 
- const note=el(doc,'p','failNote','Configure individual mechanical failures per truck (0–100%). Probabilities are saved for Phase 5 scheduling and do not trigger faults automatically.')
+ const note=el(doc,'p','failNote','Cumulative activation probability (0–100%) per 1 hour of eligible operation under baseline conditions. 0% never activates automatically; 100% is guaranteed within 1 hour while enabled and eligible. Exposure pauses when paused or in diagnostic mode.')
  settingsPane.appendChild(note)
 
  const lockBanner=el(doc,'div','failLock','Failure settings are locked during diagnostic testing to protect your saved vehicle condition. Exit diagnostic mode to edit.')
@@ -655,7 +655,8 @@ export function mountFailureSettings({
     slider.step='1'
     slider.className='failSlider'
     slider.dataset.role='probability'
-    slider.setAttribute('aria-label',`${def.label} probability percentage`)
+    slider.setAttribute('aria-label',`${def.label} probability percentage per hour of eligible operation`)
+    slider.title='Cumulative probability over 1 hour of eligible operation'
     const pctVal=el(doc,'output','failPct','0%')
     ctrl.appendChild(slider)
     ctrl.appendChild(pctVal)

@@ -64,12 +64,13 @@ const PHASE4B_IDS=[
    assert.equal(f.enabled,true)
    assert.equal(f.probability,0,'Default probability must be 0%')
    assert.equal(f.active,false)
+   setFailureEnabled(t,id,false)
    setFailureProbability(t,id,100)
   }
-  // Configuration-only probabilities must never randomly trigger failures in Phase 4B
+  // Disabled failures must never randomly trigger even at 100% probability
   t.ignition='running';t.gear=4;t.speed=12;t.rpm=1400
   stepPhysics(t,{gas:0.4,brake:0,steer:0},3)
-  assert.deepEqual(getActiveFailures(t),[],'Phase 4B must not randomly trigger failures')
+  assert.deepEqual(getActiveFailures(t),[],'Disabled failures must not randomly trigger at 100% probability')
   assert.equal(getMaintenanceStatus(t).status,'OK')
  }
  // Volvo rejects liftAxleAirLeak cleanly

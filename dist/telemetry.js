@@ -1,7 +1,7 @@
 import {initBrakes} from './brakes.js'
 import {initElectrical,updateElectrical,chargeBatteriesState,coolStarterState,serviceElectricalState,setBatteryTimeScale} from './electrical.js'
 import {getSpec,computeLiftAxleState} from './specs.js'
-import {initFailures,isFailureActive,getFailureSeverity,getActiveFailures,repairAllFailures} from './failures.js'
+import {initFailures,isFailureActive,getFailureSeverity,getActiveFailures,repairAllFailures,updateFailureScheduling} from './failures.js'
 import {initFluidState,resetFluidSystems} from './fluids.js'
 
 // Gameplay estimates, not tyre inflation guidance. Rows run front to back.
@@ -57,7 +57,7 @@ export function fuelRate(t,speed,acceleration){
  return Math.max(idle,rate)
 }
 
-export function updateInstruments(t,dt,speed,ax){
+export function updateInstruments(t,dt,speed,ax,opts={}){
  const spec=getSpec(t.v)
  const running=t.ignition==='running'&&t.fuel>0
  const burn=fuelRate(t,speed,ax)*dt
@@ -175,6 +175,14 @@ export function updateInstruments(t,dt,speed,ax){
  }
  // Dual 12 V Exide battery bank (24 V series), alternator & starter motor (dist/electrical.js)
  updateElectrical(t,dt)
+ // Phase 5A: frame-rate-independent automatic mechanical failure scheduling
+ if(!opts?.skipFailureSchedule){
+  const autoTriggered=updateFailureScheduling(t,dt,{speed:absSpeed,paused:!!opts?.paused})
+  if(autoTriggered.length){
+   if(!Array.isArray(t._autoFailureEvents))t._autoFailureEvents=[]
+   t._autoFailureEvents.push(...autoTriggered)
+  }
+ }
  t.maintenanceStatus=getMaintenanceStatus(t).status
  // Gradual tyre wear (% life remaining; brake pad wear is handled in dist/brakes.js)
  if(speed>.2){

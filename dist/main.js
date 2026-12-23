@@ -1,5 +1,5 @@
 import {fuelText,temperature,refuelTruck,chargeBatteries,refillCoolant,replaceEngineOil,getMaintenanceStatus,serviceTruck,punctureTyre,repairTyres} from './telemetry.js'
-import {extractVehicleCondition,applyVehicleCondition,loadVehicleCondition,createConditionSaver} from './storage.js'
+import {loadVehicleCondition,createConditionSaver} from './storage.js'
 import {mountFailureSettings} from './failure-settings.js'
 import {FAILURE_DEFS,activateFailure,repairFailure,isFailureActive,exitDiagnosticMode,isDiagnosticActive} from './failures.js'
 import {buildFluidVisuals,updateFluidVisuals,startTruckWash,clearFluidParticles} from './fluids.js'
@@ -23,7 +23,7 @@ import {interior} from './interior.js'
 import {updateEicherInterior,applyEicherMirrors} from './eicherInterior.js'
 import {updateEicherExterior} from './eicherExterior.js'
 import {buildDustAndDirt,updateDustAndDirt,clearDustParticles,applyTyreDirt} from './dust.js'
-import {model,reset,resetVehicle,advance,clamp,start,overlaps,wheelPose,setLoad,toggleLiftAxle,axleOverloaded} from './physics.js'
+import {model,reset,resetVehicle,advance,clamp,overlaps,wheelPose,setLoad,toggleLiftAxle,axleOverloaded} from './physics.js'
 import {ground,stage} from './render.js'
 const $=id=>document.getElementById(id),canvas=$('road'),pad=$('floor'),scene=new T.Scene()
 const marker=missionMarker(scene),tyreTracks=createTracks(scene),skids=createSkids(scene)
@@ -65,9 +65,9 @@ return t}
 let trucks=[construct(false),construct(true,await fmx)],idx=0,truck=trucks[0]
 const conditionSaver=createConditionSaver(5)
 trucks.forEach(t=>loadVehicleCondition(t))
-let focus=false,camMode=0,pan=-pi+.52,alt=.221,zoom=1,wide=true,head=0,tilt=0
+let camMode=0,pan=-pi+.52,alt=.221,zoom=1,wide=true,head=0,tilt=0
 let dirty=true,flashTimer,time=performance.now(),accum=0,frames=0,visible=true
-let steerKeys={},manual={},history=[],gameConnected=false,prevButtons=[],padInput={gas:0,brake:0,steer:0,clutch:0}
+let steerKeys={},manual={},gameConnected=false,prevButtons=[],padInput={gas:0,brake:0,steer:0,clutch:0}
 const center=(t,y=1.62,z=t.L*.5)=>V(0,y,z-t.rear).applyMatrix4(t.root.matrix)
 function pose(t){
 let {root,frame,cab}=t
@@ -158,9 +158,6 @@ camera.rotateY(head+framing.yaw);camera.rotateX(-.358+tilt+t.neck*.55);camera.up
 if(!renderer.gpu){t.base.visible=true;for(let w of t.wheels)w.pivot.visible=true}
 mirrors(t,camera,point,mode)
 if(!renderer.gpu){t.base.visible=false;for(let w of t.wheels)w.pivot.visible=false}
-}else if(focus){
-  let front=center(t,1.003,.02),d=clamp(5.06/aspect,2.82,10.6)*zoom
-  orient(front,d,t.yaw+pan,alt,aspect<.65?43:35)
 }else if(camMode===0&&t.ignition!=='running'&&aspect<.9){
  orient(center(t,2.4,t.rear-7),20*zoom,t.yaw+pan-.26,alt,66)
 }else if(camMode===0&&t.ignition!=='running'){
@@ -179,9 +176,6 @@ let portrait=aspect<.86,stack=portrait&&wide,a=pan+t.yaw-(stack?1.34:0),elevatio
 let {point:p,dist}=fit(wide?trucks:[t],aspect,a,elevation,wide?27:32,wide?.897:mode==='flat'?.791:.647,portrait?.506:innerHeight<540?.62:.579)
 let d=max(dist*zoom,(.23-p.y)/(sin(alt)||.01))
 if(alt<0)d=dist*zoom
-if(!$('tests').hidden&&!wide&&aspect>1){
-p.add(V(-cos(a),0,sin(a)).multiplyScalar(-.094*d*tan(16*pi/180)*aspect))
-}
 if(mode!=='flat'){
  if(!portrait)p.add(V(-cos(a),0,sin(a)).multiplyScalar(.095*d*tan(16*pi/180)*aspect))
 }else p.y-= (portrait?.155:innerHeight<540?.035:.047)*d*tan((wide?27:32)*pi/360)
@@ -206,7 +200,7 @@ u.root.visible=u.root.visible&&frustum.intersectsSphere(new T.Sphere(center(u),u
 ground(pad,camera,trucks);renderer.draw(scene,camera,point,false);dirty=false}
 function notice(str){$('message').textContent=str;clearTimeout(flashTimer);flashTimer=setTimeout(()=>$('message').textContent='',2100)}
 function setMode(n){
-focus=false;document.body.classList.remove('front');$('inspect').setAttribute('aria-pressed','false');camMode=n;wide=false;head=tilt=0;zoom=1
+camMode=n;wide=false;head=tilt=0;zoom=1
 if(n===0){pan=-pi+(mode==='lane'?.81:.69);alt=mode==='lane'?.362:.235}
 if(n===0&&truck.ignition!=='running'){pan=-pi+.26;alt=.115}
 if(n===1){pan=mode==='town'?.191:mode==='lane'?.46:.156;alt=mode==='town'?.302:.485}
@@ -234,8 +228,8 @@ function trip(auto=false,keep=false){
  tyreTracks.clear();skids.clear()
  trucks.forEach(t=>resetPose(t,auto&&t===truck));spawn(truck,auto);truck.lever.reset()
  if(truck.ignition==='off'&&(!keep||camMode!==2))setMode(0)
- else if(!keep||wide||focus)setMode(mode==='town'?1:0)
- wide=false;dirty=true;closePanel();pose(truck);hud()
+ else if(!keep||wide)setMode(mode==='town'?1:0)
+ wide=false;dirty=true;pose(truck);hud()
 }
 function surface(n){
  tyreTracks.clear();skids.clear();choose(n,scene,renderer.gpu);resetBoth();hud()
@@ -264,9 +258,7 @@ function toggleAuto(){
   trip(true,true)
  }
 }
-for(let n of ['flat','town','lane'])$(n).onclick=()=>surface(n)
 $('destination').onchange=()=>{$('destination').blur();trip()}
-$('pace').onchange=()=>{$('pace').blur();if(truck.ride?.auto)trip(true,true)}
 $('tour').onclick=toggleAuto
 function resetBoth(){
 skids.clear()
@@ -274,7 +266,7 @@ if(mode==='town')$('destination').value='garage'
 for(let t of trucks){changeSignal(t,0);syncLights(t,performance.now())}
 if(mode!=='flat'){trip();return}
 trucks.forEach(t=>{resetPose(t)})
-setMode(0);wide=true;pan=-pi+.52;alt=.221;closePanel();dirty=true
+setMode(0);wide=true;pan=-pi+.52;alt=.221;dirty=true
 }
 const settingsKey='haul-settings'
 let prefs={}
@@ -291,15 +283,9 @@ idx=i;truck=trucks[i];head=tilt=0
 if(mode==='town')$('destination').value='garage'
 if(mode!=='flat')trip(false,true)
 }
-if(camMode===0&&!focus&&mode==='flat')setMode(0)
+if(camMode===0&&mode==='flat')setMode(0)
 $('eicher').classList.toggle('selected',!i);$('volvo').classList.toggle('selected',!!i)
 saveSettings();dirty=true;hud()
-}
-function inspect(){
- if(focus){setMode(0);return}
- if(truck.speed||truck.run){notice('Stop to inspect the bumper');return}
- closePanel();setMode(0);focus=true;document.body.classList.add('front');pan=-pi+.126;alt=.069;zoom=1
- $('inspect').setAttribute('aria-pressed','true');$('view').textContent='Front'
 }
 function lighting(signal){
  if(signal===0){truck.headlights=!truck.headlights;saveSettings()}
@@ -320,7 +306,6 @@ function toggleHUD(){
  const label=hide?'Show interface':'Hide interface'
  $('hideUI').title=label+' (H)'
  $('hideUI').setAttribute('aria-label',label);$('hideUI').setAttribute('aria-pressed',hide)
- if(hide)closePanel()
  saveSettings();dirty=true
 }
 function shift(delta){
@@ -486,7 +471,7 @@ function runCabAction(action){
  else if(action==='seat'||action==='column')$('cabPanel').hidden=false
  dirty=true;hud()
 }
-const actions={KeyI:()=>showTelemetry(),KeyH:toggleHUD,KeyG:()=>{if(mode==='town')navigation.toggle()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyU:toggleTipper,KeyE:startEngine,KeyP:toggleAuto,KeyT:()=>surface(mode==='town'?'lane':mode==='lane'?'flat':'town'),KeyF:inspect,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),KeyB:()=>togglePanel(),BracketRight:()=>{if(!truck.v){toggleIgnitionKey(truck);dirty=true;hud()}},KeyY:()=>{if(!truck.v){toggleHandbrake(truck);dirty=true;hud()}},KeyO:()=>{if(!truck.v){toggleDome(truck);dirty=true;hud()}},Comma:()=>{if(!truck.v){cycleWipers(truck);dirty=true;hud()}},Period:()=>{if(!truck.v){triggerWasher(truck);dirty=true;hud()}},BracketLeft:()=>{if(!truck.v){cycleFan(truck);dirty=true;hud()}},Backslash:()=>{toggleExhaustBrake(truck);dirty=true;hud()},Semicolon:()=>{toggleDiffLock(truck);dirty=true;hud()},Quote:()=>{toggleManualClutch(truck);dirty=true;hud()}}
+const actions={KeyI:()=>showTelemetry(),KeyH:toggleHUD,KeyG:()=>{if(mode==='town')navigation.toggle()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyU:toggleTipper,KeyE:startEngine,KeyP:toggleAuto,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),BracketRight:()=>{if(!truck.v){toggleIgnitionKey(truck);dirty=true;hud()}},KeyY:()=>{if(!truck.v){toggleHandbrake(truck);dirty=true;hud()}},KeyO:()=>{if(!truck.v){toggleDome(truck);dirty=true;hud()}},Comma:()=>{if(!truck.v){cycleWipers(truck);dirty=true;hud()}},Period:()=>{if(!truck.v){triggerWasher(truck);dirty=true;hud()}},BracketLeft:()=>{if(!truck.v){cycleFan(truck);dirty=true;hud()}},Backslash:()=>{toggleExhaustBrake(truck);dirty=true;hud()},Semicolon:()=>{toggleDiffLock(truck);dirty=true;hud()},Quote:()=>{toggleManualClutch(truck);dirty=true;hud()}}
 function refreshDiagnosticVisuals(t,action){
  if(!t)return
  if(action==='restore'||action==='exit')clearDustParticles(t)
@@ -543,38 +528,8 @@ $('guide').addEventListener('close',()=>{
 })
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{notice('Fullscreen unavailable in this browser')}}
 if(!document.fullscreenEnabled)$('full').hidden=true
-for(let [id,key] of Object.entries({hideUI:'KeyH',lower:'KeyJ',neutral:'KeyN',higher:'KeyK',tipBtn:'KeyU',axleBtn:'KeyU',inspect:'KeyF',lamps:'KeyL',left:'KeyZ',right:'KeyV',hazard:'KeyX',camera:'KeyC',restart:'KeyR',sound:'KeyM',direction:'KeyQ',eicher:'Digit1',volvo:'Digit2',test:'KeyB'}))$(id).onclick=actions[key]
+for(let [id,key] of Object.entries({hideUI:'KeyH',lower:'KeyJ',neutral:'KeyN',higher:'KeyK',tipBtn:'KeyU',axleBtn:'KeyU',lamps:'KeyL',left:'KeyZ',right:'KeyV',hazard:'KeyX',camera:'KeyC',restart:'KeyR',sound:'KeyM',direction:'KeyQ',eicher:'Digit1',volvo:'Digit2'}))$(id).onclick=actions[key]
 document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>b.blur()))
-function closePanel(){dirty=true;$('tests').hidden=true;$('test').classList.remove('open')}
-function togglePanel(){if(document.body.classList.contains('minimal'))toggleHUD();dirty=true;if(!$('tests').hidden)closePanel();else{$('tests').hidden=false;$('test').classList.add('open');hud()}}
-$('tests').querySelector('.close').onclick=closePanel
-let turnTest=false
-function testType(turn){
- turnTest=turn
- $('stopMode').classList.toggle('active',!turn);$('bendMode').classList.toggle('active',turn)
- hud()
-}
-$('stopMode').onclick=()=>testType(false)
-$('bendMode').onclick=()=>testType(true)
-let runButtons=[...document.querySelectorAll('#runs button')]
-for(let btn of runButtons)btn.onclick=()=>{
-if(axleOverloaded(truck)){closePanel();return}
-let km=Number(btn.textContent)
-skids.clear();tyreTracks.clear()
-if(mode!=='flat')choose('flat',scene,renderer.gpu)
-for(let t of trucks){if(!t.diagnosticMode&&!t._preDiagnosticCondition){t._preDiagnosticCondition=extractVehicleCondition(t);conditionSaver.flush(t)}}
-trucks.forEach(t=>resetPose(t,t===truck,'diagnostic'))
-if(focus)setMode(0)
-start(truck,km);truck.diagnosticMode=true;truck.lever.reset();truck.z=-55;wide=false;dirty=true
-if(turnTest){
- truck.run=null
- if(camMode===0)setMode(1)
- closePanel()
- notice('Steer now · '+km+' km/h rolling start')
- hud();return
-}
-if(camMode===0){pan=-1.94;alt=.148;zoom=1.12}
-hud()}
 let analogSteer=0,steerPtr=null
 const steerPad=$('steerPad'),steerThumb=$('steerThumb')
 function setAnalogSteer(v){
@@ -610,7 +565,7 @@ addEventListener('blur',clear)
 document.addEventListener('visibilitychange',()=>{clear();time=performance.now();visible=!document.hidden;dirty=true})
 addEventListener('keydown',e=>{
 if($('guide').open||e.ctrlKey||e.metaKey||e.altKey)return
-if(e.code==='Escape'){closePanel();showTelemetry(false)}
+if(e.code==='Escape'){showTelemetry(false)}
 if(e.target===$('cargo')&&e.key.startsWith('Arrow'))return
 if(e.code==='Space'||e.key.startsWith('Arrow'))e.preventDefault()
 steerKeys[e.code]=1;if(!e.repeat)actions[e.code]?.()
@@ -649,7 +604,7 @@ if(moved<5&&camMode===2&&!pointers.size){
      (truck.tyreScreen&&ray.intersectObject(truck.tyreScreen).length))showTelemetry()
  }
 }
-if(moved<5&&camMode===0&&!focus&&mode==='flat'){
+if(moved<5&&camMode===0&&mode==='flat'){
 let ray=new T.Raycaster;ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},camera)
 let hit=ray.intersectObjects(trucks.map(t=>t.root)).find(h=>!h.object.userData.floor)
 if(hit){let o=hit.object;while(o.parent!==scene)o=o.parent;select(o===trucks[0].root?0:1)}
@@ -1001,27 +956,15 @@ if(active){
  $('sideG').textContent=(abs(t.ay)/9.81).toFixed(2)+' g'
 
 }
-if($('tests').hidden)return
-if(turnTest){
- $('note').textContent='Choose a speed, then steer. Watch for front or rear tyre slip. Brake manually.'
- $('stats').hidden=true;$('history').innerHTML=''
- for(let b of runButtons)b.classList.remove('on')
- return
-}
-let r=t.record||t.result
-$('note').textContent=t.run?.lead>0?'Rolling start · '+round(t.speed*3.6)+' km/h':t.record?'Braking from '+round(t.record.km)+' km/h':t.result?'Stopped from '+round(t.result.km)+' km/h   ·   '+t.result.peak.toFixed(2)+' g peak':'Choose a rolling start speed. Full braking begins automatically after one second.'
-$('stats').hidden=!r
-if(r){$('stDist').textContent=r.dist.toFixed(1)+' m';$('stTime').textContent=r.time.toFixed(2)+' s';$('stDip').textContent=r.nose.toFixed(1)+'°'}
-for(let btn of runButtons)btn.classList.toggle('on',+btn.textContent===round(t.run?.lead>0?t.speed*3.6:r?.km))
-$('history').innerHTML=history.slice(0,3).map(k=>'<div><span>'+k.name+' · '+round(k.km)+' km/h</span><b>'+k.dist.toFixed(1)+' m</b></div>').join('')
+
 }
 function simulate(dt,control){
 let t=truck,other=trucks[1-idx]
 if(t.run&&(control.brake>.08||control.gas>.1||abs(control.steer)>.15)){t.run=null;notice('Manual control')}
-if((wide||focus)&&(control.gas||t.speed))setMode(1)
+if((wide)&&(control.gas||t.speed))setMode(1)
 if(t.ignition==='off'&&control.gas&&!t.prompted){notice('Start the engine first');t.prompted=true}
 if(!control.gas)t.prompted=false
-let x=t.x,z=t.z,yaw=t.yaw,old=t.result
+let x=t.x,z=t.z,yaw=t.yaw
 control=before(t,control)
 const hadFuel=t.fuel>0,wasStalled=!!t.stalled,wasRolled=!!t.rolled,wasSpring=!!(t.springBrake&&!t.handbrake),wasBatDead=!!t.batDead,wasHot=!!t.overheating,wasOilLow=!!t.oilLow
 const wasSuspLeak=!t.v&&isFailureActive(t,'liftAxleAirLeak'),wasPassiveLower=!!t.liftPassiveLowering
@@ -1078,7 +1021,6 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt,{skipFailureSchedule:t
   }
   for(let w of u.wheels)wheelPose(u,w,dt);selfCancel(u)
  }
- if(t.result&&old!==t.result){history.unshift({...t.result,name:t.v?'Volvo':'Eicher'});history.length=min(3,history.length)}
  if(mode==='flat'&&(x!==t.x||z!==t.z)&&overlaps(t,other)){
  settleGrip(t);Object.assign(t,{x,z,yaw,speed:0,travel:0,run:null,record:null,pedal:0});notice('Truck contact · Q to shift or R to reset')}
  skids.update(t,mode)

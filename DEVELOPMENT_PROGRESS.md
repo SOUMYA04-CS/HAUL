@@ -141,3 +141,5 @@
   7. Rollover survives `place()` / `pose()`, progressive sliding speed decay, restart blocked while rolled, and inner-wheel lift under lateral load.
   8. Mass-dependent static suspension compression (`staticFrontSag` / `staticRearSag` -> `staticSag` & `staticPitch` verified against actual `frame.position.y`, `pitch`, wheel contact `R`, air-compensation vs deflated `liftAir`, and preserved overload lock for both Eicher and Volvo).
   9. Suspension links (`axleRef`, `sBot`, leaf springs, shackles, shock absorbers) track live animated wheel pivots in `updateEicherExterior()`.
+
+- Burdwan-only interface cleanup integrated from main commit ae976e4.

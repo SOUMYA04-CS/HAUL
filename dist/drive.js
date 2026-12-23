@@ -23,8 +23,8 @@ export function choose(n,scene,gpu){
  scene.fog=n==='town'?new T.Fog(0xcdd6cc,82,255):null
  $('floor').dataset.city=n==='town'?'1':''
  for(let name of ['town','flat','lane']){
-  $(name).classList.toggle('active',name===n)
-  $(name).setAttribute('aria-pressed',name===n)
+  const el=$(name)
+  if(el){el.classList.toggle('active',name===n);el.setAttribute('aria-pressed',name===n)}
  }
 }
 export function spawn(t,auto=false){

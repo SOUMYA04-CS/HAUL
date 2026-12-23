@@ -20,21 +20,18 @@
 <symbol id="tipper" viewBox="0 0 24 24"><path d="M3 18h18M4 15l12-6 3 6M8 15v-3.5M18 18a2 2 0 1 1 0-4"/></symbol>
 <symbol id="axle" viewBox="0 0 24 24"><circle cx="12" cy="14" r="5"/><circle cx="12" cy="14" r="1.8"/><path d="M12 3v5M9.5 5.5 12 3l2.5 2.5M4 19h16"/></symbol>
 </defs></svg>
-<canvas id="floor"></canvas><canvas id="road" aria-label="3D truck test pad. Drag to rotate and scroll to zoom."></canvas>
+<canvas id="floor"></canvas><canvas id="road" aria-label="3D Burdwan truck simulator. Drag to rotate and scroll to zoom."></canvas>
 <header><div class="brand"><svg viewBox="0 0 46 32"><path fill="currentColor" stroke="none" d="M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z"/></svg>HAUL</div>
-<div id="locations" aria-label="Choose environment"><button id="town">Burdwan</button><button id="lane">Rough road</button><button id="flat">White pad</button></div>
-<section class="lightbar" aria-label="Lighting and inspection">
+<section class="lightbar" aria-label="Lighting and vehicle controls">
 <button id="lamps" title="Headlights (L)" aria-label="Headlights"><svg><use href="#beam"/></svg></button>
 <button id="left" title="Left indicator (Z)" aria-label="Left indicator"><svg><use href="#indicator"/></svg></button>
 <button id="hazard" title="Hazard lights (X)" aria-label="Hazard lights"><svg><use href="#emergency"/></svg></button>
 <button id="right" title="Right indicator (V)" aria-label="Right indicator"><svg><use href="#indicator"/></svg></button>
-<button id="inspect" title="Inspect front bumper (F)" aria-label="Inspect front bumper"><svg><use href="#detail"/></svg></button>
 <button id="tipBtn" hidden aria-pressed="false" title="Hydraulic tipper (U)" aria-label="Hydraulic tipper"><svg><use href="#tipper"/></svg><span>Dump</span></button>
 <button id="axleBtn" hidden aria-pressed="false" title="Lift axle (U)" aria-label="Lift axle"><svg><use href="#axle"/></svg><span>Lift off</span></button>
 </section>
 <nav>
 <button id="hideUI" aria-label="Hide interface" aria-pressed="false" title="Hide interface (H)"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.3"/><path class="slash" d="M3 3L21 21"/></svg></button>
-<button id="test" class="dark" aria-label="Driving tests" title="Braking and turning tests (B)"><svg><use href="#disc"/></svg><span>Drive tests</span></button>
 <button id="camera" title="Change camera (C)"><svg><use href="#cam"/></svg><span id="view">Orbit</span><kbd>C</kbd></button>
 <button id="restart" aria-label="Reset trucks" title="Reset trucks (R)"><svg><use href="#reset"/></svg></button>
 <button id="sound" aria-label="Toggle engine sound" title="Engine sound (M)"><svg><use href="#mute"/></svg></button>
@@ -46,7 +43,7 @@
 <div class="progressLine"><i id="fill"></i></div>
 <div id="motion"><div><b id="travel">0</b> mm<small>Peak travel</small></div><div><b id="bounce">0</b> mm<small>Cab motion</small></div><div><b id="lean">0</b>°<small>Cab roll</small></div></div>
 <svg id="trace" viewBox="0 0 240 34" preserveAspectRatio="none" aria-label="Vertical cab movement"><path d="M0 17H240" stroke="#bdc5d0" stroke-dasharray="4 4" stroke-width="1"/><path id="plot" stroke="#e95118" stroke-width="2"/></svg>
-<div id="trip"><select id="destination" aria-label="Jump to location"><option value="garage" selected>Garage</option><option value="45">GT Market</option><option value="185">Curzon Gate</option><option value="station">Rail station</option><option value="490">Rail flyover</option><option value="1085">Saktigarh</option><option value="1495">Palsit Toll</option><option value="1690">Palsit Village</option></select><select id="pace" aria-label="Suspension test speed"><option value="10">10 km/h</option><option value="20" selected>20 km/h</option><option value="30">30 km/h</option><option value="40">40 km/h</option></select><button id="tour" class="dark" title="Start engine (E)">Start engine</button></div>
+<div id="trip"><select id="destination" aria-label="Jump to location"><option value="garage" selected>Garage</option><option value="45">GT Market</option><option value="185">Curzon Gate</option><option value="station">Rail station</option><option value="490">Rail flyover</option><option value="1085">Saktigarh</option><option value="1495">Palsit Toll</option><option value="1690">Palsit Village</option></select><button id="tour" class="dark" title="Start engine (E)">Start engine</button></div>
 </section>
 <section id="instruments">
 <div id="tach"><svg id="ticks" viewBox="0 0 218 168"></svg>
@@ -134,28 +131,20 @@
 </aside>
 <div id="diagBar" hidden><span>Diagnostic mode · saves protected</span><button id="diagOpenBtn" type="button">Test Failures</button><button id="diagExitBtn" type="button">Exit Diagnostic</button></div>
 <div id="message"></div>
-<aside id="tests" hidden>
-<div class="heading">Drive tests<button class="close" aria-label="Close tests"><svg><use href="#cross"/></svg></button></div>
-<div class="modes"><button class="active" id="stopMode">Brake test</button><button id="bendMode">Turn test</button></div><p id="note">Choose a rolling start speed. The truck will brake automatically after one second.</p>
-<div id="runs"><button>20</button><button>40</button><button>60</button><button>80</button><small>km/h</small></div>
-<div id="stats" hidden><div><strong id="stDist"></strong>Distance</div><div><strong id="stTime"></strong>Time</div><div><strong id="stDip"></strong>Peak dip</div></div>
-<div id="history"></div>
-</aside>
 <dialog id="guide">
 <div class="heading">Controls &amp; settings<button class="close" aria-label="Close controls and settings"><svg><use href="#cross"/></svg></button></div>
 <div class="modes guideTabs" role="tablist" aria-label="Controls and settings sections"><button id="tabControls" type="button" role="tab" aria-selected="true" class="active">Controls</button><button id="tabFailures" type="button" role="tab" aria-selected="false">Mechanical failures</button></div>
 <div id="guideControls">
-<dl><dt>Instruments / Eicher cargo</dt><dd>I</dd><dt>Start engine</dt><dd>E</dd><dt>Demo / stop</dt><dd>P</dd><dt>Change environment</dt><dd>T</dd><dt>Hide / show interface</dt><dd>H</dd><dt>Map overview</dt><dd>G</dd><dt>Shift down / up</dt><dd>J / K</dd><dt>Neutral gear</dt><dd>N</dd><dt>Tipper (Volvo) / Lift axle (Eicher)</dt><dd>U</dd><dt>Accelerate</dt><dd>W / ↑</dd><dt>Service brake</dt><dd>S / ↓ / Space</dd><dt>Steer</dt><dd>A D / ← →</dd><dt>Reverse / drive at rest</dt><dd>Q</dd><dt>Switch truck</dt><dd>1 / 2</dd><dt>Change camera</dt><dd>C</dd><dt>Look around / zoom</dt><dd>Drag / scroll</dd><dt>Reset both trucks</dt><dd>R</dd><dt>Inspect front bumper</dt><dd>F</dd><dt>Headlights</dt><dd>L</dd><dt>Left / right indicator</dt><dd>Z / V</dd><dt>Hazard lights</dt><dd>X</dd><dt>Eicher ignition key</dt><dd>]</dd><dt>Eicher handbrake</dt><dd>Y</dd><dt>Eicher wipers / washer</dt><dd>, / .</dd><dt>Eicher cabin fan / light</dt><dd>[ / O</dd><dt>Drive tests</dt><dd>B</dd><dt>Engine sound</dt><dd>M</dd></dl>
+<dl><dt>Instruments / Eicher cargo</dt><dd>I</dd><dt>Start engine</dt><dd>E</dd><dt>Demo / stop</dt><dd>P</dd><dt>Hide / show interface</dt><dd>H</dd><dt>Map overview</dt><dd>G</dd><dt>Shift down / up</dt><dd>J / K</dd><dt>Neutral gear</dt><dd>N</dd><dt>Tipper (Volvo) / Lift axle (Eicher)</dt><dd>U</dd><dt>Accelerate</dt><dd>W / ↑</dd><dt>Service brake</dt><dd>S / ↓ / Space</dd><dt>Steer</dt><dd>A D / ← →</dd><dt>Reverse / drive at rest</dt><dd>Q</dd><dt>Switch truck</dt><dd>1 / 2</dd><dt>Change camera</dt><dd>C</dd><dt>Look around / zoom</dt><dd>Drag / scroll</dd><dt>Reset both trucks</dt><dd>R</dd><dt>Headlights</dt><dd>L</dd><dt>Left / right indicator</dt><dd>Z / V</dd><dt>Hazard lights</dt><dd>X</dd><dt>Eicher ignition key</dt><dd>]</dd><dt>Eicher handbrake</dt><dd>Y</dd><dt>Eicher wipers / washer</dt><dd>, / .</dd><dt>Eicher cabin fan / light</dt><dd>[ / O</dd><dt>Engine sound</dt><dd>M</dd></dl>
 <p>Burdwan starts at the garage outside town. Follow the rough link road (potholes, boulders, washboard and humps) to the market on GT Road. Press Start engine, then hold Drive or W to pull out. Steer through the bends yourself. Use − and + to shift, or press N for neutral (coasting). Shifting up from neutral while rolling matches your speed automatically. The orange rev bar means you are near the top of the gear. Stop before selecting reverse. Reset returns to the garage. Stay on the left. Choose a location to jump there. The separate demo follows the loop or approaches the station from its forecourt. Steering or pressing a pedal takes over.</p>
-<p>On Rough road, choose a speed for a repeatable 120 m automatic run. The graph tracks the cab height. Readings show the greatest spring travel, vertical cab movement and cab lean from level. Change trucks to compare runs. Brake and turn tests use the white pad.</p>
 <p>With a standard gamepad, start with D-pad right, steer with the left stick, accelerate with RT, brake with LT and use Y to change camera. Use X to shift down, A to shift up, B for reverse, Back to switch trucks and D-pad left to hide the interface. Use LB / RB for indicators and D-pad up / down for headlights and hazards. On touchscreens, drag the bottom-left steering slider smoothly (it centers on release) and pinch to zoom. Follow the glowing 3D beacon and minimap marker during delivery jobs.</p>
-<p>Orbit follows the active truck. Tap the truck again to inspect it. Drag in the cockpit to look around. In Burdwan, the map moves onto the dashboard tablet. Tap the tablet or press G to switch between nearby roads and the full route. Brake test gives you a side view in Orbit. Select Cockpit first to feel the stop from the driver’s seat.</p>
-<p>Understeer means the front is sliding wide. Oversteer means the rear is swinging out. Brake before turning and use smaller steering inputs at high speed. Both trucks have manual gears with an automatic clutch. The turn test starts you in a suitable gear on the white pad.</p><p>Estimated dynamics for a 30.2 t Eicher and 23.8 t Volvo on a dry level surface. Distances start at brake input. Peak dip is the maximum cab pitch relative to level. These are simulation results.</p>
+<p>Orbit follows the active truck. Drag in the cockpit to look around. In Burdwan, the map moves onto the dashboard tablet. Tap the tablet or press G to switch between nearby roads and the full route.</p>
+<p>Understeer means the front is sliding wide. Oversteer means the rear is swinging out. Brake before turning and use smaller steering inputs at high speed. Both trucks have manual gears with an automatic clutch.</p>
 <p>FMX cab and chassis adapted from <a href="https://sketchfab.com/3d-models/volvo-fmx-3bce8f6c34c44b5ba06ebbc8c3880a0e" target="_blank" rel="noopener">volvo fmx</a> by <a href="https://sketchfab.com/socolouy" target="_blank" rel="noopener">yarifmx</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Full geometry resized, recoloured and rigged for HAUL.</p>
 </div>
 <div id="guideFailures" hidden></div>
 </dialog>
 <div id="loading">Preparing trucks…</div>
-<script>function fail(msg){let el=document.getElementById('loading');el.hidden=false;el.textContent='Unable to load the test pad. '+msg}window.onerror=(msg,url,n)=>fail(msg+' ('+n+')');window.onunhandledrejection=e=>fail(e.reason?.message||'Reload to try again.')</script>
-<script type="importmap">{"imports":{"./fluids.js":"./fluids.js?v=diesel48"}}</script>
-<script type="module" src="./main.js?v=26"></script></body></html>
+<script>function fail(msg){let el=document.getElementById('loading');el.hidden=false;el.textContent='Unable to load HAUL. '+msg}window.onerror=(msg,url,n)=>fail(msg+' ('+n+')');window.onunhandledrejection=e=>fail(e.reason?.message||'Reload to try again.')</script>
+<script type="importmap">{"imports":{"./fluids.js":"./fluids.js?v=diesel48","./drive.js":"./drive.js?v=town-only1"}}</script>
+<script type="module" src="./main.js?v=27"></script></body></html>

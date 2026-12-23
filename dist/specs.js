@@ -44,7 +44,7 @@ export const SPECS = {
   liftAirMinRaiseBar: 4.2,
   liftAirSupportZeroBar: 1.5,
   liftAirSupportFullBar: 5.0,
-  liftPassiveDescentRate: 0.34,
+  liftPassiveDescentRate: 0.49,
   liftUnsprungMassKg: 950,
   liftAxleCrr: 0.0028,
   liftAxleBearingDragN: 65,

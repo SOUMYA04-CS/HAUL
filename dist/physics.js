@@ -427,7 +427,7 @@ export function advanceLiftAxle(t,dt){
  if(t.liftAir<spec.liftAirHoldDropBar)t.liftDropActive=true
  else if(t.liftAir>=spec.liftAirHoldRecoverBar)t.liftDropActive=false
  const holdMargin=clamp(t.liftAir/max(.1,spec.liftAirHoldDropBar),0,1)
- const passiveRate=(spec.liftPassiveDescentRate??.34)*(.35+.65*(1-holdMargin))
+ const passiveRate=(spec.liftPassiveDescentRate??.49)*(.35+.65*(1-holdMargin))
  if(t.lift>0&&t.liftDropActive){
   // Insufficient holding pressure: axle descends smoothly under its own weight (works even at 0 bar & engine off)
   t.liftPassiveLowering=true

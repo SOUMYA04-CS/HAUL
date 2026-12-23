@@ -1,7 +1,7 @@
 import {fuelText,temperature,refuelTruck,chargeBatteries,refillCoolant,replaceEngineOil,getMaintenanceStatus,serviceTruck,punctureTyre,repairTyres} from './telemetry.js'
 import {extractVehicleCondition,applyVehicleCondition,loadVehicleCondition,createConditionSaver} from './storage.js'
 import {mountFailureSettings} from './failure-settings.js'
-import {activateFailure,repairFailure,isFailureActive} from './failures.js'
+import {activateFailure,repairFailure,isFailureActive,exitDiagnosticMode,isDiagnosticActive} from './failures.js'
 import {buildFluidVisuals,updateFluidVisuals,startTruckWash,clearFluidParticles} from './fluids.js'
 import {advanceTipper,resetTipper,maxTip} from './tipper.js'
 import {createMirrorRenderer} from './mirrors.js'
@@ -487,15 +487,24 @@ function runCabAction(action){
  dirty=true;hud()
 }
 const actions={KeyI:()=>showTelemetry(),KeyH:toggleHUD,KeyG:()=>{if(mode==='town')navigation.toggle()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyU:toggleTipper,KeyE:startEngine,KeyP:toggleAuto,KeyT:()=>surface(mode==='town'?'lane':mode==='lane'?'flat':'town'),KeyF:inspect,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),KeyB:()=>togglePanel(),BracketRight:()=>{if(!truck.v){toggleIgnitionKey(truck);dirty=true;hud()}},KeyY:()=>{if(!truck.v){toggleHandbrake(truck);dirty=true;hud()}},KeyO:()=>{if(!truck.v){toggleDome(truck);dirty=true;hud()}},Comma:()=>{if(!truck.v){cycleWipers(truck);dirty=true;hud()}},Period:()=>{if(!truck.v){triggerWasher(truck);dirty=true;hud()}},BracketLeft:()=>{if(!truck.v){cycleFan(truck);dirty=true;hud()}},Backslash:()=>{toggleExhaustBrake(truck);dirty=true;hud()},Semicolon:()=>{toggleDiffLock(truck);dirty=true;hud()},Quote:()=>{toggleManualClutch(truck);dirty=true;hud()}}
+function refreshDiagnosticVisuals(t,action){
+ if(!t)return
+ if(action==='restore'||action==='exit')clearDustParticles(t)
+ applyTyreDirt(t)
+ updateFluidVisuals(t,0,mode,camera?Math.hypot(camera.position.x-(t.x||0),camera.position.z-(t.z||0)):0)
+ place(t);pose(t);dirty=true;hud()
+}
 const failureSettings=mountFailureSettings({
  root:$('guideFailures'),
  trucks,
  getActiveIndex:()=>idx,
  onSave:t=>conditionSaver.flush(t),
- onNotice:notice
+ onNotice:notice,
+ onDiagnosticChange:refreshDiagnosticVisuals,
+ onClose:()=>{if($('guide').open)$('guide').close()}
 })
 let guideTab='controls'
-function setGuideTab(tab){
+function setGuideTab(tab,subTab){
  guideTab=tab==='failures'?'failures':'controls'
  const isFail=guideTab==='failures'
  $('guide').classList.toggle('failuresOpen',isFail)
@@ -503,13 +512,21 @@ function setGuideTab(tab){
  if($('guideFailures'))$('guideFailures').hidden=!isFail
  if($('tabControls')){$('tabControls').classList.toggle('active',!isFail);$('tabControls').setAttribute('aria-selected',String(!isFail))}
  if($('tabFailures')){$('tabFailures').classList.toggle('active',isFail);$('tabFailures').setAttribute('aria-selected',String(isFail))}
- if(isFail)failureSettings.open(idx)
+ if(isFail)failureSettings.open(idx,subTab)
 }
 if($('tabControls'))$('tabControls').onclick=()=>setGuideTab('controls')
 if($('tabFailures'))$('tabFailures').onclick=()=>setGuideTab('failures')
-function help(tab='controls'){
- if(!$('guide').open){clear();setGuideTab(tab);$('guide').showModal()}
- else setGuideTab(tab)
+function help(tab='controls',subTab){
+ if(!$('guide').open){clear();setGuideTab(tab,subTab);$('guide').showModal()}
+ else setGuideTab(tab,subTab)
+}
+if($('diagOpenBtn'))$('diagOpenBtn').onclick=()=>help('failures','test')
+if($('diagExitBtn'))$('diagExitBtn').onclick=()=>{
+ if(!isDiagnosticActive(truck))return
+ exitDiagnosticMode(truck)
+ refreshDiagnosticVisuals(truck,'exit')
+ failureSettings.sync()
+ notice((truck.v?'Volvo: ':'Eicher: ')+'Exited diagnostic mode · Original condition restored')
 }
 $('info').onclick=()=>help('controls')
 $('guide').querySelector('.close').onclick=()=>$('guide').close()
@@ -794,6 +811,7 @@ if(extBtn&&extPanel){
   $('extWinL').value=t.winGoalL||0;$('extWinR').value=t.winGoalR||0
  }
 }
+ if($('diagBar'))$('diagBar').hidden=!isDiagnosticActive(t)
  $('manualGear').textContent=displayGear(t)
  $('velocity').textContent=round(abs(t.speed)*3.6)
  $('revs').firstElementChild.style.width=min(100,t.rpm/(t.v?21:22.5))+'%'

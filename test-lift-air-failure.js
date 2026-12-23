@@ -139,7 +139,22 @@ function buildTruck(v){
  t.liftAir=4.3
  advanceLiftAxle(t,DT)
  assert.equal(t.liftDropActive,false,'Hysteresis must clear liftDropActive once pressure reaches >= 4.2 bar')
- console.log('3. Raised axle passive descent, hysteresis & low-pressure lift lock passed')
+
+ // Verify calibrated passive descent timing (~25% faster than 0.34 baseline) & severity-dependent speed
+ function measurePassiveDescent(sev){
+  const u=model(false)
+  u.lift=1;u.liftGoal=1;u.liftRequested=1;u.liftAir=spec.liftAirHoldDropBar
+  activateFailure(u,'liftAxleAirLeak',{severity:sev})
+  let sec=0
+  while(u.lift>0&&sec<15){advance(u,idle,DT);sec+=DT}
+  return sec
+ }
+ const dLowSev=measurePassiveDescent(0.5)
+ const dDefault=measurePassiveDescent(0.7)
+ const dHighSev=measurePassiveDescent(1.0)
+ assert.ok(dDefault>3.8&&dDefault<5.1,`Default (0.7) passive descent must complete smoothly in ~4.6 s (got ${dDefault.toFixed(2)} s)`)
+ assert.ok(dLowSev>dDefault+0.2&&dDefault>dHighSev+0.2,`Passive descent must remain pressure/severity-dependent (0.5=${dLowSev.toFixed(2)}s > 0.7=${dDefault.toFixed(2)}s > 1.0=${dHighSev.toFixed(2)}s)`)
+ console.log(`3. Raised axle passive descent, hysteresis & low-pressure lift lock passed (0.5=${dLowSev.toFixed(2)}s, 0.7=${dDefault.toFixed(2)}s, 1.0=${dHighSev.toFixed(2)}s)`)
 }
 
 // 4. Passive descent while driving (forward & reverse)

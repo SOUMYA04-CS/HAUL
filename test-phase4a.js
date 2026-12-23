@@ -6,7 +6,7 @@ import {updateInstruments,chargeBatteries,coolStarter,refillCoolant,replaceEngin
 import {updateElectrical} from './dist/electrical.js'
 import {
  FAILURE_IDS,PHASE4A_FAILURE_IDS,getSupportedFailureIds,getFailure,isFailureActive,getFailureSeverity,getActiveFailures,
- setFailureEnabled,setFailureProbability,configureFailure,
+ setFailureEnabled,setFailureProbability,configureFailure,applyFailureState,
  activateFailure,activateDiagnosticFailure,repairFailure,clearDiagnosticFailures,exitDiagnosticMode
 } from './dist/failures.js'
 import {
@@ -174,7 +174,7 @@ function makeMemoryStorage(){
  console.log('4. Starter motor failure (blocks cranking, leaves running engine intact) passed (Eicher + Volvo)')
 }
 
-// 5. Failure 4 & 5: Coolant leakage & Oil leakage trigger existing warnings, derating & wear
+// 5. Failure 4 & 5: Coolant leakage & diesel leakage trigger existing warnings, derating & wear
 {
  for(const isVolvo of [false,true]){
   // 5a. Coolant leak -> low coolant -> overheating -> derate + wear
@@ -188,19 +188,22 @@ function makeMemoryStorage(){
   assert.ok(cTruck.thermalDerate<0.9,'Overheating from coolant leak must trigger existing thermalDerate')
   assert.ok(cTruck.engineWear>0,'Critical overheating from coolant leak must accumulate engineWear')
 
-  // 5b. Oil leak -> low oil level -> low oil pressure -> lubeDerate + wear
+  // 5b. Diesel leak drains fuel with engine off; engine oil remains isolated.
   const oTruck=model(isVolvo)
-  oTruck.ignition='running'
-  activateFailure(oTruck,'oilLeak',{severity:0.85})
-  stepInstruments(oTruck,150,12,1550,0.55)
-  assert.ok(oTruck.oil<oTruck.oilCap*0.35,'Oil leak must visibly drain engine oil')
-  assert.equal(oTruck.oilLevelLow,true,'Drained oil must trigger existing oilLevelLow warning')
-  assert.equal(oTruck.oilLow,true,'Severely drained oil must trigger existing oilLow pressure warning')
-  assert.ok(oTruck.oilBar<getSpec(isVolvo).oilLowBar)
-  assert.ok(oTruck.lubeDerate<1,'Low oil pressure must engage existing lubeDerate')
-  assert.ok(oTruck.engineWear>0.02,'Insufficient lubrication from oil leak must accumulate engineWear')
+  oTruck.ignition='off';oTruck.fuel=10
+  const initialOil=oTruck.oil
+  activateFailure(oTruck,'fuelLeak',{severity:1})
+  stepInstruments(oTruck,20,0,0,0)
+  assert.ok(oTruck.fuel<8,'Fuel leak must drain tank with engine off')
+  assert.equal(oTruck.oil,initialOil,'Fuel leakage must not drain engine oil')
+  assert.ok(getMaintenanceStatus(oTruck).warnings.includes('Fuel leak'))
+  stepPhysics(oTruck,idleInput,100)
+  assert.equal(oTruck.fuel,0)
+  assert.equal(oTruck.fuelLeakRateLps,0)
+  assert.equal(oTruck.oil,initialOil)
+
  }
- console.log('5. Coolant leakage & engine oil leakage physics passed (Eicher + Volvo)')
+ console.log('5. Coolant leakage & diesel leakage physics passed (Eicher + Volvo)')
 }
 
 // 6. Failure 6: Radiator fan failure disables fan cooling while preserving natural airflow
@@ -229,13 +232,13 @@ function makeMemoryStorage(){
  console.log('6. Radiator fan failure (disables fan, preserves natural airflow) passed (Eicher + Volvo)')
 }
 
-// 7. Frame-rate-independent coolant & oil leakage (120 Hz vs 30 Hz vs 10 Hz over identical sim time)
+// 7. Frame-rate-independent coolant & fuel leakage (120 Hz vs 30 Hz vs 10 Hz over identical sim time)
 {
  const t120=model(false),t30=model(false),t10=model(false)
  for(const u of [t120,t30,t10]){
   u.ignition='running'
   activateFailure(u,'coolantLeak',{severity:0.7})
-  activateFailure(u,'oilLeak',{severity:0.7})
+  activateFailure(u,'fuelLeak',{severity:0.7})
  }
  stepInstruments(t120,60,12,1500,0.5,0,1/120)
  stepInstruments(t30,60,12,1500,0.5,0,1/30)
@@ -243,9 +246,9 @@ function makeMemoryStorage(){
 
  assert.ok(Math.abs(t120.coolant-t30.coolant)<0.05,`Coolant leak must be dt-based (120Hz=${t120.coolant.toFixed(3)} vs 30Hz=${t30.coolant.toFixed(3)})`)
  assert.ok(Math.abs(t120.coolant-t10.coolant)<0.12,`Coolant leak must stay consistent at 10Hz (${t10.coolant.toFixed(3)})`)
- assert.ok(Math.abs(t120.oil-t30.oil)<0.05,`Oil leak must be dt-based (120Hz=${t120.oil.toFixed(3)} vs 30Hz=${t30.oil.toFixed(3)})`)
- assert.ok(Math.abs(t120.oil-t10.oil)<0.12,`Oil leak must stay consistent at 10Hz (${t10.oil.toFixed(3)})`)
- console.log(`7. Frame-rate-independent leakage passed (coolant: ${t120.coolant.toFixed(3)} vs ${t30.coolant.toFixed(3)} L; oil: ${t120.oil.toFixed(3)} vs ${t30.oil.toFixed(3)} L)`)
+ assert.ok(Math.abs(t120.fuel-t30.fuel)<0.05,`Fuel leak must be dt-based (120Hz=${t120.fuel.toFixed(3)} vs 30Hz=${t30.fuel.toFixed(3)})`)
+ assert.ok(Math.abs(t120.fuel-t10.fuel)<0.12,`Fuel leak must stay consistent at 10Hz (${t10.fuel.toFixed(3)})`)
+ console.log(`7. Frame-rate-independent leakage passed (coolant: ${t120.coolant.toFixed(3)} vs ${t30.coolant.toFixed(3)} L; fuel: ${t120.fuel.toFixed(3)} vs ${t30.fuel.toFixed(3)} L)`)
 }
 
 // 8. Combined failures & strict component-specific repair isolation
@@ -256,7 +259,7 @@ function makeMemoryStorage(){
  activateFailure(t,'alternatorFailure',{severity:1.0})
  activateFailure(t,'starterFailure')
  activateFailure(t,'coolantLeak',{severity:0.7})
- activateFailure(t,'oilLeak',{severity:0.7})
+ activateFailure(t,'fuelLeak',{severity:0.7})
  activateFailure(t,'radiatorFanFailure')
  configureFailure(t,'alternatorFailure',{probability:35})
  assert.equal(getActiveFailures(t).length,6)
@@ -264,7 +267,8 @@ function makeMemoryStorage(){
  stepInstruments(t,45,6,1500,0.6)
  assert.ok(t.batCharge<100,'Combined battery+alternator fault must discharge pack')
  assert.ok(t.coolant<t.coolantCap,'Combined coolant leak must lower coolant')
- assert.ok(t.oil<t.oilCap,'Combined oil leak must lower oil')
+ assert.ok(t.fuel<29,'Combined fuel leak must lower fuel')
+ assert.equal(t.oil,t.oilCap)
  assert.equal(t.coolingFan,0,'Combined fan failure must keep fan off')
 
  // Repair ONLY alternatorFailure -> charging resumes, all other 5 failures stay active, probability config preserved!
@@ -276,18 +280,18 @@ function makeMemoryStorage(){
  assert.equal(t.alternator,true,'Repaired alternator must resume charging')
  assert.equal(isFailureActive(t,'batteryDeterioration'),true)
 
- // Repair ONLY coolantLeak -> coolant stops leaking while oilLeak keeps leaking
- const coolAfterFix=t.coolant,oilBeforeStep=t.oil
+ // Repair ONLY coolantLeak -> coolant stops leaking while fuelLeak keeps leaking
+ const coolAfterFix=t.coolant,fuelBeforeStep=t.fuel
  repairFailure(t,'coolantLeak')
  assert.equal(isFailureActive(t,'coolantLeak'),false)
- assert.equal(isFailureActive(t,'oilLeak'),true)
+ assert.equal(isFailureActive(t,'fuelLeak'),true)
  stepInstruments(t,15,6,1500,0.5)
  assert.ok(Math.abs(t.coolant-coolAfterFix)<0.05,'Repaired coolant leak must stop losing coolant')
- assert.ok(t.oil<oilBeforeStep-0.5,'Unrepaired oil leak must continue leaking')
+ assert.ok(t.fuel<fuelBeforeStep-0.5,'Unrepaired fuel leak must continue leaking')
 
  // Refill coolant / replace oil must not repair unrelated leaks or starter failure
  refillCoolant(t);replaceEngineOil(t);chargeBatteries(t)
- assert.equal(isFailureActive(t,'oilLeak'),true,'replaceEngineOil() must not silently repair oilLeak')
+ assert.equal(isFailureActive(t,'fuelLeak'),true,'replaceEngineOil() must not silently repair fuelLeak')
  assert.equal(isFailureActive(t,'starterFailure'),true,'chargeBatteries() must not silently repair starterFailure')
  assert.equal(isFailureActive(t,'batteryDeterioration'),true,'chargeBatteries() must not silently repair batteryDeterioration')
 
@@ -359,7 +363,7 @@ function makeMemoryStorage(){
  const store=makeMemoryStorage()
  const saver=createConditionSaver(5,store)
  const t=model(false)
- configureFailure(t,'oilLeak',{enabled:true,probability:20})
+ configureFailure(t,'fuelLeak',{enabled:true,probability:20})
  t.coolant=30;t.oil=22;t.engineWear=0.05
  assert.equal(saver.flush(t),true)
  const baselineWrites=store.writes
@@ -379,7 +383,7 @@ function makeMemoryStorage(){
  // 10b. Diagnostic test reset clears active faults and blocks saving
  resetVehicle(t,'diagnostic')
  assert.equal(t.diagnosticMode,true)
- activateFailure(t,'oilLeak',{severity:1.0})
+ activateFailure(t,'fuelLeak',{severity:1.0})
  stepInstruments(t,30,12,1500,0.6)
  assert.equal(saveVehicleCondition(t,store),false,'Diagnostic mode must never overwrite ordinary saved condition')
  assert.equal(store.writes,baselineWrites)
@@ -391,7 +395,7 @@ function makeMemoryStorage(){
  assert.equal(cleanReload.oil,22)
  assert.equal(cleanReload.engineWear,0.05)
  assert.deepEqual(getActiveFailures(cleanReload),[])
- assert.equal(getFailure(cleanReload,'oilLeak').probability,20)
+ assert.equal(getFailure(cleanReload,'fuelLeak').probability,20)
  console.log('10. Diagnostic fault & reset isolation (zero save contamination) passed')
 }
 
@@ -449,12 +453,12 @@ function makeMemoryStorage(){
 
   // 12a. Activate diagnostic fault of the SAME type (coolantLeak) + additional diagnostic faults, run simulation
   assert.equal(activateDiagnosticFailure(t,'coolantLeak',0.95),true)
-  assert.equal(activateDiagnosticFailure(t,'oilLeak',0.85),true)
+  assert.equal(activateDiagnosticFailure(t,'fuelLeak',0.85),true)
   assert.equal(activateDiagnosticFailure(t,'alternatorFailure',1.0),true)
   assert.equal(getFailureSeverity(t,'coolantLeak'),0.95)
   stepInstruments(t,45,15,1600,0.7)
   assert.ok(t.coolant<20,'Diagnostic coolantLeak must drain coolant during testing')
-  assert.ok(t.oil<14,'Diagnostic oilLeak must drain oil during testing')
+  assert.equal(t.oil,18.5,'Diagnostic fuelLeak must not drain engine oil')
   assert.ok(t.fuel<135,'Diagnostic run burns fuel temporarily')
   assert.ok(t.operatingHours>7.4&&t.odometerKm>215,'Diagnostic run increments runtime counters temporarily')
   assert.equal(saveVehicleCondition(t,store),false,'Saving must remain blocked during diagnostic fault testing')
@@ -484,7 +488,7 @@ function makeMemoryStorage(){
   assert.equal(isFailureActive(t,'coolantLeak'),true,'Pre-existing ordinary coolantLeak must NOT be destroyed')
   assert.equal(getFailure(t,'coolantLeak').diagnostic,false)
   assert.equal(getFailureSeverity(t,'coolantLeak'),0.35,'Pre-existing ordinary coolantLeak severity must be restored')
-  assert.equal(isFailureActive(t,'oilLeak'),false)
+  assert.equal(isFailureActive(t,'fuelLeak'),false)
   assert.equal(isFailureActive(t,'alternatorFailure'),false)
   assert.equal(t.altFault,false)
   assert.equal(getFailure(t,'starterFailure').enabled,false)
@@ -524,7 +528,7 @@ function makeMemoryStorage(){
   // 12c. Diagnostic reset -> mutate -> exitDiagnosticMode() restores pre-diagnostic condition & allows clean save
   resetVehicle(t,'diagnostic')
   assert.equal(t.diagnosticMode,true)
-  activateFailure(t,'oilLeak',{severity:1.0})
+  activateFailure(t,'fuelLeak',{severity:1.0})
   stepInstruments(t,30,15,1600,0.7)
   assert.equal(saveVehicleCondition(t,store),false)
   assert.equal(exitDiagnosticMode(t),true)
@@ -638,3 +642,19 @@ function makeMemoryStorage(){
 }
 
 console.log('All Phase 4 Checkpoint A mechanical failure tests passed!')
+
+// 14. Legacy oil leak configuration migrates without activating a different fault.
+for(const v of [false,true]){
+ const t=model(v)
+ applyFailureState(t,{oilLeak:{enabled:true,probability:37,active:true,severity:1}})
+ assert.equal(getFailure(t,'fuelLeak').probability,37)
+ assert.equal(isFailureActive(t,'fuelLeak'),false)
+ assert.equal(getFailure(t,'oilLeak'),null)
+ const oil=t.oil
+ t.fuel=.02;t.ignition='running';activateFailure(t,'fuelLeak',{severity:1})
+ stepPhysics(t,idleInput,2)
+ assert.equal(t.fuel,0)
+ assert.equal(t.ignition,'empty')
+ assert.equal(t.oil,oil)
+}
+console.log('14. Legacy oil fault migration and dry diesel tank shutdown passed')

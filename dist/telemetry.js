@@ -2,7 +2,7 @@ import {initBrakes} from './brakes.js'
 import {initElectrical,updateElectrical,chargeBatteriesState,coolStarterState,serviceElectricalState,setBatteryTimeScale} from './electrical.js'
 import {getSpec,computeLiftAxleState} from './specs.js'
 import {initFailures,isFailureActive,getFailureSeverity,getActiveFailures,repairAllFailures} from './failures.js'
-import {initFluidState,cleanFluidContamination,snapCoolantReservoir} from './fluids.js'
+import {initFluidState,resetFluidSystems} from './fluids.js'
 
 // Gameplay estimates, not tyre inflation guidance. Rows run front to back.
 // Looking forward, a dual row reads left outer, left inner, right inner, right outer.
@@ -97,18 +97,16 @@ export function updateInstruments(t,dt,speed,ax){
   }
  }
  t.coolantLeakRateLps=actualCoolLeakLps
- const oilLeakSev=getFailureSeverity(t,'oilLeak')
- let actualOilLeakLps=0
- if(oilLeakSev>0&&dt>0){
-  const prevOil=t.oil??oilCap
-  if(prevOil>0){
-   const oilPressFac=running?(.75+clamp((t.oilBar||0)/spec.oilReliefBar,0,1)*.85):.25
-   const oilLeakLps=(spec.oilLeakMaxLps??.14)*oilLeakSev*oilPressFac
-   t.oil=Math.max(0,prevOil-oilLeakLps*dt)
-   actualOilLeakLps=oilLeakLps
-  }
+ const fuelLeakSev=getFailureSeverity(t,'fuelLeak')
+ let actualFuelLeakLps=0
+ if(fuelLeakSev>0&&dt>0&&t.fuel>0){
+  // Gravity-driven tank leak, independent of engine oil pressure or ignition.
+  const rate=(spec.fuelLeakMaxLps??.18)*fuelLeakSev*(.65+.35*Math.sqrt(clamp(t.fuel/t.fuelCap,0,1)))
+  const lost=Math.min(t.fuel,rate*dt)
+  t.fuel=Math.max(0,t.fuel-lost)
+  actualFuelLeakLps=lost/dt
  }
- t.oilLeakRateLps=actualOilLeakLps
+ t.fuelLeakRateLps=actualFuelLeakLps
  const coolantFrac=clamp((t.coolant??coolCap)/coolCap,0,1)
  const oilFrac=clamp((t.oil??oilCap)/oilCap,0,1)
  // Dual-circuit brake air pressure is managed by dist/brakes.js.
@@ -295,7 +293,7 @@ export function getMaintenanceStatus(t){
  if(t.altFault||isFailureActive(t,'alternatorFailure'))warnings.push('Alternator fault')
  if(isFailureActive(t,'starterFailure'))warnings.push('Starter motor failure')
  if(isFailureActive(t,'coolantLeak'))warnings.push('Coolant leak')
- if(isFailureActive(t,'oilLeak'))warnings.push('Oil leak')
+ if(isFailureActive(t,'fuelLeak'))warnings.push('Fuel leak')
  if(isFailureActive(t,'radiatorFanFailure'))warnings.push('Radiator fan failure')
  if(isFailureActive(t,'engineDeterioration'))warnings.push('Engine deterioration')
  if(isFailureActive(t,'engineBreakdown'))warnings.push('Engine breakdown')
@@ -341,8 +339,7 @@ export function serviceTruck(t){
  repairAllFailures(t)
  repairTyres(t)
  serviceElectricalState(t)
- cleanFluidContamination(t)
- snapCoolantReservoir(t)
+ resetFluidSystems(t)
  t.dirt=0
  t.maintenanceStatus=getMaintenanceStatus(t).status
 }

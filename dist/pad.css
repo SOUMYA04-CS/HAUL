@@ -391,6 +391,56 @@ body:has(#tests:not([hidden])) #job{display:none}
 .failCtrl{display:flex;align-items:center;gap:10px;padding-left:25px}
 .failSlider{flex:1;min-width:0;height:24px;margin:0;accent-color:var(--accent);touch-action:pan-x}
 .failPct{min-width:40px;text-align:right;font:700 13px Inter;color:var(--ink);font-variant-numeric:tabular-nums}
+#guide.failuresOpen[open]{width:min(680px,96vw)}
+.failSubTabs{margin:0 0 8px}
+.failPane,.diagPane{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.failPane[hidden],.diagPane[hidden]{display:none}
+.diagTop{flex-shrink:0;margin-bottom:8px}
+.diagBanner{margin:0 0 8px;padding:8px 11px;border-radius:10px;background:#f2f5f8;border:1px solid #17233418;color:#344250;font:600 12px/1.4 Inter}
+.diagBanner.is-active{background:#fff4dc;border-color:#d98a0044;color:#7a4a00}
+.diagActions{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.diagActionBtn{height:32px;min-width:0;padding:0 8px;border-radius:9px;background:#eff2f5;border:0;box-shadow:none;font:700 12px Inter;color:var(--ink)}
+.diagActionBtn:hover:not(:disabled){background:#e2e7ec}
+.diagActionBtn:disabled{opacity:.42;cursor:not-allowed}
+.diagActionBtn.diagPrimary{background:var(--accent);color:#fff}
+.diagActionBtn.diagPrimary:hover:not(:disabled){background:#dc4a15}
+.diagActionBtn.diagDanger{background:#fde9e5;color:#b82716}
+.diagActionBtn.diagDanger:hover:not(:disabled){background:#fbd8d1}
+.diagTelemetryGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:4px}
+.diagTelCard{padding:6px 8px;border-radius:9px;background:#f7f9fb;border:1px solid #17233412;display:flex;flex-direction:column;gap:2px}
+.diagTelCard.is-warn{background:#fff4ec;border-color:#f2582144}
+.diagTelLabel{font:700 10px/1.1 Inter;text-transform:uppercase;letter-spacing:.35px;color:#5e6c7a}
+.diagTelVal{font:700 11.5px/1.25 Inter;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.diagList{flex:1;min-height:0;overflow-y:auto;padding-right:4px;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.diagCat{margin:0 0 12px}
+.diagRow{padding:9px 10px;border:1px solid #17233414;border-radius:12px;background:#f9fafb;margin-bottom:7px}
+.diagRow.is-active{border-color:#d98a0055;background:#fffdf6}
+.diagStatus{flex-shrink:0;font:700 11px/1 Inter;padding:4px 8px;border-radius:999px;background:#e6f4ee;color:#147052;letter-spacing:.2px;font-variant-numeric:tabular-nums}
+.diagStatus.is-active{background:#fde9e5;color:#c22d1a}
+.diagStatus.is-diag{background:#fff3d6;color:#995c00}
+.diagDesc{margin:4px 0 6px;font:12px/1.36 Inter;color:#556270}
+.diagTargets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.diagSelect{height:30px;padding:0 8px;border-radius:8px;border:1px solid #17233424;background:#fff;font:600 12px Inter;color:var(--ink);flex:1;min-width:120px}
+.diagCtrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.diagBtns{display:flex;gap:6px;margin-left:auto}
+.diagBtn{height:30px;padding:0 10px;border-radius:8px;border:0;box-shadow:none;font:700 12px Inter;cursor:pointer}
+.diagBtn.diagTrigger{background:#fff0ea;color:#c43c0e}
+.diagBtn.diagTrigger:hover:not(:disabled){background:#ffe2d6}
+.diagBtn.diagRepair{background:#e6f4ee;color:#147052}
+.diagBtn.diagRepair:hover:not(:disabled){background:#d3ece2}
+.diagBtn:disabled{opacity:.42;cursor:not-allowed}
+.diagLive{margin-top:6px;padding:5px 8px;border-radius:8px;background:#eef2f6;font:600 11.5px/1.35 Inter;color:#334150;font-variant-numeric:tabular-nums}
+#diagBar{position:fixed;left:50%;top:62px;transform:translateX(-50%);z-index:22;display:flex;align-items:center;gap:8px;padding:5px 10px;border-radius:999px;background:#1e242de8;color:#fff6dc;font:700 12px Inter;box-shadow:0 8px 22px #00000036;border:1px solid #f7b53866}
+#diagBar[hidden]{display:none}
+#diagBar button{height:26px;padding:0 9px;border-radius:999px;border:0;background:#ffffff1e;color:#fff;font:700 11px Inter;box-shadow:none}
+#diagBar button:hover{background:#ffffff30}
+#diagBar #diagExitBtn{background:#e5482b;color:#fff}
+@media (max-width:600px){
+ .diagActions{grid-template-columns:1fr}
+ .diagTelemetryGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .diagBtns{width:100%;margin-left:0}
+ .diagBtn{flex:1}
+}
 @media(max-width:600px){
  #guide.failuresOpen[open]{padding:14px;max-height:90dvh}
  .failBulk{grid-template-columns:repeat(2,1fr)}

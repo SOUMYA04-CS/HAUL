@@ -41,11 +41,11 @@ export const FAILURE_DEFS={
   defaultSeverity:0.6,
   supportsSeverity:true
  },
- oilLeak:{
-  id:'oilLeak',
-  label:'Engine oil leakage',
-  description:'Gradually drains engine oil, dropping oil pressure and accelerating engine wear.',
-  system:'lubrication',
+ fuelLeak:{
+  id:'fuelLeak',
+  label:'Diesel fuel tank leakage',
+  description:'Gradually drains diesel from the fuel tank, even with the engine off. An empty tank stops the engine.',
+  system:'fuel',
   defaultSeverity:0.6,
   supportsSeverity:true
  },
@@ -169,7 +169,7 @@ export const FAILURE_DEFS={
 }
 
 export const FAILURE_IDS=Object.keys(FAILURE_DEFS)
-export const PHASE4A_FAILURE_IDS=['batteryDeterioration','alternatorFailure','starterFailure','coolantLeak','oilLeak','radiatorFanFailure']
+export const PHASE4A_FAILURE_IDS=['batteryDeterioration','alternatorFailure','starterFailure','coolantLeak','fuelLeak','radiatorFanFailure']
 
 export function isFailureSupportedForTruck(v,id){
  const def=FAILURE_DEFS[id]
@@ -214,6 +214,7 @@ export function ensureFailures(t){
    t.failures[id].targets=[]
   }
  }
+ delete t.failures.oilLeak
  for(const id of FAILURE_IDS){
   if(!isFailureSupported(t,id)&&id in t.failures)delete t.failures[id]
  }
@@ -281,8 +282,10 @@ export function hasDiagnosticFailure(t){
 const RUNTIME_SNAPSHOT_KEYS=[
  'temp','thermostatOpen','coolingFan','overheating','criticalOverheat','thermalDerate',
  'oilTemp','oilBar','oilViscosity','coldOilDrag','oilLow','lubeDerate','engineRunTime',
- 'starterTemp','starterOverheated','starterState','starterClickTimer','starterCrankTime','starterFailed',
- 'brakeTemp','clutchTemp','lift','liftGoal','liftRequested','liftAirLow','liftDropActive','liftPassiveLowering','liftAutoRaiseBlocked','liftGrounded','liftContactL','liftContactR','liftSupportFrac','liftSupportedLoadKg','liftContactLoadKg','liftRollingForce','liftRefRollingForce','liftBellowsInflation','airPrimary','airSecondary','air',
+ 'starterTemp','starterOverheated','starterState','starterClickTimer','starterCrankTime','starterFailed','startBlocked',
+ 'boost','engineProtect','clutchSlip','clutchTemp','brakeTemp','brakeFade','brakeFailure','compCharging',
+ 'coolantLeakRateLps','fuelLeakRateLps','dirt',
+ 'lift','liftGoal','liftRequested','liftAirLow','liftDropActive','liftPassiveLowering','liftAutoRaiseBlocked','liftGrounded','liftContactL','liftContactR','liftSupportFrac','liftSupportedLoadKg','liftContactLoadKg','liftRollingForce','liftRefRollingForce','liftBellowsInflation','airPrimary','airSecondary','air',
  'airPrimaryLow','airSecondaryLow','airLow','lowAirWarning','emergencySpringBrake','springBrake','parkAirReleased'
 ]
 
@@ -310,8 +313,9 @@ export function restoreDiagnosticSnapshot(t,{restoreRuntime=true,clearMode=true}
    if(k in rt)t[k]=rt[k]
   }
  }
+ clearFluidParticles(t)
  applyVehicleCondition(t,cond)
- clearFluidParticles(t);snapCoolantReservoir(t)
+ snapCoolantReservoir(t)
  return true
 }
 
@@ -583,6 +587,21 @@ export function repairAllFailures(t){
  for(const id of getSupportedFailureIds(!!t.v))repairFailure(t,id)
 }
 
+// Restore captured pre-diagnostic condition (optionally staying in diagnostic mode for the next isolated test).
+export function restoreOriginalCondition(t,{keepDiagnosticMode=true}={}){
+ if(!t)return false
+ if(t._preDiagnosticCondition){
+  const ok=restoreDiagnosticSnapshot(t,{restoreRuntime:true,clearMode:!keepDiagnosticMode})
+  if(keepDiagnosticMode){
+   captureDiagnosticSnapshot(t)
+   t.diagnosticMode=true
+  }
+  return ok
+ }
+ if(!keepDiagnosticMode)t.diagnosticMode=false
+ return clearDiagnosticFailures(t)
+}
+
 // Exit diagnostic testing cleanly, restoring the captured pre-diagnostic condition and ordinary faults.
 export function exitDiagnosticMode(t){
  if(!t)return false
@@ -665,7 +684,8 @@ export function applyFailureState(t,raw){
   return false
  }
  for(const id of supported){
-  const src=raw[id]
+  // Preserve old user probability settings, but never turn an old oil fault into an active fuel leak.
+  const src=raw[id]??(id==='fuelLeak'&&raw.oilLeak?{enabled:raw.oilLeak.enabled,probability:raw.oilLeak.probability,active:false}:null)
   if(!src||typeof src!=='object'||Array.isArray(src))continue
   const def=FAILURE_DEFS[id]
   const f=map[id]

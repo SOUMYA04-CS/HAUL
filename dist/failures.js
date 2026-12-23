@@ -262,7 +262,7 @@ const RUNTIME_SNAPSHOT_KEYS=[
  'temp','thermostatOpen','coolingFan','overheating','criticalOverheat','thermalDerate',
  'oilTemp','oilBar','oilViscosity','coldOilDrag','oilLow','lubeDerate','engineRunTime',
  'starterTemp','starterOverheated','starterState','starterClickTimer','starterCrankTime','starterFailed',
- 'brakeTemp','clutchTemp','lift','liftGoal','airPrimary','airSecondary','air',
+ 'brakeTemp','clutchTemp','lift','liftGoal','liftAirLow','airPrimary','airSecondary','air',
  'airPrimaryLow','airSecondaryLow','airLow','lowAirWarning','emergencySpringBrake','springBrake','parkAirReleased'
 ]
 
@@ -475,18 +475,35 @@ export function repairFailure(t,id,target=null){
    }
    f.targets=next
   }else{
+   const axleCount=t.axes?.length||(t.v?4:5)
    const next=[]
-   for(const x of f.targets){
-    const matchesAxle=x.axle===nt.axle
-    if(!matchesAxle){next.push(x);continue}
-    if(nt.side===0||x.side===nt.side){
-     if(x.diagnostic)removedDiagnostic=true
-    }else if(x.side===0&&nt.side!==0){
-     // Repairing one corner of a whole-axle fault leaves the opposite side fault intact
-     if(x.diagnostic)removedDiagnostic=true
-     next.push({...x,side:-nt.side})
+   const pushMerged=entry=>{
+    const dup=next.find(e=>e.axle===entry.axle&&e.side===entry.side)
+    if(dup){
+     if(entry.severity>dup.severity)dup.severity=entry.severity
+     dup.diagnostic=!!(dup.diagnostic||entry.diagnostic)
     }else{
-     next.push(x)
+     next.push({...entry})
+    }
+   }
+   for(const x of f.targets){
+    const axleHit=x.axle===-1||nt.axle===-1||x.axle===nt.axle
+    const sideHit=x.side===0||nt.side===0||x.side===nt.side
+    if(!axleHit||!sideHit){pushMerged(x);continue}
+    if(x.diagnostic)removedDiagnostic=true
+    if(x.axle===-1&&nt.axle>=0){
+     // Expand all-axles fault to preserve unaffected axles & opposite side on the repaired axle
+     for(let a=0;a<axleCount;a++){
+      if(a===nt.axle){
+       if(x.side===0&&nt.side!==0)pushMerged({...x,axle:a,side:-nt.side})
+      }else{
+       pushMerged({...x,axle:a})
+      }
+     }
+    }else if(x.axle===-1&&nt.axle===-1){
+     if(x.side===0&&nt.side!==0)pushMerged({...x,side:-nt.side})
+    }else if(x.side===0&&nt.side!==0){
+     pushMerged({...x,side:-nt.side})
     }
    }
    f.targets=next

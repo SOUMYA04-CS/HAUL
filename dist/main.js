@@ -746,9 +746,14 @@ if(extBtn&&extPanel){
   axleEl.setAttribute('aria-pressed',enabled)
   axleEl.querySelector('span').textContent=changing?(enabled?'Raising':'Lowering'):(enabled?'Lift on':'Lift off')
   if(!$('overload').hidden){
-   const release=$('releaseAxle'),label=$('overloadText')
-   const warning='Overload · '+t.payload/1000+' t'
-   if(release.disabled===enabled){
+   const release=$('releaseAxle'),label=$('overloadText'),hint=$('overload').querySelector('small')
+   const lowAirLock=!enabled&&t.lift<=0&&(t.liftAir??8.5)<1.5
+   const warning=(lowAirLock?'Low suspension air · ':'Overload · ')+t.payload/1000+' t'
+   if(hint)hint.textContent=lowAirLock?'Restore lift-axle air pressure to drive':'Lower axle to drive'
+   if(lowAirLock){
+    release.disabled=true
+    release.textContent='Low air'
+   }else if(release.disabled===enabled||release.textContent==='Low air'){
     release.disabled=!enabled
     release.textContent=enabled?'Lower axle':'Lowering…'
    }
@@ -769,6 +774,7 @@ $('direction').textContent=t.dir<0?'M1':'R'
    $('cargo').disabled=!!t.speed
    $('cargo').value=t.payload
    $('liftAir').textContent=t.liftAir.toFixed(1)+' bar'
+   $('liftAir').style.color=t.liftAirLow?'#d93829':''
    $('cargoValue').textContent=t.payload/1000+' t'
    $('cargoHint').textContent=t.speed?'Stop to adjust cargo':'Lower axle at '+t.liftThreshold/1000+' t or more'
   }
@@ -901,8 +907,9 @@ if(t.ignition==='off'&&control.gas&&!t.prompted){notice('Start the engine first'
 if(!control.gas)t.prompted=false
 let x=t.x,z=t.z,yaw=t.yaw,old=t.result
 control=before(t,control)
-const hadFuel=t.fuel>0,wasStalled=!!t.stalled,wasRolled=!!t.rolled,wasSpring=!!(t.springBrake&&!t.handbrake),wasBatDead=!!t.batDead,wasHot=!!t.overheating,wasOilLow=!!t.oilLow
+const hadFuel=t.fuel>0,wasStalled=!!t.stalled,wasRolled=!!t.rolled,wasSpring=!!(t.springBrake&&!t.handbrake),wasBatDead=!!t.batDead,wasHot=!!t.overheating,wasOilLow=!!t.oilLow,wasLiftAirLow=!!t.liftAirLow,wasLowAirLock=!t.v&&t.payload>=t.liftThreshold&&(t.liftAir??8.5)<1.5
 advance(t,control,dt)
+const isLowAirLock=!t.v&&t.payload>=t.liftThreshold&&(t.liftAir??8.5)<1.5
 if(hadFuel&&!t.fuel)notice('Out of fuel · Reset for 30 L')
 if(!wasStalled&&t.stalled)notice('Engine stalled! Press clutch or N, then E')
 if(!wasRolled&&t.rolled)notice('ROLLOVER! Press R to reset')
@@ -912,6 +919,8 @@ if(t.starterFailed){notice(t.starterFailed);t.starterFailed=''}
 if(!wasBatDead&&t.batDead)notice('24V battery depleted · Charge batteries')
 if(!wasHot&&t.overheating)notice('Engine overheating! Check coolant level')
 if(!wasOilLow&&t.oilLow)notice('Low oil pressure! Check engine oil')
+if(!wasLowAirLock&&isLowAirLock)notice('Low suspension air pressure · Slowing to stop')
+else if(!wasLiftAirLow&&t.liftAirLow)notice('Low suspension air pressure! Check lift-axle air supply')
 let warning=move(t,{x,z,yaw},dt)
 if(warning){notice(warning);job.hit()}
 tyreTracks.update(t,mode)

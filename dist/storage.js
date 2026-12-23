@@ -146,6 +146,7 @@ export function applyVehicleCondition(t,raw){
  t.air=Math.min(ap,as);t.airLow=t.lowAirWarning=t.air<spec.lowAirBar
  t.emergencySpringBrake=t.air<spec.springEngageBar
  t.springBrake=!!t.handbrake||t.emergencySpringBrake
+ t.liftAirLow=!t.v&&(t.liftAir??8.5)<2.5
  t.coolantLow=(t.coolant??coolCap)/coolCap<spec.coolantLowFrac
  t.oilLevelLow=(t.oil??oilCap)/oilCap<spec.oilLowFrac
  updateElectrical(t,0)

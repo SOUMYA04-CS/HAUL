@@ -286,6 +286,7 @@ export function getMaintenanceStatus(t){
  if(isFailureActive(t,'shockAbsorberFailure'))warnings.push('Shock absorber failure')
  if(isFailureActive(t,'springFailure'))warnings.push('Spring failure')
  if(isFailureActive(t,'liftAxleAirLeak'))warnings.push('Lift-axle air leak')
+ if(!t.v&&(t.liftAirLow||(t.liftAir??8.5)<2.5))warnings.push('Low suspension air pressure')
  if(hasPuncture||isFailureActive(t,'tyrePuncture')||tyrePct<25)warnings.push('Tyre service')
  if(brakePct<25||(t.airLeak||0)>0)warnings.push('Brake service')
  if(enginePct<65)warnings.push('Engine wear')
@@ -308,7 +309,7 @@ export function serviceTruck(t){
  t.clutchWear=0;t.clutchTemp=ambient;t.gearboxWear=0;t.engineWear=0;t.airLeak=0
  t.airPrimary=t.airSecondary=t.air=t.v?8.4:8.2;t.airLow=t.lowAirWarning=false
  t.airPrimaryLow=t.airSecondaryLow=t.emergencySpringBrake=false
- if(!t.v)t.liftAir=8.5
+ if(!t.v){t.liftAir=8.5;t.liftAirLow=false}
  refillCoolant(t)
  t.temp=Math.min(t.temp,86);t.overheating=false;t.criticalOverheat=false;t.thermalDerate=1
  replaceEngineOil(t)

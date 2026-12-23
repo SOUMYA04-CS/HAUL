@@ -25,7 +25,7 @@ export function reset(v,setup={}){
 const payload=setup.payload??(v?10000:0)
 return {ignition:'running',acc:false,crank:0,handbrake:false,wiperMode:0,washer:0,fanSpeed:0,domeLight:false,seatY:0,seatZ:0,colTilt:0,colReach:0,mirrorAdj:{lr:[0,0],lw:[0,0],rr:[0,0],rw:[0,0]},
 cabTilt:0,cabTiltGoal:0,doorL:0,doorGoalL:0,doorR:0,doorGoalR:0,winL:0,winGoalL:0,winR:0,winGoalR:0,cargoSideL:0,cargoSideGoalL:0,cargoSideR:0,cargoSideGoalR:0,cargoRear:0,cargoRearGoal:0,dirt:0,
-...initDrivetrain(v),flex:0,flexVel:0,chassisTwist:0,vibY:0,vibR:0,vibP:0,vibPhase:0,groundedFlatCount:0,raisedFlatCount:0,flatBias:0,flatSteerBias:0,susp:null,staticSag:0,staticFrontSag:0,staticRearSag:0,staticPitch:0,rollRisk:0,rollTimer:0,rolled:false,rolledSide:1,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
+...initDrivetrain(v),flex:0,flexVel:0,chassisTwist:0,vibY:0,vibR:0,vibP:0,vibPhase:0,groundedFlatCount:0,raisedFlatCount:0,flatBias:0,flatSteerBias:0,susp:null,staticSag:0,staticFrontSag:0,staticRearSag:0,staticPitch:0,rollRisk:0,rollTimer:0,rolled:false,rolledSide:1,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),liftAirLow:!v&&(setup.liftAir??8.5)<2.5,payload,mass:tare(v)+payload,...instruments(v),
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'
@@ -62,15 +62,20 @@ function updateStaticSag(t){
 export function advance(t,input,dt){
 if(t.fuel<=0&&t.ignition==='running')emptyTank(t)
 advanceLiftAxle(t,dt)
-// Hold the truck through the whole lowering stroke. Keep the engine,
-// suspension and instruments ticking while the controls are locked.
+// Hold stationary trucks through the lowering stroke or when lift-axle support air is too low.
+// If suspension air fails while moving, cut propulsion/auto-drive and decelerate progressively instead of snapping speed to 0.
 const locked=axleOverloaded(t)
+const holdStationary=locked&&abs(t.speed)<=.02
+const overloadDecel=locked&&!holdStationary
 if(locked){
- t.speed=t.pedal=t.travel=t.acc=t.auto=0
+ t.pedal=t.auto=0
  t.run=t.record=null;t.stop=t.guided=false
  if(t.ride)t.ride.auto=0
- settleGrip(t)
  input={...input,gas:0}
+ if(holdStationary){
+  t.speed=t.travel=t.acc=0
+  settleGrip(t)
+ }
 }
 if(t.rolled){
  t.pedal=t.auto=0;t.ignition='off';t.rpm=0
@@ -118,7 +123,7 @@ if((t.ignition==='off'||t.ignition==='starting')&&a<.001&&!t.rolled){
 
 let {gas,brake,steer}=input
 const manualClutchInput=input.clutch??t.clutchInput??0
-const canPower=t.ignition==='running'&&t.fuel>0
+const canPower=t.ignition==='running'&&t.fuel>0&&!locked
 if(!canPower)gas=0
 let rolling=(t.auto&&!t.guided)||t.ride?.auto||(t.run&&t.run.lead>0)
 if(t.emergencySpringBrake){
@@ -156,7 +161,7 @@ if(t.emergencySpringBrake){
 
 // Manual clutch, RPM torque curves, turbo boost/lag, stalling, lugging & engine/exhaust braking
 let drive=powertrain(t,km,dt,manualClutchInput,rolling)
-if(!canPower||t.emergencySpringBrake)drive=0
+if(!canPower||t.emergencySpringBrake||locked)drive=0
 
 // Count grounded punctured tyres separately from raised pusher-axle punctures (isolated off road) before grip()
 let flatCount=0,raisedFlatCount=0,flatBias=0,flatSteerBias=0
@@ -194,9 +199,10 @@ const downshiftBrake=(t.engineBrake||0)>0&&t.gear>0&&a>1&&!rolling?coupledFrac*m
 if(downshiftBrake>0){const red=v?2100:2250;t.rpm+=(red*.95-t.rpm)*(1-exp(-dt*10));t.rev=max(t.rev,.95)}
 
 const ebForce=rolling?0:(t.engineBrakeForce||0)
-let resistance=a>.0001?mass*(9.81*(.0075+flatCount*.018)+loss+(t.gear&&coupledFrac>.1?1-t.pedal:0)*min(.14,a*.08)*coupledFrac)+ebForce+downshiftBrake+4.25*a*a+turningDrag:turningDrag
+const overloadDrag=overloadDecel?mass*9.81*.16:0
+let resistance=a>.0001?mass*(9.81*(.0075+flatCount*.018)+loss+(t.gear&&coupledFrac>.1?1-t.pedal:0)*min(.14,a*.08)*coupledFrac)+ebForce+downshiftBrake+overloadDrag+4.25*a*a+turningDrag:turningDrag
 if(a>.01||effectiveDrive>0)resistance+=mass*9.81*t.grade*dir
-let speed=locked?0:t.rolled?dir*max(0,a-dt*9.81*.62):rolling?old:dir*max(0,a+dt*(effectiveDrive-totalBrakeForce-resistance)/mass)
+let speed=holdStationary?0:t.rolled?dir*max(0,a-dt*9.81*.62):rolling?old:dir*max(0,a+dt*(effectiveDrive-totalBrakeForce-resistance)/mass)
 if(t.auto&&!t.guided&&t.demoSpeed!=null&&!t.emergencySpringBrake&&!t.rolled){
  speed=clamp(t.demoSpeed,old-3.8*dt,old+1.6*dt)
  t.gear=gearFor(v,speed*3.6)
@@ -344,21 +350,24 @@ export function toggleLiftAxle(t){
  t.liftGoal=t.liftGoal?0:1
 }
 export function advanceLiftAxle(t,dt){
- if(t.v)return
+ if(t.v){t.liftAirLow=false;return}
  // Dedicated suspension reservoir leakage (does not affect primary/secondary brake reservoirs)
  const liftLeakSev=getFailureSeverity(t,'liftAxleAirLeak')
  if(liftLeakSev>0&&dt>0){
   const leakRate=(getSpec(false).liftAirLeakMaxBarPerSec??.45)*liftLeakSev
   t.liftAir=max(0,(t.liftAir??8.5)-leakRate*dt)
  }
- if(t.ignition!=='running')return
- // Dedicated suspension reservoir, separate from brake air. The small
- // lift actuator takes less air than refilling both support bellows.
- t.liftAir=min(8.5,t.liftAir+dt*(.105+.08*t.rev))
- if(t.lift===t.liftGoal)return
- const old=t.lift,step=1.35*dt*min(1,t.liftAir/5)
- t.lift=t.liftGoal?min(1,old+step):max(0,old-step)
- t.liftAir=max(0,t.liftAir-abs(t.lift-old)*(t.liftGoal?.48:1.15))
+ if(t.ignition==='running'){
+  // Dedicated suspension reservoir, separate from brake air. The small
+  // lift actuator takes less air than refilling both support bellows.
+  t.liftAir=min(8.5,t.liftAir+dt*(.105+.08*t.rev))
+  if(t.lift!==t.liftGoal){
+   const old=t.lift,step=1.35*dt*min(1,t.liftAir/5)
+   t.lift=t.liftGoal?min(1,old+step):max(0,old-step)
+   t.liftAir=max(0,t.liftAir-abs(t.lift-old)*(t.liftGoal?.48:1.15))
+  }
+ }
+ t.liftAirLow=(t.liftAir??8.5)<2.5
 }
 
 // Ackermann wheel pointing and wheel-specific rolling distances.

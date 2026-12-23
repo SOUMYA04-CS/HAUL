@@ -593,4 +593,133 @@ const PHASE4B_IDS=[
  console.log('15. Frame-rate-independent leakage & Phase 4A preservation passed')
 }
 
+// 16. Eicher lift-axle pressure loss while moving: progressive deceleration, auto cancel, low-air warning & stationary lock
+{
+ const t=model(false)
+ t.ignition='running';t.gear=5;t.dir=1;t.rpm=1500;t.airPrimary=8.2;t.airSecondary=8.2
+ setLoad(t,16000)
+ t.speed=15;t.liftAir=1.65;t.auto=54;t.guided=true
+ assert.equal(axleOverloaded(t),false)
+ assert.equal(activateFailure(t,'liftAxleAirLeak',{severity:0.85}),true)
+
+ // Step tick-by-tick until liftAir crosses below 1.5 bar while moving
+ let crossed=false,prevSpeed=t.speed,speedAtCross=0,maxDrop=0
+ for(let i=0;i<600;i++){
+  prevSpeed=t.speed
+  advance(t,{gas:1,brake:0,steer:0},DT)
+  const drop=prevSpeed-t.speed
+  if(axleOverloaded(t)){
+   if(!crossed){
+    crossed=true
+    speedAtCross=t.speed
+    assert.ok(speedAtCross>10,`Crossing low suspension-air threshold while moving must NOT snap speed to 0 (got ${speedAtCross.toFixed(2)} m/s)`)
+    assert.equal(t.auto,0,'Low-air overload while moving must cancel automatic driving')
+    assert.equal(t.guided,false,'Low-air overload while moving must cancel guided mode')
+    assert.equal(t.pedal,0,'Low-air overload while moving must cut propulsion pedal')
+    assert.equal(t.liftAirLow,true,'Low suspension air pressure flag must be active')
+    assert.ok(getMaintenanceStatus(t).warnings.includes('Low suspension air pressure'),'Maintenance status must warn of low suspension air pressure')
+   }
+   maxDrop=Math.max(maxDrop,drop)
+  }
+  if(crossed&&t.speed===0)break
+ }
+ assert.equal(crossed,true,'liftAxleAirLeak must drain liftAir across overload threshold during drive')
+ assert.ok(maxDrop<0.1,`Deceleration must be smooth per physics step, not instantaneous (maxDrop=${maxDrop.toFixed(4)} m/s)`)
+
+ // Continue stepping until fully stopped (if still decelerating)
+ if(t.speed>0)stepPhysics(t,{gas:1,brake:0,steer:0},12)
+ assert.equal(t.speed,0,'Truck must progressively decelerate to a complete stop under low suspension-air overload')
+
+ // Once stationary, full throttle must NOT move truck until lift-axle pressure recovers
+ const xStopped=t.x,zStopped=t.z
+ stepPhysics(t,{gas:1,brake:0,steer:0},2)
+ assert.equal(t.speed,0,'Once stationary under low suspension air, propulsion must remain locked')
+ assert.equal(t.x,xStopped);assert.equal(t.z,zStopped)
+ assert.ok(t.airPrimary>=8.0&&t.airSecondary>=8.0,'Brake reservoirs must remain unaffected by lift-axle leak')
+
+ // Repair leak and let suspension reservoir recharge -> movement unlocked cleanly
+ assert.equal(repairFailure(t,'liftAxleAirLeak'),true)
+ stepPhysics(t,{gas:0,brake:0,steer:0},22)
+ assert.ok(t.liftAir>=1.5&&axleOverloaded(t)===false)
+ t.gear=1
+ stepPhysics(t,{gas:1,brake:0,steer:0},1.5)
+ assert.ok(t.speed>1.0,'Truck must resume driving once adequate lift-axle air support is restored')
+ console.log(`16. Moving lift-axle pressure failure progressive deceleration & stationary lock passed (crossV=${speedAtCross.toFixed(2)} m/s, maxStepDrop=${maxDrop.toFixed(4)} m/s)`)
+}
+
+// 17. Individual suspension repair with all-axles (axle:-1) and overlapping whole-axle/corner targets + persistence & diagnostic isolation
+{
+ for(const isVolvo of [false,true]){
+  const axleCount=isVolvo?4:5
+  for(const failId of ['springFailure','shockAbsorberFailure']){
+   // 17a. All-axles fault (axle:-1, side:0) -> repair single corner (0, -1) -> only (0, -1) cleared
+   const t=model(isVolvo)
+   assert.equal(activateFailure(t,failId,{axle:-1,side:0,severity:0.6}),true)
+   assert.equal(repairFailure(t,failId,{axle:0,side:-1}),true)
+   assert.equal(getSuspensionFailureSeverity(t,failId,0,-1),0,'Repaired corner (0,-1) must have 0 severity')
+   assert.equal(getSuspensionFailureSeverity(t,failId,0,1),0.6,'Opposite corner (0,+1) must keep 0.6 severity')
+   for(let a=1;a<axleCount;a++){
+    assert.equal(getSuspensionFailureSeverity(t,failId,a,-1),0.6,`Unaffected axle ${a}L must keep 0.6 severity`)
+    assert.equal(getSuspensionFailureSeverity(t,failId,a,1),0.6,`Unaffected axle ${a}R must keep 0.6 severity`)
+   }
+
+   // Repair entire axle 1 -> axle 1 both sides cleared, axles 0R & 2..end preserved
+   assert.equal(repairFailure(t,failId,{axle:1,side:0}),true)
+   assert.equal(getSuspensionFailureSeverity(t,failId,1,-1),0)
+   assert.equal(getSuspensionFailureSeverity(t,failId,1,1),0)
+   assert.equal(getSuspensionFailureSeverity(t,failId,0,1),0.6)
+   for(let a=2;a<axleCount;a++){
+    assert.equal(getSuspensionFailureSeverity(t,failId,a,-1),0.6)
+    assert.equal(getSuspensionFailureSeverity(t,failId,a,1),0.6)
+   }
+
+   // 17b. Overlapping all-axles (0.4) + whole axle 2 (0.7) + corner (2, +1, 0.95)
+   const ov=model(isVolvo)
+   assert.equal(activateFailure(ov,failId,{axle:-1,side:0,severity:0.4}),true)
+   assert.equal(activateFailure(ov,failId,{axle:2,side:0,severity:0.7}),true)
+   assert.equal(activateFailure(ov,failId,{axle:2,side:1,severity:0.95}),true)
+
+   // Repair corner (2, -1) -> (2,-1) becomes 0, (2,+1) keeps max 0.95, all other axles keep 0.4
+   assert.equal(repairFailure(ov,failId,{axle:2,side:-1}),true)
+   assert.equal(getSuspensionFailureSeverity(ov,failId,2,-1),0,'Repaired overlapped corner (2,-1) must be 0')
+   assert.equal(getSuspensionFailureSeverity(ov,failId,2,1),0.95,'Overlapped opposite corner (2,+1) must preserve higher 0.95 severity')
+   for(let a=0;a<axleCount;a++){
+    if(a===2)continue
+    assert.equal(getSuspensionFailureSeverity(ov,failId,a,-1),0.4)
+    assert.equal(getSuspensionFailureSeverity(ov,failId,a,1),0.4)
+   }
+
+   // Repair overlapped corner (2, +1) -> must clear BOTH the 0.95 corner and underlying 0.7/0.4 contributions
+   assert.equal(repairFailure(ov,failId,{axle:2,side:1}),true)
+   assert.equal(getSuspensionFailureSeverity(ov,failId,2,1),0,'Repairing overlapped corner (2,+1) must clear all overlapping contributions')
+   assert.equal(getSuspensionFailureSeverity(ov,failId,0,-1),0.4,'Other axles must remain intact')
+
+   // Persistence round-trip preserves exact split targets after ordinary reset & save/reload
+   const store=makeMemoryStorage()
+   resetVehicle(ov,'ordinary')
+   assert.equal(getSuspensionFailureSeverity(ov,failId,2,-1),0)
+   assert.equal(getSuspensionFailureSeverity(ov,failId,2,1),0)
+   assert.equal(getSuspensionFailureSeverity(ov,failId,0,-1),0.4)
+   assert.equal(saveVehicleCondition(ov,store),true)
+   const reloaded=model(isVolvo)
+   assert.equal(loadVehicleCondition(reloaded,store).restored,true)
+   assert.equal(getSuspensionFailureSeverity(reloaded,failId,2,-1),0)
+   assert.equal(getSuspensionFailureSeverity(reloaded,failId,2,1),0)
+   assert.equal(getSuspensionFailureSeverity(reloaded,failId,0,-1),0.4)
+
+   // Diagnostic all-axles overlay + single-corner repair + exitDiagnosticMode preserves original persistent state
+   assert.equal(activateDiagnosticFailure(reloaded,failId,{axle:-1,side:0,severity:0.9}),true)
+   assert.equal(getSuspensionFailureSeverity(reloaded,failId,2,1),0.9)
+   assert.equal(repairFailure(reloaded,failId,{axle:2,side:1}),true)
+   assert.equal(getSuspensionFailureSeverity(reloaded,failId,2,1),0)
+   assert.equal(saveVehicleCondition(reloaded,store),false,'Remaining diagnostic targets must keep saving blocked')
+   assert.equal(exitDiagnosticMode(reloaded),true)
+   assert.equal(getSuspensionFailureSeverity(reloaded,failId,2,1),0)
+   assert.equal(getSuspensionFailureSeverity(reloaded,failId,0,-1),0.4,'Exiting diagnostic mode must restore exact pre-diagnostic split targets')
+   assert.equal(saveVehicleCondition(reloaded,store),true)
+  }
+ }
+ console.log('17. Individual suspension repair (all-axles axle:-1, overlaps, persistence & diagnostic isolation) passed (Eicher + Volvo)')
+}
+
 console.log('All Phase 4 Checkpoint B mechanical component failure tests passed!')

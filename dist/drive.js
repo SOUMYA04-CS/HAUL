@@ -3,6 +3,7 @@ import {contact} from './contact.js'
 import {settleGrip} from './grip.js'
 import {gearFor,isClutchDisengaged} from './drivetrain.js'
 import {canCrankStarter} from './electrical.js'
+import {isFailureActive} from './failures.js'
 import {exitPose,exitLength,guide,onApron,onLinkRoad,linkHeight,inDepot} from './garage.js'
 import {pathAt,total,highwayStart,locate,bridge,places,zones,ride,linkRide} from './course.js'
 import {T,pi} from './parts.js'
@@ -53,6 +54,10 @@ export function ignite(t){
   return false
  }
  if(t.ignition!=='off'&&t.ignition!=='stalled')return false
+ if(isFailureActive(t,'engineBreakdown')){
+  t.startBlocked='Engine breakdown · Repair engine before restarting'
+  return false
+ }
  if(t.ignition==='stalled'&&t.manualClutch&&t.gear>0&&!isClutchDisengaged(t)){
   t.startBlocked='Press clutch or select Neutral to restart'
   return false

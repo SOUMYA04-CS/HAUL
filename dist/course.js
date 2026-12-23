@@ -1,4 +1,5 @@
 import {gearFor} from './drivetrain.js'
+import {getSuspensionFailureSeverity} from './failures.js'
 // SI units. Real-world inspired open corridor (NO circle loop):
 // Burdwan City (GT Market -> Curzon Gate -> Bardhaman Jn -> Rail Flyover)
 // -> Nababhat curve -> NH 19 (Durgapur Expressway East)
@@ -271,8 +272,15 @@ export function suspend(t,dt){
    let gap=w.y-q.y-w.a*q.p-w.b*q.r,rel=w.v-q.vy-w.a*q.vp-w.b*q.vr,mu=w.i<2?.084:.115
    const loadScale=1+(t.payload/24000)*(w.i<2?.12:.24)
    let kSpring=(v?121:90)*loadScale,cDamp=(v?8.6:6.22)*Math.sqrt(loadScale)
-   let sF=!v&&w.i===2?airForce(t,gap,0):kSpring*gap
-   let dF=!v&&w.i===2?5.85*rel:cDamp*rel
+   const dampFailSev=getSuspensionFailureSeverity(t,'shockAbsorberFailure',w.i,w.side)
+   const sprFailSev=getSuspensionFailureSeverity(t,'springFailure',w.i,w.side)
+   const dampMult=dampFailSev>=.95?.08:max(.08,1-dampFailSev*.90)
+   const sprMult=max(.22,1-sprFailSev*.75)
+   const sprSagOffset=sprFailSev*(w.i<2?.038:.052)
+   const effGap=gap-sprSagOffset
+   const airSupport=!v&&w.i===2?min(1,max(.25,(t.liftAir??8.5)/4)):1
+   let sF=(!v&&w.i===2?airForce(t,effGap,0)*airSupport:kSpring*effGap)*sprMult
+   let dF=(!v&&w.i===2?5.85*rel:cDamp*rel)*dampMult
    let bF=640*max(0,gap-.091)+420*min(0,gap+.127)
    let f=sF+dF+bF
    let n=max(-9.81*(1+mu),(v?510:430)*(w.road-w.y)-3.4*w.v)

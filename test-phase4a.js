@@ -5,7 +5,7 @@ import {getSpec} from './dist/specs.js'
 import {updateInstruments,chargeBatteries,coolStarter,refillCoolant,replaceEngineOil,serviceTruck,getMaintenanceStatus} from './dist/telemetry.js'
 import {updateElectrical} from './dist/electrical.js'
 import {
- FAILURE_IDS,getFailure,isFailureActive,getFailureSeverity,getActiveFailures,
+ FAILURE_IDS,PHASE4A_FAILURE_IDS,getSupportedFailureIds,getFailure,isFailureActive,getFailureSeverity,getActiveFailures,
  setFailureEnabled,setFailureProbability,configureFailure,
  activateFailure,activateDiagnosticFailure,repairFailure,clearDiagnosticFailures,exitDiagnosticMode
 } from './dist/failures.js'
@@ -40,19 +40,21 @@ function makeMemoryStorage(){
 
 // 1. Healthy baseline behaviour & default failure configuration (Eicher + Volvo)
 {
- assert.equal(FAILURE_IDS.length,6,'Checkpoint 4A must register exactly the 6 core failure types')
+ assert.ok(FAILURE_IDS.length>=6,'Failure registry must include all 6 core Phase 4A failure types')
+ for(const id of PHASE4A_FAILURE_IDS)assert.ok(FAILURE_IDS.includes(id),`Core Phase 4A failure ${id} must remain registered`)
  for(const isVolvo of [false,true]){
   const t=model(isVolvo)
+  const supported=getSupportedFailureIds(isVolvo)
   assert.deepEqual(getActiveFailures(t),[],'Fresh truck must have no active failures')
-  for(const id of FAILURE_IDS){
+  for(const id of supported){
    const f=getFailure(t,id)
    assert.equal(f.enabled,true)
    assert.equal(f.probability,0,'Default probability must be 0%')
    assert.equal(f.active,false)
    assert.equal(f.severity,0)
   }
-  // Setting high probability (100%) must remain configuration-only in Phase 4A (no random triggers)
-  for(const id of FAILURE_IDS)setFailureProbability(t,id,100)
+  // Setting high probability (100%) must remain configuration-only in Phase 4 (no random triggers)
+  for(const id of supported)setFailureProbability(t,id,100)
   t.ignition='running';t.gear=0
   stepInstruments(t,120,16,1450,0.32)
   assert.deepEqual(getActiveFailures(t),[],'Phase 4A must not randomly trigger failures even at 100% probability')
@@ -419,7 +421,7 @@ function makeMemoryStorage(){
  assert.ok(Math.abs(e.batCharge-72)<1e-6)
  assert.equal(e.engineWear,0.09)
  assert.deepEqual(getActiveFailures(e),[],'Phase 3B v1 save without failures block must initialize cleanly to no active faults')
- for(const id of FAILURE_IDS){
+ for(const id of getSupportedFailureIds(false)){
   assert.equal(getFailure(e,id).probability,0)
   assert.equal(getFailure(e,id).enabled,true)
  }

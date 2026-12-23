@@ -2,7 +2,7 @@
 
 - **Repository:** `https://github.com/SOUMYA04-CS/HAUL`
 - **Working directory:** `~/HAUL-wip`
-- **Active branch:** `phase-4-failures` (approved baseline: `99e6e32`; earlier history on `mechanical-upgrade-wip` / `phase-3-electrical`)
+- **Active branch:** `phase-4-failures` (approved baseline: `415a00b`; earlier history on `mechanical-upgrade-wip` / `phase-3-electrical`)
 - **Merge policy:** Do **not** merge into `main` until all upgrades have been tested and approved.
 
 ---
@@ -64,9 +64,9 @@
 
 ---
 
-## Phase 4 — Individually Configurable Mechanical Failures (Checkpoint 4A Implemented)
+## Phase 4 — Individually Configurable Mechanical Failures (Checkpoint 4A Approved, Checkpoint 4B Implemented)
 
-### Checkpoint 4A — Extensible Failure Manager & Core Electrical/Thermal/Lubrication Faults (Branch: `phase-4-failures`, pending local verification)
+### Checkpoint 4A — Extensible Failure Manager & Core Electrical/Thermal/Lubrication Faults (Approved — baseline `415a00b`)
 - [x] **Failure manager (`dist/failures.js`):** Independent per-truck configuration (`enabled`, `probability` 0–100% defaulting to `0%`, `active`, `severity`, `diagnostic`) with manual diagnostic activation (`activateDiagnosticFailure()`), independent repair (`repairFailure()`), and configuration-only probability storage (no random scheduling until Phase 5).
 - [x] **Six core faults integrated with existing physics (`dist/electrical.js`, `dist/telemetry.js`, `dist/specs.js`, `dist/interior.js`, `dist/main.js`):**
   1. `batteryDeterioration` — degrades open-circuit voltage, effective capacity, internal resistance, and cranking speed/collapse threshold.
@@ -76,8 +76,16 @@
   5. `oilLeak` — time-based (`dt`-proportional) oil loss driving existing oil-pressure drop, warning, derating, and wear physics.
   6. `radiatorFanFailure` — disables/reduces radiator fan cooling while preserving natural speed-based airflow and thermostat/block cooling.
 - [x] **Persistence & diagnostic isolation (`dist/storage.js`):** Extended versioned condition storage (`CONDITION_SAVE_VERSION = 2`) with backward compatibility for Phase 3B (`v1`) saves, independent per-truck failure configs/states, ordinary reset preservation, and strict isolation of diagnostic fault testing from saved conditions.
-- [x] Dedicated regression suite: `test-phase4a.js` (wired into `npm test`; pending local execution).
-- [ ] **Checkpoints 4B / 4C (Not started):** Remaining mechanical failures and failure-configuration UI remain untouched.
+- [x] Dedicated regression suite: `test-phase4a.js` (13/13 passed locally; approved at `415a00b` with diagnostic snapshot restoration & alternator severity transition fixes).
+
+### Checkpoint 4B — Mechanical Component Failures: Engine, Drivetrain, Brakes, Tyres & Suspension (Branch: `phase-4-failures`, pending local verification)
+- [x] **Extended failure manager (`dist/failures.js`):** Added 13 mechanical failures (`engineDeterioration`, `engineBreakdown`, `turboFailure`, `clutchSlip`, `gearboxFailure`, `airCompressorFailure`, `primaryBrakeLeak`, `secondaryBrakeLeak`, `brakeDeterioration`, `tyrePuncture`, `shockAbsorberFailure`, `springFailure`, and Eicher-only `liftAxleAirLeak`), all supporting independent enable/disable, 0–100% probability config (default `0%`, configuration-only), active state, severity, targeted selection where applicable, diagnostic activation, independent repair, and persistence.
+- [x] **Engine & drivetrain (`dist/drivetrain.js`, `dist/physics.js`, `dist/drive.js`):** Progressive torque loss (`engineDeterioration`), combustion stop + restart lockout with preserved momentum (`engineBreakdown`), boost reduction through existing spool dynamics (`turboFailure`), reduced clamping capacity causing physical RPM flare and clutch heat (`clutchSlip`), and severity-scaled shift delays / gear rejection while keeping neutral & manual-clutch physics intact (`gearboxFailure`).
+- [x] **Pneumatic brakes (`dist/brakes.js`, `dist/specs.js`):** Reduced/stopped compressor recharge (`airCompressorFailure`), independent and simultaneous primary/secondary circuit leaks (`primaryBrakeLeak`, `secondaryBrakeLeak`) preserving governor, low-pressure warnings, emergency spring brakes, and manual `airLeak` controls, plus progressive braking force loss (`brakeDeterioration`) without altering `brakeWear`.
+- [x] **Tyres & suspension (`dist/failures.js`, `dist/course.js`, `dist/physics.js`, `dist/telemetry.js`):** Targeted axle/wheel `tyrePuncture` preserving Eicher raised-axle isolation and single-tyre repair; targeted wheel/axle `shockAbsorberFailure` (reduced `damperForce`) and `springFailure` (reduced spring stiffness & consistent static/dynamic ride-height sag) without affecting healthy corners; Eicher-only `liftAxleAirLeak` draining dedicated `liftAir` (never brake tanks) and preserving heavy-payload overload movement lock.
+- [x] **Persistence & diagnostic isolation (`dist/storage.js`, `dist/failures.js`):** Extended versioned condition storage (`CONDITION_SAVE_VERSION = 3`) with backward compatibility for Phase 3B (`v1`) and Phase 4A (`v2`) saves, targeted failure persistence, reservoir persistence (`airPrimary`, `airSecondary`, `liftAir`), and diagnostic snapshot isolation.
+- [x] Dedicated regression suite: `test-phase4b.js` (wired into `npm test`, with `test-phase4a.js` registry count updated cleanly; pending local execution).
+- [ ] **Checkpoint 4C (Not started):** Failure-configuration UI and Phase 5 random failure scheduling remain untouched.
 
 ---
 
@@ -86,7 +94,7 @@
 - [x] **1. Engine, gearbox and brakes.** (Approved; `test-phase1.js`.)
 - [x] **2. Suspension and vehicle dynamics.** (Approved; `test-phase2.js`.)
 - [x] **3. Electrical systems and maintenance.** (Approved at `99e6e32`; `test-phase3a.js`, `test-phase3b.js`.)
-- [~] **4. Individually configurable mechanical failures.** (Checkpoint 4A implemented on `phase-4-failures`; `test-phase4a.js` pending local execution. Checkpoints 4B/4C not started.)
+- [~] **4. Individually configurable mechanical failures.** (Checkpoint 4A approved at `415a00b`; Checkpoint 4B implemented on `phase-4-failures`, `test-phase4b.js` pending local execution. Checkpoint 4C not started.)
 - [ ] **5. Failure probability and simulation logic.**
 - [ ] **6. Diagnostics and garage repairs.**
 - [ ] **7. Existing visual corrections.**

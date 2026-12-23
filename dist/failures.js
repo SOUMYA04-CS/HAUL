@@ -1,11 +1,13 @@
-// Lightweight, extensible mechanical failure manager (Phase 4, Checkpoint A).
-// Probability settings are configuration-only in Checkpoint 4A (random scheduling starts in Phase 5).
+// Lightweight, extensible mechanical failure manager (Phase 4, Checkpoints A & B).
+// Probability settings are configuration-only in Phase 4 (random scheduling starts in Phase 5).
 import {extractVehicleCondition,applyVehicleCondition} from './storage.js'
 
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
 const finite=(v,fallback)=>typeof v==='number'&&Number.isFinite(v)?v:fallback
+const AMBIENT=32
 
 export const FAILURE_DEFS={
+ // Phase 4A: Electrical, cooling & lubrication
  batteryDeterioration:{
   id:'batteryDeterioration',
   label:'Battery deterioration',
@@ -47,65 +49,221 @@ export const FAILURE_DEFS={
   system:'cooling',
   defaultSeverity:1.0,
   supportsSeverity:true
+ },
+ // Phase 4B: Engine, drivetrain, pneumatic brakes, tyres & suspension
+ engineDeterioration:{
+  id:'engineDeterioration',
+  label:'Engine deterioration',
+  system:'engine',
+  defaultSeverity:0.6,
+  supportsSeverity:true
+ },
+ engineBreakdown:{
+  id:'engineBreakdown',
+  label:'Engine breakdown',
+  system:'engine',
+  defaultSeverity:1.0,
+  supportsSeverity:false
+ },
+ turboFailure:{
+  id:'turboFailure',
+  label:'Turbocharger failure',
+  system:'engine',
+  defaultSeverity:1.0,
+  supportsSeverity:true
+ },
+ clutchSlip:{
+  id:'clutchSlip',
+  label:'Clutch slip',
+  system:'drivetrain',
+  defaultSeverity:0.65,
+  supportsSeverity:true
+ },
+ gearboxFailure:{
+  id:'gearboxFailure',
+  label:'Gearbox failure',
+  system:'drivetrain',
+  defaultSeverity:0.65,
+  supportsSeverity:true
+ },
+ airCompressorFailure:{
+  id:'airCompressorFailure',
+  label:'Air compressor failure',
+  system:'brakes',
+  defaultSeverity:1.0,
+  supportsSeverity:true
+ },
+ primaryBrakeLeak:{
+  id:'primaryBrakeLeak',
+  label:'Primary brake circuit leak',
+  system:'brakes',
+  defaultSeverity:0.7,
+  supportsSeverity:true
+ },
+ secondaryBrakeLeak:{
+  id:'secondaryBrakeLeak',
+  label:'Secondary brake circuit leak',
+  system:'brakes',
+  defaultSeverity:0.7,
+  supportsSeverity:true
+ },
+ brakeDeterioration:{
+  id:'brakeDeterioration',
+  label:'Brake deterioration',
+  system:'brakes',
+  defaultSeverity:0.6,
+  supportsSeverity:true
+ },
+ tyrePuncture:{
+  id:'tyrePuncture',
+  label:'Tyre puncture',
+  system:'tyres',
+  defaultSeverity:1.0,
+  supportsSeverity:false,
+  supportsTarget:true
+ },
+ shockAbsorberFailure:{
+  id:'shockAbsorberFailure',
+  label:'Shock absorber failure',
+  system:'suspension',
+  defaultSeverity:0.85,
+  supportsSeverity:true,
+  supportsTarget:true
+ },
+ springFailure:{
+  id:'springFailure',
+  label:'Suspension spring failure',
+  system:'suspension',
+  defaultSeverity:0.65,
+  supportsSeverity:true,
+  supportsTarget:true
+ },
+ liftAxleAirLeak:{
+  id:'liftAxleAirLeak',
+  label:'Lift-axle air leak',
+  system:'suspension',
+  defaultSeverity:0.7,
+  supportsSeverity:true,
+  eicherOnly:true
  }
 }
 
 export const FAILURE_IDS=Object.keys(FAILURE_DEFS)
+export const PHASE4A_FAILURE_IDS=['batteryDeterioration','alternatorFailure','starterFailure','coolantLeak','oilLeak','radiatorFanFailure']
 
-function defaultEntry(){
- return {enabled:true,probability:0,active:false,severity:0,diagnostic:false}
+export function isFailureSupportedForTruck(v,id){
+ const def=FAILURE_DEFS[id]
+ if(!def)return false
+ if(def.eicherOnly&&!!v)return false
+ return true
 }
 
-export function createFailureMap(){
+export function isFailureSupported(t,id){
+ if(!t)return false
+ return isFailureSupportedForTruck(!!t.v,id)
+}
+
+export function getSupportedFailureIds(v=false){
+ return FAILURE_IDS.filter(id=>isFailureSupportedForTruck(v,id))
+}
+
+function defaultEntry(id){
+ const def=FAILURE_DEFS[id]
+ const base={enabled:true,probability:0,active:false,severity:0,diagnostic:false}
+ if(def?.supportsTarget)base.targets=[]
+ return base
+}
+
+export function createFailureMap(v=false){
  const map={}
- for(const id of FAILURE_IDS)map[id]=defaultEntry()
+ for(const id of getSupportedFailureIds(v))map[id]=defaultEntry(id)
  return map
 }
 
-export function initFailures(){
- return {failures:createFailureMap()}
+export function initFailures(v=false){
+ return {failures:createFailureMap(v)}
 }
 
 export function ensureFailures(t){
- if(!t.failures||typeof t.failures!=='object')t.failures=createFailureMap()
- for(const id of FAILURE_IDS){
+ const supported=getSupportedFailureIds(!!t?.v)
+ if(!t.failures||typeof t.failures!=='object')t.failures=createFailureMap(!!t?.v)
+ for(const id of supported){
   if(!t.failures[id]||typeof t.failures[id]!=='object'){
-   t.failures[id]=defaultEntry()
+   t.failures[id]=defaultEntry(id)
+  }else if(FAILURE_DEFS[id].supportsTarget&&!Array.isArray(t.failures[id].targets)){
+   t.failures[id].targets=[]
   }
+ }
+ for(const id of FAILURE_IDS){
+  if(!isFailureSupported(t,id)&&id in t.failures)delete t.failures[id]
  }
  return t.failures
 }
 
 export function getFailure(t,id){
- if(!t||!FAILURE_DEFS[id])return null
+ if(!t||!isFailureSupported(t,id))return null
  return ensureFailures(t)[id]
 }
 
 export function isFailureActive(t,id){
+ if(!isFailureSupported(t,id))return false
  return !!(t?.failures?.[id]?.active)
 }
 
 export function getFailureSeverity(t,id){
+ if(!isFailureSupported(t,id))return 0
  const f=t?.failures?.[id]
  if(!f||!f.active)return 0
  return clamp(finite(f.severity,FAILURE_DEFS[id]?.defaultSeverity??1),0,1)
 }
 
+export function getFailureTargets(t,id){
+ if(!isFailureSupported(t,id))return []
+ const f=t?.failures?.[id]
+ if(!f||!Array.isArray(f.targets))return []
+ return f.targets.map(x=>({...x}))
+}
+
+export function getSuspensionFailureSeverity(t,id,axle,side=0){
+ if(!isFailureSupported(t,id))return 0
+ const f=t?.failures?.[id]
+ if(!f||!f.active)return 0
+ if(Array.isArray(f.targets)&&f.targets.length){
+  let best=0
+  for(const tg of f.targets){
+   const axleMatch=tg.axle===-1||tg.axle===axle
+   const sideMatch=tg.side===0||side===0||tg.side===side
+   if(axleMatch&&sideMatch){
+    best=Math.max(best,clamp(finite(tg.severity,f.severity||FAILURE_DEFS[id].defaultSeverity),0,1))
+   }
+  }
+  return best
+ }
+ return clamp(finite(f.severity,FAILURE_DEFS[id]?.defaultSeverity??1),0,1)
+}
+
 export function getActiveFailures(t){
  if(!t?.failures)return []
- return FAILURE_IDS.filter(id=>!!t.failures[id]?.active)
+ return getSupportedFailureIds(!!t.v).filter(id=>!!t.failures[id]?.active)
 }
 
 export function hasDiagnosticFailure(t){
  if(!t?.failures)return false
- return FAILURE_IDS.some(id=>!!(t.failures[id]?.active&&t.failures[id]?.diagnostic))
+ return getSupportedFailureIds(!!t.v).some(id=>{
+  const f=t.failures[id]
+  if(!f)return false
+  if(f.active&&f.diagnostic)return true
+  if(Array.isArray(f.targets)&&f.targets.some(x=>!!x.diagnostic))return true
+  return false
+ })
 }
 
 const RUNTIME_SNAPSHOT_KEYS=[
  'temp','thermostatOpen','coolingFan','overheating','criticalOverheat','thermalDerate',
  'oilTemp','oilBar','oilViscosity','coldOilDrag','oilLow','lubeDerate','engineRunTime',
  'starterTemp','starterOverheated','starterState','starterClickTimer','starterCrankTime','starterFailed',
- 'brakeTemp','clutchTemp'
+ 'brakeTemp','clutchTemp','lift','liftGoal','airPrimary','airSecondary','air',
+ 'airPrimaryLow','airSecondaryLow','airLow','lowAirWarning','emergencySpringBrake','springBrake','parkAirReleased'
 ]
 
 export function captureDiagnosticSnapshot(t){
@@ -165,6 +323,61 @@ export function configureFailure(t,id,cfg={}){
  return true
 }
 
+function parseSide(raw){
+ if(raw==null||raw===0||raw==='both'||raw==='all')return 0
+ if(raw===-1||raw==='left'||raw==='L'||raw==='l')return -1
+ if(raw===1||raw==='right'||raw==='R'||raw==='r')return 1
+ return null
+}
+
+function normalizeTarget(t,id,raw,allowDefault=true){
+ const o=raw&&typeof raw==='object'?raw:{}
+ if(id==='tyrePuncture'){
+  const rows=t.tyres||[]
+  const hasAxle='axle' in o&&o.axle!=null
+  const hasWheel=('wheel' in o&&o.wheel!=null)||('idx' in o&&o.idx!=null)
+  if(!hasAxle&&!hasWheel){
+   if(!allowDefault||!rows[0]?.[0])return null
+   return {axle:0,wheel:0}
+  }
+  const axle=hasAxle?o.axle:0
+  const wheel='wheel' in o&&o.wheel!=null?o.wheel:('idx' in o&&o.idx!=null?o.idx:0)
+  if(!Number.isInteger(axle)||!Number.isInteger(wheel))return null
+  if(!rows[axle]||!rows[axle][wheel])return null
+  return {axle,wheel}
+ }
+ if(id==='shockAbsorberFailure'||id==='springFailure'){
+  const axleCount=t.axes?.length||(t.v?4:5)
+  const hasAxle='axle' in o&&o.axle!=null
+  const hasSide='side' in o&&o.side!=null
+  const hasWheel='wheel' in o&&o.wheel!=null
+  if(!hasAxle&&!hasSide&&!hasWheel){
+   if(!allowDefault)return null
+   return {axle:0,side:0}
+  }
+  const axle=hasAxle?o.axle:0
+  if(!Number.isInteger(axle)||(axle!==-1&&(axle<0||axle>=axleCount)))return null
+  let side=0
+  if(hasSide){
+   side=parseSide(o.side)
+   if(side===null)return null
+  }else if(hasWheel){
+   if(o.wheel===0)side=-1
+   else if(o.wheel===1)side=1
+   else return null
+  }
+  return {axle,side}
+ }
+ return null
+}
+
+function recomputeTargetedSummary(id,f){
+ const list=Array.isArray(f.targets)?f.targets:[]
+ f.active=list.length>0
+ f.severity=list.length?Math.max(...list.map(x=>clamp(finite(x.severity,FAILURE_DEFS[id].defaultSeverity),.05,1))):0
+ f.diagnostic=list.length>0&&list.every(x=>!!x.diagnostic)
+}
+
 // Sync immediate component flags when a failure activates or restores (without touching unrelated components).
 function syncFailureSideEffects(t,id,f){
  if(id==='alternatorFailure'){
@@ -183,6 +396,17 @@ function syncFailureSideEffects(t,id,f){
   }
  }else if(id==='radiatorFanFailure'){
   if(f.active&&f.severity>=.95)t.coolingFan=0
+ }else if(id==='engineBreakdown'){
+  if(f.active&&(t.ignition==='running'||t.ignition==='starting')){
+   t.ignition='off';t.crank=0;t.pedal=0;t.auto=0;t.guided=false;t.run=null
+   if(t.ride)t.ride.auto=0
+  }
+ }else if(id==='tyrePuncture'){
+  if(f.active&&Array.isArray(f.targets)){
+   for(const tg of f.targets){
+    if(t.tyres?.[tg.axle]?.[tg.wheel])t.tyres[tg.axle][tg.wheel].punctured=true
+   }
+  }
  }
 }
 
@@ -195,6 +419,20 @@ export function activateFailure(t,id,opts={}){
  const diagnostic=!!o.diagnostic
  const force=!!o.force
  if(!f.enabled&&!diagnostic&&!force)return false
+ if(def.supportsTarget){
+  const target=normalizeTarget(t,id,o,true)
+  if(!target)return false
+  if(diagnostic)captureDiagnosticSnapshot(t)
+  const sev=def.supportsSeverity?clamp(finite(o.severity,def.defaultSeverity),.05,1):1
+  if(!Array.isArray(f.targets))f.targets=[]
+  const idx=f.targets.findIndex(x=>id==='tyrePuncture'?(x.axle===target.axle&&x.wheel===target.wheel):(x.axle===target.axle&&x.side===target.side))
+  const entry={...target,severity:sev,diagnostic}
+  if(idx>=0)f.targets[idx]=entry
+  else f.targets.push(entry)
+  recomputeTargetedSummary(id,f)
+  syncFailureSideEffects(t,id,f)
+  return true
+ }
  if(diagnostic)captureDiagnosticSnapshot(t)
  const sev=def.supportsSeverity
   ?clamp(finite(o.severity,def.defaultSeverity),.05,1)
@@ -207,15 +445,76 @@ export function activateFailure(t,id,opts={}){
 }
 
 // Manual diagnostic fault activation: works independently of enabled config and is isolated from saved conditions.
-export function activateDiagnosticFailure(t,id,severity){
- return activateFailure(t,id,{severity,diagnostic:true})
+export function activateDiagnosticFailure(t,id,optsOrSeverity){
+ const o=optsOrSeverity&&typeof optsOrSeverity==='object'
+  ?{...optsOrSeverity,diagnostic:true}
+  :{severity:optsOrSeverity,diagnostic:true}
+ return activateFailure(t,id,o)
 }
 
-// Independent component-specific repair: repairs only the requested failure and preserves user configuration.
-export function repairFailure(t,id){
+// Independent component-specific repair: repairs only the requested failure/target and preserves user configuration.
+export function repairFailure(t,id,target=null){
+ const def=FAILURE_DEFS[id]
  const f=getFailure(t,id)
- if(!f)return false
- const wasDiagnostic=!!f.diagnostic
+ if(!def||!f)return false
+
+ // Targeted individual component repair (single tyre, single wheel/axle damper or spring)
+ if(def.supportsTarget&&target&&typeof target==='object'){
+  const nt=normalizeTarget(t,id,target,false)
+  if(!nt)return false
+  if(!Array.isArray(f.targets))f.targets=[]
+  let removedDiagnostic=false
+  if(id==='tyrePuncture'){
+   const ty=t.tyres?.[nt.axle]?.[nt.wheel]
+   if(ty){ty.punctured=false;ty.temp=AMBIENT;ty.bar=ty.cold}
+   const next=[]
+   for(const x of f.targets){
+    if(x.axle===nt.axle&&x.wheel===nt.wheel){
+     if(x.diagnostic)removedDiagnostic=true
+    }else next.push(x)
+   }
+   f.targets=next
+  }else{
+   const next=[]
+   for(const x of f.targets){
+    const matchesAxle=x.axle===nt.axle
+    if(!matchesAxle){next.push(x);continue}
+    if(nt.side===0||x.side===nt.side){
+     if(x.diagnostic)removedDiagnostic=true
+    }else if(x.side===0&&nt.side!==0){
+     // Repairing one corner of a whole-axle fault leaves the opposite side fault intact
+     if(x.diagnostic)removedDiagnostic=true
+     next.push({...x,side:-nt.side})
+    }else{
+     next.push(x)
+    }
+   }
+   f.targets=next
+  }
+  recomputeTargetedSummary(id,f)
+  if(removedDiagnostic&&!t.diagnosticMode&&t._preDiagnosticCondition&&!hasDiagnosticFailure(t)){
+   restoreDiagnosticSnapshot(t,{restoreRuntime:true,clearMode:false})
+  }
+  return true
+ }
+
+ const wasDiagnostic=!!f.diagnostic||(Array.isArray(f.targets)&&f.targets.some(x=>!!x.diagnostic))
+ if(id==='tyrePuncture'){
+  const list=Array.isArray(f.targets)?f.targets:[]
+  if(list.length){
+   for(const tg of list){
+    const ty=t.tyres?.[tg.axle]?.[tg.wheel]
+    if(ty){ty.punctured=false;ty.temp=AMBIENT;ty.bar=ty.cold}
+   }
+  }else{
+   for(const row of t.tyres||[])for(const ty of row){
+    ty.punctured=false;ty.temp=AMBIENT;ty.bar=ty.cold
+   }
+  }
+  f.targets=[]
+ }else if(def.supportsTarget){
+  f.targets=[]
+ }
  f.active=false
  f.severity=0
  f.diagnostic=false
@@ -232,6 +531,8 @@ export function repairFailure(t,id){
  }else if(id==='starterFailure'){
   if(t.starterState==='failed')t.starterState=t.starterOverheated?'overheated':'idle'
   if(typeof t.starterFailed==='string'&&/failed/i.test(t.starterFailed))t.starterFailed=''
+ }else if(id==='engineBreakdown'){
+  if(typeof t.startBlocked==='string'&&/breakdown/i.test(t.startBlocked))t.startBlocked=''
  }
  if(wasDiagnostic&&!t.diagnosticMode&&t._preDiagnosticCondition&&!hasDiagnosticFailure(t)){
   restoreDiagnosticSnapshot(t,{restoreRuntime:true,clearMode:false})
@@ -241,7 +542,7 @@ export function repairFailure(t,id){
 
 export function repairAllFailures(t){
  ensureFailures(t)
- for(const id of FAILURE_IDS)repairFailure(t,id)
+ for(const id of getSupportedFailureIds(!!t.v))repairFailure(t,id)
 }
 
 // Exit diagnostic testing cleanly, restoring the captured pre-diagnostic condition and ordinary faults.
@@ -252,8 +553,9 @@ export function exitDiagnosticMode(t){
  }
  t.diagnosticMode=false
  if(t.failures){
-  for(const id of FAILURE_IDS){
-   if(t.failures[id]?.diagnostic)repairFailure(t,id)
+  for(const id of getSupportedFailureIds(!!t.v)){
+   const f=t.failures[id]
+   if(f?.diagnostic||(Array.isArray(f?.targets)&&f.targets.some(x=>x.diagnostic)))repairFailure(t,id)
   }
  }
  return false
@@ -266,41 +568,65 @@ export function clearDiagnosticFailures(t){
  }
  if(!t.failures)return false
  let cleared=false
- for(const id of FAILURE_IDS){
-  if(t.failures[id]?.diagnostic){repairFailure(t,id);cleared=true}
+ for(const id of getSupportedFailureIds(!!t.v)){
+  const f=t.failures[id]
+  if(f?.diagnostic){repairFailure(t,id);cleared=true}
+  else if(Array.isArray(f?.targets)&&f.targets.some(x=>x.diagnostic)){
+   f.targets=f.targets.filter(x=>!x.diagnostic)
+   recomputeTargetedSummary(id,f)
+   cleared=true
+  }
  }
  return cleared
 }
 
-// Extract serializable failure configurations and non-diagnostic active faults.
+// Extract serializable failure configurations and non-diagnostic active faults (including targets).
 export function extractFailureState(t){
  const map=ensureFailures(t)
  const out={}
- for(const id of FAILURE_IDS){
+ for(const id of getSupportedFailureIds(!!t.v)){
+  const def=FAILURE_DEFS[id]
   const f=map[id]
-  const persistActive=!!(f.active&&!f.diagnostic)
-  out[id]={
-   enabled:!!f.enabled,
-   probability:clamp(finite(f.probability,0),0,100),
-   active:persistActive,
-   severity:persistActive?clamp(finite(f.severity,FAILURE_DEFS[id].defaultSeverity),0,1):0
+  if(def.supportsTarget){
+   const kept=(Array.isArray(f.targets)?f.targets:[]).filter(x=>!x.diagnostic).map(x=>
+    id==='tyrePuncture'
+     ?{axle:x.axle,wheel:x.wheel}
+     :{axle:x.axle,side:x.side,severity:clamp(finite(x.severity,def.defaultSeverity),.05,1)}
+   )
+   const persistActive=kept.length>0
+   out[id]={
+    enabled:!!f.enabled,
+    probability:clamp(finite(f.probability,0),0,100),
+    active:persistActive,
+    severity:persistActive?Math.max(...kept.map(x=>x.severity??1)):0,
+    targets:kept
+   }
+  }else{
+   const persistActive=!!(f.active&&!f.diagnostic)
+   out[id]={
+    enabled:!!f.enabled,
+    probability:clamp(finite(f.probability,0),0,100),
+    active:persistActive,
+    severity:persistActive?clamp(finite(f.severity,def.defaultSeverity),0,1):0
+   }
   }
  }
  return out
 }
 
-// Restore failure configurations & active faults cleanly (missing fields default to healthy Phase 3B baseline).
+// Restore failure configurations & active faults cleanly (compatible with Phase 3B v1, Phase 4A v2 & Phase 4B v3).
 export function applyFailureState(t,raw){
  const map=ensureFailures(t)
  if(t._altFaultByFailure){t.altFault=false;t._altFaultByFailure=false}
- for(const id of FAILURE_IDS){
-  map[id]=defaultEntry()
+ const supported=getSupportedFailureIds(!!t.v)
+ for(const id of supported){
+  map[id]=defaultEntry(id)
  }
  if(!raw||typeof raw!=='object'||Array.isArray(raw)){
   if(t.starterState==='failed')t.starterState=t.starterOverheated?'overheated':'idle'
   return false
  }
- for(const id of FAILURE_IDS){
+ for(const id of supported){
   const src=raw[id]
   if(!src||typeof src!=='object'||Array.isArray(src))continue
   const def=FAILURE_DEFS[id]
@@ -309,13 +635,35 @@ export function applyFailureState(t,raw){
   if(typeof src.probability==='number'&&Number.isFinite(src.probability)){
    f.probability=clamp(src.probability,0,100)
   }
-  const active=!!src.active
-  f.active=active
-  f.severity=active
-   ?(def.supportsSeverity?clamp(finite(src.severity,def.defaultSeverity),.05,1):1)
-   :0
-  f.diagnostic=false
-  syncFailureSideEffects(t,id,f)
+  if(def.supportsTarget){
+   const validTargets=[]
+   if(Array.isArray(src.targets)){
+    for(const item of src.targets){
+     const nt=normalizeTarget(t,id,item,false)
+     if(!nt)continue
+     const sev=def.supportsSeverity?clamp(finite(item.severity,finite(src.severity,def.defaultSeverity)),.05,1):1
+     const dup=validTargets.some(x=>id==='tyrePuncture'?(x.axle===nt.axle&&x.wheel===nt.wheel):(x.axle===nt.axle&&x.side===nt.side))
+     if(!dup)validTargets.push({...nt,severity:sev,diagnostic:false})
+    }
+   }else if(src.active){
+    const nt=normalizeTarget(t,id,{},true)
+    if(nt){
+     const sev=def.supportsSeverity?clamp(finite(src.severity,def.defaultSeverity),.05,1):1
+     validTargets.push({...nt,severity:sev,diagnostic:false})
+    }
+   }
+   f.targets=validTargets
+   recomputeTargetedSummary(id,f)
+   syncFailureSideEffects(t,id,f)
+  }else{
+   const active=!!src.active
+   f.active=active
+   f.severity=active
+    ?(def.supportsSeverity?clamp(finite(src.severity,def.defaultSeverity),.05,1):1)
+    :0
+   f.diagnostic=false
+   syncFailureSideEffects(t,id,f)
+  }
  }
  return true
 }

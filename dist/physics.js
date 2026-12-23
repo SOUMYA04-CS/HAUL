@@ -6,7 +6,7 @@ import {suspend} from './course.js'
 import {crankRate} from './electrical.js'
 import {getSpec} from './specs.js'
 import {extractVehicleCondition,applyVehicleCondition} from './storage.js'
-import {captureDiagnosticSnapshot,hasDiagnosticFailure} from './failures.js'
+import {captureDiagnosticSnapshot,hasDiagnosticFailure,isFailureActive,getFailureSeverity,getSuspensionFailureSeverity} from './failures.js'
 // SI units. Origin is the centre of the rear group. The two axle groups
 // share vertical load via a pitch DOF. Cab mounts respond independently.
 export const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
@@ -25,7 +25,7 @@ export function reset(v,setup={}){
 const payload=setup.payload??(v?10000:0)
 return {ignition:'running',acc:false,crank:0,handbrake:false,wiperMode:0,washer:0,fanSpeed:0,domeLight:false,seatY:0,seatZ:0,colTilt:0,colReach:0,mirrorAdj:{lr:[0,0],lw:[0,0],rr:[0,0],rw:[0,0]},
 cabTilt:0,cabTiltGoal:0,doorL:0,doorGoalL:0,doorR:0,doorGoalR:0,winL:0,winGoalL:0,winR:0,winGoalR:0,cargoSideL:0,cargoSideGoalL:0,cargoSideR:0,cargoSideGoalR:0,cargoRear:0,cargoRearGoal:0,dirt:0,
-...initDrivetrain(v),flex:0,flexVel:0,chassisTwist:0,vibY:0,vibR:0,vibP:0,vibPhase:0,groundedFlatCount:0,raisedFlatCount:0,susp:null,staticSag:0,staticFrontSag:0,staticRearSag:0,staticPitch:0,rollRisk:0,rollTimer:0,rolled:false,rolledSide:1,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
+...initDrivetrain(v),flex:0,flexVel:0,chassisTwist:0,vibY:0,vibR:0,vibP:0,vibPhase:0,groundedFlatCount:0,raisedFlatCount:0,flatBias:0,flatSteerBias:0,susp:null,staticSag:0,staticFrontSag:0,staticRearSag:0,staticPitch:0,rollRisk:0,rollTimer:0,rolled:false,rolledSide:1,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),payload,mass:tare(v)+payload,...instruments(v),
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'
@@ -39,8 +39,20 @@ function updateStaticSag(t){
  const v=t.v,L=t.wheelbase,liftRaised=!v&&(t.lift>0||t.liftGoal>0)
  const loadFrac=clamp((t.payload||0)/24000,0,1)
  const airComp=!v&&!liftRaised&&t.liftAir>4?.78:1
- t.staticFrontSag=loadFrac*(v?.012:.016)
- t.staticRearSag=loadFrac*(v?.042:.056)*airComp
+ let fFailSum=0,fFailCnt=0,rFailSum=0,rFailCnt=0
+ for(let i=0;i<t.axes.length;i++){
+  if(liftRaised&&!v&&i===2)continue
+  for(const s of [-1,1]){
+   const sev=getSuspensionFailureSeverity(t,'springFailure',i,s)
+   if(i<2){fFailSum+=sev;fFailCnt++}
+   else{rFailSum+=sev;rFailCnt++}
+  }
+ }
+ const frontSprFail=fFailCnt?fFailSum/fFailCnt:0
+ const rearSprFail=rFailCnt?rFailSum/rFailCnt:0
+ const sagScale=.55+.45*loadFrac
+ t.staticFrontSag=loadFrac*(v?.012:.016)+frontSprFail*(v?.032:.038)*sagScale
+ t.staticRearSag=loadFrac*(v?.042:.056)*airComp+rearSprFail*(v?.042:.050)*sagScale
  const frontZ=(t.axes[0]+t.axes[1])*.5
  const sagFrac=clamp((t.L*.512-frontZ)/max(.1,L),0,1)
  t.staticSag=t.staticFrontSag+(t.staticRearSag-t.staticFrontSag)*sagFrac
@@ -67,6 +79,12 @@ if(t.rolled){
  input={...input,gas:0,steer:0,brake:0}
 }
 let {v,mass,wheelbase:L,cg,speed:old,dir}=t,a=abs(old),km=a*3.6
+
+// Engine breakdown halts combustion immediately without zeroing vehicle speed/momentum
+if(isFailureActive(t,'engineBreakdown')&&(t.ignition==='running'||t.ignition==='starting')){
+ t.ignition='off';t.crank=0;t.pedal=0;t.auto=0;t.guided=false;t.run=null
+ if(t.ride)t.ride.auto=0
+}
 
 // Engine cranking works both at rest and while coasting after a stall
 if(t.ignition==='starting'){
@@ -140,20 +158,29 @@ if(t.emergencySpringBrake){
 let drive=powertrain(t,km,dt,manualClutchInput,rolling)
 if(!canPower||t.emergencySpringBrake)drive=0
 
-const {drift,loss,effectiveDrive,turningDrag}=grip(t,drive,totalBrakeForce,dt),ay=t.ay
-// Count grounded punctured tyres separately from raised pusher-axle punctures (isolated off road)
-let flatCount=0,raisedFlatCount=0,flatBias=0
+// Count grounded punctured tyres separately from raised pusher-axle punctures (isolated off road) before grip()
+let flatCount=0,raisedFlatCount=0,flatBias=0,flatSteerBias=0
 const liftRaised=!v&&(t.lift||0)>.02
 for(const [ai,row] of (t.tyres||[]).entries()){
  const isRaised=liftRaised&&ai===2
  for(const [j,ty] of row.entries()){
   if(!ty.punctured)continue
   if(isRaised)raisedFlatCount++
-  else{flatCount++;flatBias+=j<row.length/2?-1:1}
+  else{
+   flatCount++
+   const side=j<row.length/2?-1:1
+   const pRatio=clamp((ty.bar??ty.cold??8)/(ty.cold||8),0,1)
+   const sev=.35+.65*(1-pRatio)
+   flatBias+=side*sev
+   flatSteerBias+=side*sev*(ai<2?1:.45)
+  }
  }
 }
 t.groundedFlatCount=flatCount
 t.raisedFlatCount=raisedFlatCount
+t.flatBias=flatBias
+t.flatSteerBias=flatSteerBias
+const {drift,loss,effectiveDrive,turningDrag}=grip(t,drive,totalBrakeForce,dt),ay=t.ay
 // Decay forceful-downshift engine braking and auto-engage the target gear once speed matches
 if((t.engineBrake||0)>0){
  t.engineBrake=max(0,t.engineBrake-dt)
@@ -305,7 +332,10 @@ export function setLoad(t,kg){
  t.mass=t.tareMass+t.payload
 }
 export function axleOverloaded(t){
- return !t.v&&t.payload>=t.liftThreshold&&(t.liftGoal===1||t.lift>0)
+ if(t.v||t.payload<t.liftThreshold)return false
+ if(t.liftGoal===1||t.lift>0)return true
+ // Preserve overload movement lock if Eicher lift-axle bellows lose adequate air support pressure
+ return (t.liftAir??8.5)<1.5
 }
 export function toggleLiftAxle(t){
  if(t.v)return
@@ -314,7 +344,14 @@ export function toggleLiftAxle(t){
  t.liftGoal=t.liftGoal?0:1
 }
 export function advanceLiftAxle(t,dt){
- if(t.v||t.ignition!=='running')return
+ if(t.v)return
+ // Dedicated suspension reservoir leakage (does not affect primary/secondary brake reservoirs)
+ const liftLeakSev=getFailureSeverity(t,'liftAxleAirLeak')
+ if(liftLeakSev>0&&dt>0){
+  const leakRate=(getSpec(false).liftAirLeakMaxBarPerSec??.45)*liftLeakSev
+  t.liftAir=max(0,(t.liftAir??8.5)-leakRate*dt)
+ }
+ if(t.ignition!=='running')return
  // Dedicated suspension reservoir, separate from brake air. The small
  // lift actuator takes less air than refilling both support bellows.
  t.liftAir=min(8.5,t.liftAir+dt*(.105+.08*t.rev))

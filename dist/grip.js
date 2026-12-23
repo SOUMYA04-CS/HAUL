@@ -71,8 +71,10 @@ export function diffBehaviour(t,drive){
 export function grip(t,drive,brake,dt){
  const u=t.speed,a=abs(u),L=t.wheelbase,b=L*t.load,f=L-b
  const w=max(0,min(1,(u-2.5)/3.5))
+ const flatSteerBias=t.rolled?0:max(-2.5,min(2.5,t.flatSteerBias||0))
+ const flatYawTorque=a>.2&&flatSteerBias?(u>=0?1:-1)*flatSteerBias*min(1,a/10)*.09:0
  const rate=u*Math.tan(t.angle)/L
- let r=rate,side=b*r,ay=u*r,loss=0,frontSlip=0,rearSlip=0
+ let r=rate+(1-w)*flatYawTorque*.35,side=b*r,ay=u*r,loss=0,frontSlip=0,rearSlip=0
  const diff=diffBehaviour(t,drive)
  if(w>0){
   const axleF=min(.72,max(.21,t.load-(diff.effectiveDrive-brake)*t.cg/(t.mass*9.81*L)))
@@ -91,7 +93,7 @@ export function grip(t,drive,brake,dt){
   const lateral=front*cos(t.angle)+rear
   const inertia=L*L*.33
   const lockYawResist=t.diffLock?-Math.sign(u*t.angle)*diff.yawOppose*(.68+.32*min(1,a/12)):0
-  const yawAccel=(f*front*cos(t.angle)-b*rear)/inertia-.26*oldR+lockYawResist
+  const yawAccel=(f*front*cos(t.angle)-b*rear)/inertia-.26*oldR+lockYawResist+flatYawTorque
   r+=(oldR+yawAccel*dt-r)*w
   const lateralAccel=lateral-u*oldR-.18*oldV
   side+=(oldV+dt*lateralAccel-side)*w

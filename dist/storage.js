@@ -3,8 +3,8 @@ import {updateElectrical,resolveBatteryPackState} from './electrical.js'
 import {getMaintenanceStatus} from './telemetry.js'
 import {extractFailureState,applyFailureState,isDiagnosticActive} from './failures.js'
 
-export const CONDITION_SAVE_VERSION=2
-const SUPPORTED_SAVE_VERSIONS=new Set([1,2])
+export const CONDITION_SAVE_VERSION=3
+const SUPPORTED_SAVE_VERSIONS=new Set([1,2,3])
 const KEY_PREFIX='haul-condition-v1-'
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
 const finite=(v,fallback)=>typeof v==='number'&&Number.isFinite(v)?v:fallback
@@ -37,6 +37,9 @@ export function extractVehicleCondition(t){
   brakeWear:clamp(finite(t.brakeWear,100),0,100),
   tyreWear:clamp(finite(t.tyreWear,100),0,100),
   airLeak:clamp(finite(t.airLeak,0),0,10),
+  airPrimary:clamp(finite(t.airPrimary,t.v?8.4:8.2),0,10),
+  airSecondary:clamp(finite(t.airSecondary,t.v?8.4:8.2),0,10),
+  liftAir:t.v?0:clamp(finite(t.liftAir,8.5),0,8.5),
   tyres:(t.tyres||[]).map(row=>row.map(ty=>({punctured:!!ty.punctured,bar:clamp(finite(ty.bar,ty.cold),0,12)}))),
   operatingHours:Math.max(0,finite(t.operatingHours,0)),
   odometerKm:Math.max(0,finite(t.odometerKm,0)),
@@ -106,6 +109,9 @@ export function applyVehicleCondition(t,raw){
  if(typeof raw.brakeWear==='number'&&Number.isFinite(raw.brakeWear))t.brakeWear=clamp(raw.brakeWear,0,100)
  if(typeof raw.tyreWear==='number'&&Number.isFinite(raw.tyreWear))t.tyreWear=clamp(raw.tyreWear,0,100)
  if(typeof raw.airLeak==='number'&&Number.isFinite(raw.airLeak))t.airLeak=clamp(raw.airLeak,0,10)
+ if(typeof raw.airPrimary==='number'&&Number.isFinite(raw.airPrimary))t.airPrimary=clamp(raw.airPrimary,0,10)
+ if(typeof raw.airSecondary==='number'&&Number.isFinite(raw.airSecondary))t.airSecondary=clamp(raw.airSecondary,0,10)
+ if(!t.v&&typeof raw.liftAir==='number'&&Number.isFinite(raw.liftAir))t.liftAir=clamp(raw.liftAir,0,8.5)
  if(Array.isArray(raw.tyres)&&Array.isArray(t.tyres)){
   for(let i=0;i<Math.min(raw.tyres.length,t.tyres.length);i++){
    const srcRow=raw.tyres[i],dstRow=t.tyres[i]
@@ -128,7 +134,18 @@ export function applyVehicleCondition(t,raw){
  if(typeof raw.hoursSinceService==='number'&&Number.isFinite(raw.hoursSinceService))t.hoursSinceService=Math.max(0,raw.hoursSinceService)
  if(typeof raw.kmSinceOilService==='number'&&Number.isFinite(raw.kmSinceOilService))t.kmSinceOilService=Math.max(0,raw.kmSinceOilService)
  if(typeof raw.hoursSinceOilService==='number'&&Number.isFinite(raw.hoursSinceOilService))t.hoursSinceOilService=Math.max(0,raw.hoursSinceOilService)
- // Refresh derived status flags immediately without mutating temperatures or SoC
+ // Re-ensure tracked tyrePuncture targets stay marked punctured even if raw.tyres was omitted
+ if(t.failures?.tyrePuncture?.active&&Array.isArray(t.failures.tyrePuncture.targets)){
+  for(const tg of t.failures.tyrePuncture.targets){
+   if(t.tyres?.[tg.axle]?.[tg.wheel])t.tyres[tg.axle][tg.wheel].punctured=true
+  }
+ }
+ // Refresh derived brake, cooling, lubrication & electrical flags immediately without mutating temperatures or SoC
+ const ap=t.airPrimary??(t.v?8.4:8.2),as=t.airSecondary??(t.v?8.4:8.2)
+ t.airPrimaryLow=ap<spec.lowAirBar;t.airSecondaryLow=as<spec.lowAirBar
+ t.air=Math.min(ap,as);t.airLow=t.lowAirWarning=t.air<spec.lowAirBar
+ t.emergencySpringBrake=t.air<spec.springEngageBar
+ t.springBrake=!!t.handbrake||t.emergencySpringBrake
  t.coolantLow=(t.coolant??coolCap)/coolCap<spec.coolantLowFrac
  t.oilLevelLow=(t.oil??oilCap)/oilCap<spec.oilLowFrac
  updateElectrical(t,0)

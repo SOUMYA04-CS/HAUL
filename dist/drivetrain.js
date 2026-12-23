@@ -1,4 +1,5 @@
 import {getSpec,sampleTorqueCurve} from './specs.js'
+import {isFailureActive,getFailureSeverity} from './failures.js'
 
 const {abs,min,max,exp}=Math
 
@@ -52,8 +53,27 @@ export function isClutchDisengaged(t,spec=getSpec(t.v)){
  return clutchBite(t.clutchPedal??t.clutch??0,spec)<=.18
 }
 
+function shiftDelay(t,base){
+ const gbSev=getFailureSeverity(t,'gearboxFailure')
+ return base*(1+(t.gearboxWear||0)*.65+gbSev*2.2)
+}
+
 function canShiftCheck(t,targetGear,targetDir){
  const spec=getSpec(t.v),km=abs(t.speed)*3.6,limits=gears(t.v)
+ const gbSev=getFailureSeverity(t,'gearboxFailure')
+ if(targetGear>0&&gbSev>0){
+  if(gbSev>=.85){
+   t.grind=.45
+   return targetDir<0?'Gearbox failure · Cannot engage reverse':'Gearbox failure · Cannot engage gear'
+  }
+  if(targetDir>0&&gbSev>=.55){
+   const maxAllowed=Math.max(2,Math.round(limits.length*(1-gbSev*.75)))
+   if(targetGear>maxAllowed){
+    t.grind=.36
+    return 'Gearbox failure · Gear M'+targetGear+' rejected'
+   }
+  }
+ }
  if(targetDir!==t.dir&&abs(t.speed)>spec.reverseEngageMaxMs){
   if(abs(t.speed)>1.4){
    t.grind=.38
@@ -96,7 +116,7 @@ export function selectDirection(t,targetDir){
  }
  const err=canShiftCheck(t,1,nextDir)
  if(err)return err
- t.dir=nextDir;t.gear=1;t.shift=(t.v?.19:.24)*(1+(t.gearboxWear||0)*.65)
+ t.dir=nextDir;t.gear=1;t.shift=shiftDelay(t,t.v?.19:.24)
  return ''
 }
 
@@ -109,7 +129,7 @@ export function shiftGear(t,delta){
   const match=gearFor(t.v,km)
   const err=canShiftCheck(t,match,1)
   if(err)return err
-  t.gear=match;t.shift=(t.v?.19:.24)*(1+(t.gearboxWear||0)*.65)
+  t.gear=match;t.shift=shiftDelay(t,t.v?.19:.24)
   return ''
  }
  let next=t.gear+delta
@@ -132,7 +152,7 @@ export function shiftGear(t,delta){
  const err=canShiftCheck(t,next,1)
  if(err)return err
  t.engineBrake=0
- t.gear=next;t.shift=(t.v?.19:.24)*(1+(t.gearboxWear||0)*.65)
+ t.gear=next;t.shift=shiftDelay(t,t.v?.19:.24)
  return ''
 }
 
@@ -151,10 +171,10 @@ export function neutralGear(t){
    if(err)return err
    t.gear=match
   }
-  t.shift=(t.v?.19:.24)*(1+(t.gearboxWear||0)*.65)
+  t.shift=shiftDelay(t,t.v?.19:.24)
   return ''
  }
- t.gear=0;t.shift=(t.v?.14:.18)*(1+(t.gearboxWear||0)*.5)
+ t.gear=0;t.shift=(t.v?.14:.18)*(1+(t.gearboxWear||0)*.5+getFailureSeverity(t,'gearboxFailure')*.8)
  return ''
 }
 
@@ -188,6 +208,11 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
  const coupled=t.gear>0&&t.shift<=0?engagement:0
  const syncRpm=limit?frac*red:0
 
+ // Engine breakdown stops combustion immediately while preserving vehicle momentum
+ if(isFailureActive(t,'engineBreakdown')&&t.ignition==='running'){
+  t.ignition='off';t.pedal=0;t.auto=0;t.guided=false;t.run=null
+  if(t.ride)t.ride.auto=0
+ }
  // Stalled / empty / off while coasting: RPM drops toward 0, momentum kept, engine drag disconnects when clutch pressed
  if(t.ignition!=='running'){
   t.boost=max(0,(t.boost||0)-spec.turboSpoolDown*dt)
@@ -201,16 +226,20 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
   return 0
  }
 
- // Turbo boost, turbo lag & thermal/lubrication engine protection
+ // Turbo boost, turbo lag & thermal/lubrication/mechanical engine protection
  const dmgFactor=max(.55,1-(t.engineWear||0)*.42)
+ const engDetSev=getFailureSeverity(t,'engineDeterioration')
+ const engDetFactor=max(.40,1-engDetSev*.52)
  const thermalDerate=t.thermalDerate??1
  const lubeDerate=t.lubeDerate??1
  const coldLoss=1-min(.035,t.coldOilDrag||0)
- const engineProtect=dmgFactor*thermalDerate*lubeDerate*coldLoss
+ const engineProtect=dmgFactor*engDetFactor*thermalDerate*lubeDerate*coldLoss
  t.engineProtect=engineProtect
+ const turboFailSev=getFailureSeverity(t,'turboFailure')
+ const turboMult=turboFailSev>=.95?0:max(0,1-turboFailSev)
  const rpmSpool=max(.08,min(1,((t.rpm||idle)-idle*.75)/(red*.68-idle*.75)))
- const boostTarget=t.pedal*spec.turboMaxBoost*rpmSpool*engineProtect
- const boostRate=boostTarget>(t.boost||0)?spec.turboSpoolUp:spec.turboSpoolDown
+ const boostTarget=t.pedal*spec.turboMaxBoost*rpmSpool*engineProtect*turboMult
+ const boostRate=boostTarget>(t.boost||0)?spec.turboSpoolUp*(.35+.65*turboMult):spec.turboSpoolDown
  t.boost=(t.boost||0)+(boostTarget-(t.boost||0))*(1-exp(-dt*boostRate))
  const boostFrac=max(0,min(1,(t.boost||0)/spec.turboMaxBoost))
 
@@ -225,13 +254,23 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
  const gearLoad=t.gear?(.35+.65*t.gear/limits.length):.1
  t.engineLoad=max(0,min(1,effectivePedal*(.42*weightRatio+.28*gearLoad+.30)+gradeLoad*effectivePedal))
 
- // Independent engine RPM when clutch disengaged vs coupled RPM when engaged
- const manualCoupled=t.manualClutch&&coupled>.45&&!rolling
+ // Clutch capacity & torque margin (clutchSlip failure reduces clamping capacity, allowing physical RPM flare)
+ const thermalGrip=max(.55,1-max(0,((t.clutchTemp??32)-230)/160)*.45)
+ const clutchWearGrip=max(.55,1-(t.clutchWear||0)*.42)
+ const clutchFailSev=getFailureSeverity(t,'clutchSlip')
+ const clutchFailGrip=clutchFailSev>0?max(.08,(1-clutchFailSev*.82)**2):1
+ const clutchCap=spec.clutchCapacity*coupled*thermalGrip*clutchWearGrip*clutchFailGrip
+ const torqueDemand=effectivePedal*spec.maxTorque*sampleTorqueCurve(spec,t.rpm||idle)*(.74+.26*boostFrac)*engineProtect
+ const torqueMargin=clutchFailSev>0&&torqueDemand>1?min(1,clutchCap/torqueDemand):1
+ const effectiveCoupling=coupled*torqueMargin
+
+ // Independent engine RPM when clutch disengaged or slipping vs coupled RPM when engaged
+ const manualCoupled=t.manualClutch&&effectiveCoupling>.45&&!rolling
  const freeTarget=idle+effectivePedal*(red-idle)*(t.shift>0?.32:1)
- const lockedTarget=coupled>0?(manualCoupled?max(syncRpm,effectivePedal*(idle*.9+260*coupled)):max(syncRpm,idle*.65+effectivePedal*240*coupled)):freeTarget
- const slipBlend=coupled*(.35+.65*coupled)
+ const lockedTarget=coupled>0?(manualCoupled?max(syncRpm,effectivePedal*(idle*.9+260*effectiveCoupling)):max(syncRpm,idle*.65+effectivePedal*240*effectiveCoupling)):freeTarget
+ const slipBlend=effectiveCoupling*(.35+.65*effectiveCoupling)
  const targetRpm=freeTarget*(1-slipBlend)+lockedTarget*slipBlend
- const rpmRate=coupled>.7?13:9.5
+ const rpmRate=effectiveCoupling>.7?13:9.5
  t.rpm+=(min(spec.overRevRpm*1.05,targetRpm)-(t.rpm||idle))*(1-exp(-dt*rpmRate))
 
  // Over-rev mechanical wear & heat
@@ -242,9 +281,10 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
  }
 
  // Engine lugging in unsuitable high gear
+ const gbFailSev=getFailureSeverity(t,'gearboxFailure')
  const canLug=t.gear>1&&t.shift<=0&&coupled>.65&&t.pedal>.42&&t.rpm<spec.luggingRpm&&!rolling
  t.lugging=canLug?max(0,min(1,(spec.luggingRpm-t.rpm)/(spec.luggingRpm-spec.stallRpm)))*t.pedal:0
- if(t.lugging>.88&&(t.gearboxWear||0)>.75){
+ if(t.lugging>.88&&((t.gearboxWear||0)>.75||gbFailSev>=.55)){
   t.gear=0;t.gearPopped=true
  }
 
@@ -268,12 +308,9 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
 
  // Clutch slipping, thermal buildup & wear
  const slipRpm=coupled>0?abs((t.rpm||0)-syncRpm):0
- const thermalGrip=max(.55,1-max(0,((t.clutchTemp??32)-230)/160)*.45)
- const clutchWearGrip=max(.55,1-(t.clutchWear||0)*.42)
- const clutchCap=spec.clutchCapacity*coupled*thermalGrip*clutchWearGrip
- const slipFrac=coupled>0&&coupled<1?min(1,slipRpm/650*(1.1-coupled*.5)):0
+ const slipFrac=coupled>0&&effectiveCoupling<.99?min(1,slipRpm/650*(1.1-effectiveCoupling*.5)):0
  t.clutchSlip=slipFrac
- const slipHeat=coupled>0?slipRpm*coupled*(.004+.012*effectivePedal):0
+ const slipHeat=coupled>0?slipRpm*coupled*(.004+.012*effectivePedal)*(1+clutchFailSev*.8):0
  t.clutchTemp=max(32,min(420,(t.clutchTemp??32)+slipHeat*dt-((t.clutchTemp??32)-32)*.032*dt))
  if(slipRpm>120&&coupled>.05&&effectivePedal>.1){
   const hotMult=t.clutchTemp>240?3.2:1
@@ -289,7 +326,7 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
  const curveTorque=sampleTorqueCurve(spec,t.rpm)
  const boostMult=.74+.26*boostFrac
  const lugPenalty=1-.38*t.lugging
- const gearEff=max(.78,1-(t.gearboxWear||0)*.18)
+ const gearEff=max(.62,1-(t.gearboxWear||0)*.18-gbFailSev*.20)
  const clutchTransfer=min(1,clutchCap/max(400,spec.maxTorque*.68))
 
  const pull=min(t.traction,t.power*.9/max(1,limit/3.6*.66,km/3.6))

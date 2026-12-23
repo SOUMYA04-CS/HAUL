@@ -25,7 +25,7 @@ export function instruments(v){
   oil:spec.oilCap,oilCap:spec.oilCap,oilTemp:ambient,oilQuality:100,
   oilBar:0,oilViscosity:1.36,coldOilDrag:0,oilLow:false,oilLevelLow:false,lubeDerate:1,engineRunTime:0,
   // Extensible mechanical failure configurations & active fault states (dist/failures.js)
-  ...initFailures(),
+  ...initFailures(v),
   // Tyre wear, usage tracking & maintenance status
   tyreWear:100,operatingHours:0,odometerKm:0,kmSinceService:0,hoursSinceService:0,
   kmSinceOilService:0,hoursSinceOilService:0,maintenanceStatus:'OK'}
@@ -194,6 +194,10 @@ export function repairTyres(t){
  for(const row of t.tyres||[])for(const ty of row){
   ty.punctured=false;ty.temp=ambient;ty.bar=ty.cold
  }
+ if(t.failures?.tyrePuncture){
+  t.failures.tyrePuncture.active=false;t.failures.tyrePuncture.severity=0
+  t.failures.tyrePuncture.diagnostic=false;t.failures.tyrePuncture.targets=[]
+ }
  t.maintenanceStatus=getMaintenanceStatus(t).status
 }
 export function refuelTruck(t,liters){
@@ -270,7 +274,19 @@ export function getMaintenanceStatus(t){
  if(isFailureActive(t,'coolantLeak'))warnings.push('Coolant leak')
  if(isFailureActive(t,'oilLeak'))warnings.push('Oil leak')
  if(isFailureActive(t,'radiatorFanFailure'))warnings.push('Radiator fan failure')
- if(hasPuncture||tyrePct<25)warnings.push('Tyre service')
+ if(isFailureActive(t,'engineDeterioration'))warnings.push('Engine deterioration')
+ if(isFailureActive(t,'engineBreakdown'))warnings.push('Engine breakdown')
+ if(isFailureActive(t,'turboFailure'))warnings.push('Turbo failure')
+ if(isFailureActive(t,'clutchSlip'))warnings.push('Clutch slip')
+ if(isFailureActive(t,'gearboxFailure'))warnings.push('Gearbox failure')
+ if(isFailureActive(t,'airCompressorFailure'))warnings.push('Air compressor failure')
+ if(isFailureActive(t,'primaryBrakeLeak'))warnings.push('Primary brake leak')
+ if(isFailureActive(t,'secondaryBrakeLeak'))warnings.push('Secondary brake leak')
+ if(isFailureActive(t,'brakeDeterioration'))warnings.push('Brake deterioration')
+ if(isFailureActive(t,'shockAbsorberFailure'))warnings.push('Shock absorber failure')
+ if(isFailureActive(t,'springFailure'))warnings.push('Spring failure')
+ if(isFailureActive(t,'liftAxleAirLeak'))warnings.push('Lift-axle air leak')
+ if(hasPuncture||isFailureActive(t,'tyrePuncture')||tyrePct<25)warnings.push('Tyre service')
  if(brakePct<25||(t.airLeak||0)>0)warnings.push('Brake service')
  if(enginePct<65)warnings.push('Engine wear')
  const kmSrv=t.kmSinceService||0,hrSrv=t.hoursSinceService||0
@@ -291,6 +307,8 @@ export function serviceTruck(t){
  t.tyreWear=100;t.brakeWear=100;t.brakeTemp=ambient;t.brakeFade=1;t.brakeFailure=false
  t.clutchWear=0;t.clutchTemp=ambient;t.gearboxWear=0;t.engineWear=0;t.airLeak=0
  t.airPrimary=t.airSecondary=t.air=t.v?8.4:8.2;t.airLow=t.lowAirWarning=false
+ t.airPrimaryLow=t.airSecondaryLow=t.emergencySpringBrake=false
+ if(!t.v)t.liftAir=8.5
  refillCoolant(t)
  t.temp=Math.min(t.temp,86);t.overheating=false;t.criticalOverheat=false;t.thermalDerate=1
  replaceEngineOil(t)

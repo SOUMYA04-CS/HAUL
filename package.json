@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "python3 -m http.server 8080 --directory dist",
-    "test": "node check.js && node test-telemetry.js && node test-road.js && node test-city.js && node test-missions.js && node test-camera.js && node test-phase1.js && node test-phase2.js && node test-phase3a.js && node test-phase3b.js && node test-phase4a.js && node test-phase4b.js && node test-phase4c.js && node test-tyre-deformation.js && node test-lift-air-failure.js && node test-fluid-leak-visuals.js && node test-surface-dust.js && node test-diagnostic-panel.js"
+    "test": "node check.js && node test-telemetry.js && node test-road.js && node test-city.js && node test-missions.js && node test-camera.js && node test-phase1.js && node test-phase2.js && node test-phase3a.js && node test-phase3b.js && node test-phase4a.js && node test-phase4b.js && node test-phase4c.js && node test-tyre-deformation.js && node test-lift-air-failure.js && node test-fluid-leak-visuals.js && node test-surface-dust.js && node test-diagnostic-panel.js && node test-player-ui.js"
   },
   "dependencies": {
     "three": "0.170.0",

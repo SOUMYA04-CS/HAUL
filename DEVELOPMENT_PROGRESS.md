@@ -97,6 +97,10 @@
 
 ---
 
+## Player-facing interface cleanup
+
+- Burdwan is the sole player-accessible environment. Removed the standalone rough-road and white-pad selectors, front-bumper inspection camera, brake/turn Drive tests, and their shortcuts. The Burdwan link road, ordinary camera modes, manual mechanical failure diagnostics, and internal physics regression environments remain available where applicable.
+
 ## Original Eight-Phase Roadmap
 
 - [x] **1. Engine, gearbox and brakes.** (Approved; `test-phase1.js`.)

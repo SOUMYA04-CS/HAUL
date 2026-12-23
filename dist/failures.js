@@ -11,6 +11,7 @@ export const FAILURE_DEFS={
  batteryDeterioration:{
   id:'batteryDeterioration',
   label:'Battery deterioration',
+  description:'Lowers 24 V pack voltage and usable capacity, slowing or preventing engine cranking.',
   system:'electrical',
   defaultSeverity:0.7,
   supportsSeverity:true
@@ -18,6 +19,7 @@ export const FAILURE_DEFS={
  alternatorFailure:{
   id:'alternatorFailure',
   label:'Alternator failure',
+  description:'Reduces or stops battery recharging while the engine remains running.',
   system:'electrical',
   defaultSeverity:1.0,
   supportsSeverity:true
@@ -25,6 +27,7 @@ export const FAILURE_DEFS={
  starterFailure:{
   id:'starterFailure',
   label:'Starter motor failure',
+  description:'Prevents engine cranking on restart without stopping an already running engine.',
   system:'electrical',
   defaultSeverity:1.0,
   supportsSeverity:false
@@ -32,6 +35,7 @@ export const FAILURE_DEFS={
  coolantLeak:{
   id:'coolantLeak',
   label:'Coolant leakage',
+  description:'Gradually drains coolant over time, causing overheating, power derating and engine wear.',
   system:'cooling',
   defaultSeverity:0.6,
   supportsSeverity:true
@@ -39,6 +43,7 @@ export const FAILURE_DEFS={
  oilLeak:{
   id:'oilLeak',
   label:'Engine oil leakage',
+  description:'Gradually drains engine oil, dropping oil pressure and accelerating engine wear.',
   system:'lubrication',
   defaultSeverity:0.6,
   supportsSeverity:true
@@ -46,6 +51,7 @@ export const FAILURE_DEFS={
  radiatorFanFailure:{
   id:'radiatorFanFailure',
   label:'Radiator fan failure',
+  description:'Reduces or disables radiator fan cooling at low speed while preserving natural airflow.',
   system:'cooling',
   defaultSeverity:1.0,
   supportsSeverity:true
@@ -54,6 +60,7 @@ export const FAILURE_DEFS={
  engineDeterioration:{
   id:'engineDeterioration',
   label:'Engine deterioration',
+  description:'Progressively reduces available engine torque and full-throttle acceleration.',
   system:'engine',
   defaultSeverity:0.6,
   supportsSeverity:true
@@ -61,6 +68,7 @@ export const FAILURE_DEFS={
  engineBreakdown:{
   id:'engineBreakdown',
   label:'Engine breakdown',
+  description:'Halts combustion and blocks restart until repaired while preserving coasting momentum.',
   system:'engine',
   defaultSeverity:1.0,
   supportsSeverity:false
@@ -68,6 +76,7 @@ export const FAILURE_DEFS={
  turboFailure:{
   id:'turboFailure',
   label:'Turbocharger failure',
+  description:'Reduces or eliminates turbo boost pressure and load response.',
   system:'engine',
   defaultSeverity:1.0,
   supportsSeverity:true
@@ -75,6 +84,7 @@ export const FAILURE_DEFS={
  clutchSlip:{
   id:'clutchSlip',
   label:'Clutch slip',
+  description:'Lowers clutch clamping capacity, causing RPM flare, clutch heat and weaker drive.',
   system:'drivetrain',
   defaultSeverity:0.65,
   supportsSeverity:true
@@ -82,6 +92,7 @@ export const FAILURE_DEFS={
  gearboxFailure:{
   id:'gearboxFailure',
   label:'Gearbox failure',
+  description:'Adds shift delays and can reject upper or all gear engagements while preserving Neutral.',
   system:'drivetrain',
   defaultSeverity:0.65,
   supportsSeverity:true
@@ -89,6 +100,7 @@ export const FAILURE_DEFS={
  airCompressorFailure:{
   id:'airCompressorFailure',
   label:'Air compressor failure',
+  description:'Slows or stops pneumatic brake air reservoir recovery while driving.',
   system:'brakes',
   defaultSeverity:1.0,
   supportsSeverity:true
@@ -96,6 +108,7 @@ export const FAILURE_DEFS={
  primaryBrakeLeak:{
   id:'primaryBrakeLeak',
   label:'Primary brake circuit leak',
+  description:'Bleeds air pressure from the primary (front) brake reservoir only.',
   system:'brakes',
   defaultSeverity:0.7,
   supportsSeverity:true
@@ -103,6 +116,7 @@ export const FAILURE_DEFS={
  secondaryBrakeLeak:{
   id:'secondaryBrakeLeak',
   label:'Secondary brake circuit leak',
+  description:'Bleeds air pressure from the secondary (rear) brake reservoir only.',
   system:'brakes',
   defaultSeverity:0.7,
   supportsSeverity:true
@@ -110,6 +124,7 @@ export const FAILURE_DEFS={
  brakeDeterioration:{
   id:'brakeDeterioration',
   label:'Brake deterioration',
+  description:'Progressively reduces service and parking brake stopping force.',
   system:'brakes',
   defaultSeverity:0.6,
   supportsSeverity:true
@@ -117,6 +132,7 @@ export const FAILURE_DEFS={
  tyrePuncture:{
   id:'tyrePuncture',
   label:'Tyre puncture',
+  description:'Deflates the affected tyre, adding rolling drag and steering pull when grounded.',
   system:'tyres',
   defaultSeverity:1.0,
   supportsSeverity:false,
@@ -125,6 +141,7 @@ export const FAILURE_DEFS={
  shockAbsorberFailure:{
   id:'shockAbsorberFailure',
   label:'Shock absorber failure',
+  description:'Reduces suspension damping on the affected wheel or axle over bumps.',
   system:'suspension',
   defaultSeverity:0.85,
   supportsSeverity:true,
@@ -133,6 +150,7 @@ export const FAILURE_DEFS={
  springFailure:{
   id:'springFailure',
   label:'Suspension spring failure',
+  description:'Weakens spring stiffness and lowers ride height on the affected wheel or axle.',
   system:'suspension',
   defaultSeverity:0.65,
   supportsSeverity:true,
@@ -141,6 +159,7 @@ export const FAILURE_DEFS={
  liftAxleAirLeak:{
   id:'liftAxleAirLeak',
   label:'Lift-axle air leak',
+  description:'Drains Eicher\'s dedicated lift-axle air tank without affecting brake reservoirs.',
   system:'suspension',
   defaultSeverity:0.7,
   supportsSeverity:true,
@@ -262,7 +281,7 @@ const RUNTIME_SNAPSHOT_KEYS=[
  'temp','thermostatOpen','coolingFan','overheating','criticalOverheat','thermalDerate',
  'oilTemp','oilBar','oilViscosity','coldOilDrag','oilLow','lubeDerate','engineRunTime',
  'starterTemp','starterOverheated','starterState','starterClickTimer','starterCrankTime','starterFailed',
- 'brakeTemp','clutchTemp','lift','liftGoal','liftAirLow','airPrimary','airSecondary','air',
+ 'brakeTemp','clutchTemp','lift','liftGoal','liftRequested','liftAirLow','liftDropActive','liftPassiveLowering','liftAutoRaiseBlocked','liftGrounded','liftContactL','liftContactR','liftSupportFrac','liftSupportedLoadKg','liftContactLoadKg','liftRollingForce','liftRefRollingForce','liftBellowsInflation','airPrimary','airSecondary','air',
  'airPrimaryLow','airSecondaryLow','airLow','lowAirWarning','emergencySpringBrake','springBrake','parkAirReleased'
 ]
 

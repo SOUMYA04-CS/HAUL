@@ -1,107 +1,186 @@
 import {gateRake,gateLength,resetTipper} from './tipper.js'
+import {tyreIndexForSlot,RIM_BEAD_RADIUS} from './tyres.js'
 import {buildEicherEngine,buildDriveshaft,buildSuspensionLinks,buildFlexibleMudflaps,buildChassisWiring} from './eicherExterior.js'
 import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,panel,side,label,decal,bake,canvas,black,rubber,iron,plastic,deep,rim,chrome,steel,orange,white,lens,red} from './parts.js'
 const tread=mat(0x191c1f,.88,0),wall=mat(0x292b2e,.76,0),hub=mat(0x525960,.38,.5)
 const sets={}
+// Clone a baked rubber template once per wheel slot so vertices deform independently per tyre with zero per-frame allocations.
+function cloneDeformableSlot(tpl,centerX,isSimple=false){
+ const root=group()
+ const entries=[]
+ for(const src of tpl.children){
+  if(!src.isMesh)continue
+  const geo=src.geometry.clone()
+  geo.computeBoundingSphere()
+  if(geo.boundingSphere)geo.boundingSphere.radius+=.08
+  const m=new T.Mesh(geo,src.material)
+  m.castShadow=src.castShadow;m.receiveShadow=src.receiveShadow;m.renderOrder=src.renderOrder
+  m.userData.deformableRubber=true
+  root.add(m)
+  entries.push({
+   mesh:m,
+   geo,
+   basePos:new Float32Array(geo.attributes.position.array),
+   baseNorm:geo.attributes.normal?new Float32Array(geo.attributes.normal.array):null,
+   centerX,
+   isSimple,
+   deformed:false
+  })
+ }
+ return {root,entries}
+}
 function wheel(v,dual){
-let key=v+'-'+dual;if(sets[key])return sets[key].clone()
-let p=group(),R=v?.553:.52
-for(let j=0;j<=(dual?1:0);j++){
-let b=group(p,-j*.316)
-let profile=[[.27,-.129],[.301,-.136],[.35,-.148],[R-.075,-.154],[R-.026,-.146],[R,-.123],[R,.123],[R-.026,.146],[R-.075,.154],[.36,.15],[.30,.136],[.27,.13],[.27,-.129]]
-let g=new T.LatheGeometry(profile.map(i=>new T.Vector2(...i)),48);g.rotateZ(-pi/2);mesh(b,g,rubber,0,0,0)
-for(let k of [-.082,0,.082])tor(b,deep,k,0,0,R-.002,.007,'x',48)
-for(let a=0;a<56;a++){let t=tau*a/56;let o=box(b,tread,0,R*Math.cos(t),R*Math.sin(t),.265,.006,.010);o.rotation.x=t}
-if(j){cyl(b,iron,0,0,0,.272,.26,'x',32);cyl(b,deep,0,0,0,.252,.266,'x',32);continue}
-for(let k of [.32,.338,R-.045,R-.061])tor(b,wall,.147,0,0,k,.005)
-if(dual){
- // Rear dual drive wheel: deep inward-concave steel rim barrel + recessed dark planetary axle hub.
- const dish=[[.286,.126],[.281,.132],[.259,.116],[.244,-.045],[.232,-.084],[.155,-.089],[.106,-.082],[.106,-.115],[.286,-.115],[.286,.126]]
- const dg=new T.LatheGeometry(dish.map(([r,x])=>new T.Vector2(r,x)),40);dg.rotateZ(-pi/2)
- mesh(b,dg,rim,0,0,0)
- tor(b,chrome,.127,0,0,.282,.011,'x',40)
- tor(b,steel,.102,0,0,.256,.012,'x',40)
- tor(b,deep,-.052,0,0,.240,.011,'x',40)
- for(let i=0;i<10;i++){
-  let a=i*tau/10,c=Math.cos(a),s=Math.sin(a)
-  cyl(b,deep,-.076,c*.194,s*.194,.029,.014,'x',10)
-  // Lug nut washer collar + stepped stud + hex nut
-  cyl(b,rim,-.078,s*.128,c*.128,.023,.008,'x',12)
-  cyl(b,steel,-.074,s*.128,c*.128,.017,.026,'x',6)
-  cyl(b,iron,-.059,s*.128,c*.128,.012,.016,'x',6)
-  cyl(b,chrome,-.050,s*.128,c*.128,.007,.01,'x',8)
+const key=v+'-'+dual
+let tpl=sets[key]
+if(!tpl){
+ const R=v?.553:.52
+ const rimGrp=group(),rubberTpls=[]
+ for(let j=0;j<=(dual?1:0);j++){
+  const offX=-j*.316
+  const rub=group(),b=group(rub,offX)
+  const profile=[[.27,-.129],[.301,-.136],[.33,-.144],[.35,-.148],[.39,-.152],[R-.075,-.154],[R-.026,-.146],[R,-.123],[R,.123],[R-.026,.146],[R-.075,.154],[.39,.152],[.36,.15],[.33,.144],[.30,.136],[.27,.13],[.27,-.129]]
+  const g=new T.LatheGeometry(profile.map(i=>new T.Vector2(...i)),48);g.rotateZ(-pi/2);mesh(b,g,rubber,0,0,0)
+  for(let k of [-.082,0,.082])tor(b,deep,k,0,0,R-.002,.007,'x',48)
+  for(let a=0;a<56;a++){let t=tau*a/56;let o=box(b,tread,0,R*Math.cos(t),R*Math.sin(t),.265,.006,.010);o.rotation.x=t}
+  if(!j){
+   for(let k of [.32,.338,R-.045,R-.061])tor(b,wall,.147,0,0,k,.005)
+  }
+  rubberTpls.push({tpl:bake(rub),centerX:offX})
+  const rb=group(rimGrp,offX)
+  if(j){cyl(rb,iron,0,0,0,.272,.26,'x',32);cyl(rb,deep,0,0,0,.252,.266,'x',32);continue}
+  if(dual){
+   // Rear dual drive wheel: deep inward-concave steel rim barrel + recessed dark planetary axle hub.
+   const dish=[[.286,.126],[.281,.132],[.259,.116],[.244,-.045],[.232,-.084],[.155,-.089],[.106,-.082],[.106,-.115],[.286,-.115],[.286,.126]]
+   const dg=new T.LatheGeometry(dish.map(([r,x])=>new T.Vector2(r,x)),40);dg.rotateZ(-pi/2)
+   mesh(rb,dg,rim,0,0,0)
+   tor(rb,chrome,.127,0,0,.282,.011,'x',40)
+   tor(rb,steel,.102,0,0,.256,.012,'x',40)
+   tor(rb,deep,-.052,0,0,.240,.011,'x',40)
+   for(let i=0;i<10;i++){
+    let a=i*tau/10,c=Math.cos(a),s=Math.sin(a)
+    cyl(rb,deep,-.076,c*.194,s*.194,.029,.014,'x',10)
+    // Lug nut washer collar + stepped stud + hex nut
+    cyl(rb,rim,-.078,s*.128,c*.128,.023,.008,'x',12)
+    cyl(rb,steel,-.074,s*.128,c*.128,.017,.026,'x',6)
+    cyl(rb,iron,-.059,s*.128,c*.128,.012,.016,'x',6)
+    cyl(rb,chrome,-.050,s*.128,c*.128,.007,.01,'x',8)
+   }
+   // Recessed dark reduction hub deep inside the barrel (stays well behind the +0.126 rim lip).
+   cyl(rb,iron,-.026,0,0,.103,.116,'x',32)
+   tor(rb,steel,.022,0,0,.098,.006,'x',28)
+   cyl(rb,black,.032,0,0,.083,.024,'x',24)
+   cyl(rb,hub,.045,0,0,.066,.012,'x',24)
+   cyl(rb,chrome,.051,0,0,.028,.008,'x',16)
+   for(let i=0;i<8;i++){
+    let a=i*tau/8
+    cyl(rb,steel,.042,Math.cos(a)*.069,Math.sin(a)*.069,.008,.016,'x',6)
+   }
+   // Brass valve stem + wheel balance weight
+   cyl(rb,steel,.12,.265,0,.007,.048,'y',8)
+   cyl(rb,black,.12,.286,0,.009,.014,'y',8)
+   box(rb,iron,.128,-.274,.0,.018,.016,.056,.003)
+  }else{
+   // Front steer wheel: outward-domed silver rim dish + prominent black hub cap + 10 bright chrome lug nuts.
+   const dish=[[.286,.122],[.281,.132],[.263,.126],[.232,.148],[.175,.157],[.106,.149],[.106,-.04],[.286,-.04],[.286,.122]]
+   const dg=new T.LatheGeometry(dish.map(([r,x])=>new T.Vector2(r,x)),40);dg.rotateZ(-pi/2)
+   mesh(rb,dg,rim,0,0,0)
+   tor(rb,chrome,.127,0,0,.28,.012,'x',40)
+   tor(rb,steel,.146,0,0,.242,.009,'x',40)
+   for(let i=0;i<10;i++){
+    let a=i*tau/10,c=Math.cos(a),s=Math.sin(a)
+    cyl(rb,deep,.147,c*.206,s*.206,.024,.012,'x',10)
+    // Lug nut washer collar + chrome nut cover + recessed stud
+    cyl(rb,rim,.150,s*.132,c*.132,.026,.008,'x',12)
+    cyl(rb,iron,.158,s*.132,c*.132,.02,.024,'x',8)
+    cyl(rb,chrome,.174,s*.132,c*.132,.015,.026,'x',6)
+    cyl(rb,black,.186,s*.132,c*.132,.006,.008,'x',6)
+   }
+   cyl(rb,black,.166,0,0,.097,.052,'x',28)
+   tor(rb,steel,.190,0,0,.091,.006,'x',28)
+   cyl(rb,iron,.195,0,0,.083,.014,'x',24)
+   cyl(rb,black,.205,0,0,.056,.014,'x',20)
+   cyl(rb,chrome,.211,0,0,.026,.008,'x',16)
+   for(let i=0;i<6;i++){
+    let a=i*tau/6
+    cyl(rb,chrome,.202,Math.cos(a)*.069,Math.sin(a)*.069,.007,.014,'x',6)
+   }
+   // Valve stem + rim balance weight
+   cyl(rb,steel,.129,.265,0,.007,.048,'y',8)
+   cyl(rb,black,.129,.286,0,.009,.014,'y',8)
+   box(rb,iron,.131,-.274,0,.018,.016,.056,.003)
+  }
  }
- // Recessed dark reduction hub deep inside the barrel (stays well behind the +0.126 rim lip).
- cyl(b,iron,-.026,0,0,.103,.116,'x',32)
- tor(b,steel,.022,0,0,.098,.006,'x',28)
- cyl(b,black,.032,0,0,.083,.024,'x',24)
- cyl(b,hub,.045,0,0,.066,.012,'x',24)
- cyl(b,chrome,.051,0,0,.028,.008,'x',16)
- for(let i=0;i<8;i++){
-  let a=i*tau/8
-  cyl(b,steel,.042,Math.cos(a)*.069,Math.sin(a)*.069,.008,.016,'x',6)
- }
- // Brass valve stem + wheel balance weight
- cyl(b,steel,.12,.265,0,.007,.048,'y',8)
- cyl(b,black,.12,.286,0,.009,.014,'y',8)
- box(b,iron,.128,-.274,.0,.018,.016,.056,.003)
-}else{
- // Front steer wheel: outward-domed silver rim dish + prominent black hub cap + 10 bright chrome lug nuts.
- const dish=[[.286,.122],[.281,.132],[.263,.126],[.232,.148],[.175,.157],[.106,.149],[.106,-.04],[.286,-.04],[.286,.122]]
- const dg=new T.LatheGeometry(dish.map(([r,x])=>new T.Vector2(r,x)),40);dg.rotateZ(-pi/2)
- mesh(b,dg,rim,0,0,0)
- tor(b,chrome,.127,0,0,.28,.012,'x',40)
- tor(b,steel,.146,0,0,.242,.009,'x',40)
- for(let i=0;i<10;i++){
-  let a=i*tau/10,c=Math.cos(a),s=Math.sin(a)
-  cyl(b,deep,.147,c*.206,s*.206,.024,.012,'x',10)
-  // Lug nut washer collar + chrome nut cover + recessed stud
-  cyl(b,rim,.150,s*.132,c*.132,.026,.008,'x',12)
-  cyl(b,iron,.158,s*.132,c*.132,.02,.024,'x',8)
-  cyl(b,chrome,.174,s*.132,c*.132,.015,.026,'x',6)
-  cyl(b,black,.186,s*.132,c*.132,.006,.008,'x',6)
- }
- cyl(b,black,.166,0,0,.097,.052,'x',28)
- tor(b,steel,.190,0,0,.091,.006,'x',28)
- cyl(b,iron,.195,0,0,.083,.014,'x',24)
- cyl(b,black,.205,0,0,.056,.014,'x',20)
- cyl(b,chrome,.211,0,0,.026,.008,'x',16)
- for(let i=0;i<6;i++){
-  let a=i*tau/6
-  cyl(b,chrome,.202,Math.cos(a)*.069,Math.sin(a)*.069,.007,.014,'x',6)
- }
- // Valve stem + rim balance weight
- cyl(b,steel,.129,.265,0,.007,.048,'y',8)
- cyl(b,black,.129,.286,0,.009,.014,'y',8)
- box(b,iron,.131,-.274,0,.018,.016,.056,.003)
+ tpl=sets[key]={rim:bake(rimGrp),rubber:rubberTpls}
 }
+const root=group()
+const rimObj=tpl.rim.clone()
+rimObj.userData.rigidRim=true
+rimObj.traverse(o=>{if(o.isMesh)o.userData.rigidRim=true})
+root.add(rimObj)
+const slots=tpl.rubber.map(rt=>{
+ const cl=cloneDeformableSlot(rt.tpl,rt.centerX,false)
+ root.add(cl.root)
+ return {centerX:rt.centerX,entries:cl.entries}
+})
+return {root,rimObj,slots}
 }
-sets[key]=bake(p);return p.clone()}
 // Motion LOD for software graphics, with distinct convex steer vs deep-dish dual wheel faces.
 function simple(v,dual){
-let key='motion'+v+dual;if(sets[key])return sets[key].clone()
-const p=group(),R=v?.553:.52
-cyl(p,tread,dual?-.154:0,0,0,R,dual?.589:.289,'x',24)
-let face=canvas(160,160,(c,w,h)=>{
-c.translate(80,80)
-function circle(x,y,r,m){c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=m;c.fill()}
-circle(0,0,80,'#24272b');circle(0,0,74,'#15191c');circle(0,0,72,'#212328')
-if(dual){
- const g=c.createRadialGradient(0,0,10,0,0,47)
- g.addColorStop(0,'#1e2329');g.addColorStop(.52,'#343c44');g.addColorStop(.78,'#6a747e');g.addColorStop(1,'#cfd5dc')
- circle(0,0,47,g);circle(0,0,44,'#4e565e');circle(0,0,40,g)
- for(let i=0;i<10;i++){c.rotate(tau/10);circle(29,0,4.5,'#0e1216');circle(19,0,2.3,'#5c656f')}
- circle(0,0,16,'#22272e');circle(0,0,12,'#353c45');circle(0,0,6,'#181c22')
-}else{
- const g=c.createRadialGradient(0,0,8,0,0,47)
- g.addColorStop(0,'#dce2e8');g.addColorStop(.68,'#bac2ca');g.addColorStop(1,'#879099')
- circle(0,0,47,'#dfe5ec');circle(0,0,44,g)
- for(let i=0;i<10;i++){c.rotate(tau/10);circle(32,0,4,'#13171c');circle(21,0,3.2,'#2b323a');circle(21,0,2.1,'#e8edf2')}
- circle(0,0,16,'#181c22');circle(0,0,12,'#2e353d');circle(0,0,6,'#11151a')
+const key='motion'+v+dual
+let tpl=sets[key]
+if(!tpl){
+ const R=v?.553:.52
+ const face=canvas(160,160,(c,w,h)=>{
+  c.translate(80,80)
+  function circle(x,y,r,m){c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=m;c.fill()}
+  circle(0,0,80,'#24272b');circle(0,0,74,'#15191c');circle(0,0,72,'#212328')
+  if(dual){
+   const g=c.createRadialGradient(0,0,10,0,0,47)
+   g.addColorStop(0,'#1e2329');g.addColorStop(.52,'#343c44');g.addColorStop(.78,'#6a747e');g.addColorStop(1,'#cfd5dc')
+   circle(0,0,47,g);circle(0,0,44,'#4e565e');circle(0,0,40,g)
+   for(let i=0;i<10;i++){c.rotate(tau/10);circle(29,0,4.5,'#0e1216');circle(19,0,2.3,'#5c656f')}
+   circle(0,0,16,'#22272e');circle(0,0,12,'#353c45');circle(0,0,6,'#181c22')
+  }else{
+   const g=c.createRadialGradient(0,0,8,0,0,47)
+   g.addColorStop(0,'#dce2e8');g.addColorStop(.68,'#bac2ca');g.addColorStop(1,'#879099')
+   circle(0,0,47,'#dfe5ec');circle(0,0,44,g)
+   for(let i=0;i<10;i++){c.rotate(tau/10);circle(32,0,4,'#13171c');circle(21,0,3.2,'#2b323a');circle(21,0,2.1,'#e8edf2')}
+   circle(0,0,16,'#181c22');circle(0,0,12,'#2e353d');circle(0,0,6,'#11151a')
+  }
+ })
+ // Rigid rim disc stays fixed while outer rubber sidewall ring & tyre cylinders deform.
+ const rimGrp=group()
+ const rimDiscGeo=new T.CircleGeometry(.286,24)
+ const dPos=rimDiscGeo.attributes.position,dUv=rimDiscGeo.attributes.uv
+ for(let k=0;k<dPos.count;k++)dUv.setXY(k,.5+dPos.getX(k)/(2*R),.5+dPos.getY(k)/(2*R))
+ rimDiscGeo.rotateY(pi/2)
+ mesh(rimGrp,rimDiscGeo,face,.148,0,0)
+ const rubberTpls=[]
+ for(let j=0;j<=(dual?1:0);j++){
+  const offX=-j*.316,rub=group()
+  cyl(rub,tread,offX,0,0,R,.289,'x',24)
+  if(!j){
+   const ringGeo=new T.RingGeometry(RIM_BEAD_RADIUS,R,24,6)
+   const rPos=ringGeo.attributes.position,rUv=ringGeo.attributes.uv
+   for(let k=0;k<rPos.count;k++)rUv.setXY(k,.5+rPos.getX(k)/(2*R),.5+rPos.getY(k)/(2*R))
+   ringGeo.rotateY(pi/2)
+   mesh(rub,ringGeo,face,.148,0,0)
+  }
+  rubberTpls.push({tpl:bake(rub),centerX:offX})
+ }
+ tpl=sets[key]={rim:bake(rimGrp),rubber:rubberTpls}
 }
+const root=group()
+const rimObj=tpl.rim.clone()
+rimObj.userData.rigidRim=true
+rimObj.traverse(o=>{if(o.isMesh)o.userData.rigidRim=true})
+root.add(rimObj)
+const slots=tpl.rubber.map(rt=>{
+ const cl=cloneDeformableSlot(rt.tpl,rt.centerX,true)
+ root.add(cl.root)
+ return {centerX:rt.centerX,entries:cl.entries}
 })
-decal(p,face,.148,0,0,R*2,R*2,pi/2)
-sets[key]=bake(p);return p.clone()
+return {root,rimObj,slots}
 }
 function shadow(w,h,dark){
 let m=canvas(128,128,(c,W,H)=>{let l=c.createRadialGradient(64,64,1,64,64,64);l.addColorStop(0,'rgba(15,20,32,'+dark+')');l.addColorStop(.52,'rgba(22,29,38,'+dark*.66+')');l.addColorStop(1,'rgba(24,26,31,0)');c.fillStyle=l;c.fillRect(0,0,W,H)})
@@ -250,8 +329,11 @@ function airSpring(p,s,z,beam){
  return {update(t){
   seat.worldToLocal(beam.localToWorld(end.set(x,.115,0)))
   const length=end.length(),compression=(top-t.R-.115-length)/t.liftMax
-  const width=.68+.055*Math.max(-1,Math.min(1,compression))
+  const pressureFrac=Math.max(0,Math.min(1,((t.liftAir??8.5)-.3)/4.7))
+  const inflation=pressureFrac*(1-Math.max(0,Math.min(1,t.lift||0)))
+  const width=.40+.28*inflation+.055*inflation*Math.max(-1,Math.min(1,compression))
   bag.scale.set(width,length,width)
+  bag.userData.inflation=inflation
   bag.quaternion.setFromUnitVectors(down,end.normalize())
   pivot.worldToLocal(beam.localToWorld(end.set(s*.49,0,0)))
   arm.position.copy(end).multiplyScalar(.5)
@@ -280,10 +362,20 @@ let beam=group(mount,0,R,z);cyl(beam,black,0,0,0,.078,2.13,'x')
 if(dual){cyl(beam,iron,0,0,0,.19,.38,'x');cyl(beam,black,0,0,0,.151,.49,'z')}
 for(let s of both){
 let pivot=group(mount,s*1.062,R,z),spin=group(pivot)
-let wh=wheel(v,dual);wh.rotation.y=s<0?pi:0;tagDirt(wh);spin.add(wh)
-let low=simple(v,dual);low.rotation.y=wh.rotation.y;low.visible=false;spin.add(low)
+const builtWh=wheel(v,dual),wh=builtWh.root;wh.rotation.y=s<0?pi:0;tagDirt(wh);spin.add(wh)
+const builtLow=simple(v,dual),low=builtLow.root;low.rotation.y=wh.rotation.y;low.visible=false;spin.add(low)
+const tyreSlots=builtWh.slots.map((sl,slot)=>({
+ slot,
+ tyreIdx:tyreIndexForSlot(dual,s,slot),
+ centerX:sl.centerX,
+ freeSideSign:dual?(slot===0?1:-1):0,
+ meshes:sl.entries,
+ lowMeshes:builtLow.slots[slot]?.entries||[],
+ key:'',
+ deformed:false
+}))
 let guard=group(mount,s*.963,0,z)
-t.wheels.push({pivot,spin,i,z,s,low,wh,guard,beam:s<0?beam:null})
+t.wheels.push({pivot,spin,i,z,s,low,wh,rimGroup:builtWh.rimObj,lowRimGroup:builtLow.rimObj,tyreSlots,tyreDrop:0,tyreState:null,guard,beam:s<0?beam:null})
 const sh=shade(root,tireSh,s*(dual?.907:1.06),z,dual?1.18:.66,1.22)
 if(isLift)liftParts.shadows.push(sh)
 if(isLift){
@@ -316,7 +408,7 @@ if(liftParts){
  // position the entire rig inherits frame pitch, roll and heave.
  t.updateLiftAxle=()=>{
   const l=t.lift,sc=1-l*.22
-  const parent=l>0?body:root
+  const parent=l>.02?body:root
   if(liftParts.rig.parent!==parent)parent.add(liftParts.rig)
   for(const sh of liftParts.shadows){sh.scale.set(1.18*sc,1.22*sc,1);sh.material.opacity=Math.max(.28,1-l*.62)}
   for(const spring of liftParts.bellows)spring.update(t)

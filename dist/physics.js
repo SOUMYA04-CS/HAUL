@@ -4,9 +4,10 @@ import {updatePneumaticBrakes,resetBrakes} from './brakes.js'
 import {grip,settleGrip} from './grip.js'
 import {suspend} from './course.js'
 import {crankRate} from './electrical.js'
-import {getSpec} from './specs.js'
+import {getSpec,computeLiftAxleState} from './specs.js'
 import {extractVehicleCondition,applyVehicleCondition} from './storage.js'
 import {captureDiagnosticSnapshot,hasDiagnosticFailure,isFailureActive,getFailureSeverity,getSuspensionFailureSeverity} from './failures.js'
+import {computeWheelTyreState} from './tyres.js'
 // SI units. Origin is the centre of the rear group. The two axle groups
 // share vertical load via a pitch DOF. Cab mounts respond independently.
 export const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
@@ -21,11 +22,39 @@ brakeForce:v?148000:174000,response:v?.122:.174,delay:v?.08:.128,
 cg:v?1.49:1.62,load:v?.43:.39,
 ...reset(v)}
 }
+export function syncLiftAxleState(t){
+ const st=computeLiftAxleState(t,t.axleLoads)
+ t.axleLoads=st.axleLoads
+ t.liftGrounded=st.grounded
+ t.liftContactL=st.contactL
+ t.liftContactR=st.contactR
+ t.liftSupportFrac=st.supportFrac
+ t.liftSupportedLoadKg=st.supportedLoadKg
+ t.liftContactLoadKg=st.contactLoadKg
+ t.liftRollingForce=st.rollingForce
+ t.liftRefRollingForce=st.refRollingForce
+ t.liftBellowsInflation=st.bellowsInflation
+ if(!t.v){
+  const spec=getSpec(false)
+  const air=t.liftAir??spec.liftAirMaxBar
+  t.liftAirLow=air<spec.liftAirLowBar
+  if(air<spec.liftAirHoldDropBar)t.liftDropActive=true
+  else if(air>=spec.liftAirHoldRecoverBar)t.liftDropActive=false
+ }else{
+  t.liftAirLow=false;t.liftDropActive=false;t.liftPassiveLowering=false;t.liftAutoRaiseBlocked=false
+ }
+ return st
+}
 export function reset(v,setup={}){
-const payload=setup.payload??(v?10000:0)
+const payload=setup.payload??(v?10000:0),mass=tare(v)+payload
+const lift=setup.lift??0,liftGoal=setup.liftGoal??0,liftAir=setup.liftAir??(v?0:8.5)
+const st=computeLiftAxleState({v,mass,payload,load:v?.43:.39,lift,liftAir})
 return {ignition:'running',acc:false,crank:0,handbrake:false,wiperMode:0,washer:0,fanSpeed:0,domeLight:false,seatY:0,seatZ:0,colTilt:0,colReach:0,mirrorAdj:{lr:[0,0],lw:[0,0],rr:[0,0],rw:[0,0]},
 cabTilt:0,cabTiltGoal:0,doorL:0,doorGoalL:0,doorR:0,doorGoalR:0,winL:0,winGoalL:0,winR:0,winGoalR:0,cargoSideL:0,cargoSideGoalL:0,cargoSideR:0,cargoSideGoalR:0,cargoRear:0,cargoRearGoal:0,dirt:0,
-...initDrivetrain(v),flex:0,flexVel:0,chassisTwist:0,vibY:0,vibR:0,vibP:0,vibPhase:0,groundedFlatCount:0,raisedFlatCount:0,flatBias:0,flatSteerBias:0,susp:null,staticSag:0,staticFrontSag:0,staticRearSag:0,staticPitch:0,rollRisk:0,rollTimer:0,rolled:false,rolledSide:1,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,gear:1,dir:1,brake:0,applied:0,pedal:0,lift:setup.lift??0,liftGoal:setup.liftGoal??0,liftAir:setup.liftAir??(v?0:8.5),liftAirLow:!v&&(setup.liftAir??8.5)<2.5,payload,mass:tare(v)+payload,...instruments(v),
+...initDrivetrain(v),flex:0,flexVel:0,chassisTwist:0,vibY:0,vibR:0,vibP:0,vibPhase:0,groundedFlatCount:0,raisedFlatCount:0,flatBias:0,flatSteerBias:0,susp:null,staticSag:0,staticFrontSag:0,staticRearSag:0,staticPitch:0,tyreRoll:0,rollRisk:0,rollTimer:0,rolled:false,rolledSide:1,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,gear:1,dir:1,brake:0,applied:0,pedal:0,
+lift,liftGoal,liftRequested:setup.liftRequested??liftGoal,liftAir,liftAirLow:!v&&liftAir<2.5,liftDropActive:!v&&liftAir<3.4,liftPassiveLowering:false,liftAutoRaiseBlocked:!!setup.liftAutoRaiseBlocked,
+liftGrounded:st.grounded,liftContactL:st.contactL,liftContactR:st.contactR,liftSupportFrac:st.supportFrac,liftSupportedLoadKg:st.supportedLoadKg,liftContactLoadKg:st.contactLoadKg,liftRollingForce:st.rollingForce,liftRefRollingForce:st.refRollingForce,liftBellowsInflation:st.bellowsInflation,axleLoads:st.axleLoads,totalRollingResistance:0,
+payload,mass,...instruments(v),
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'
@@ -36,9 +65,11 @@ function emptyTank(t){
  if(t.ride)t.ride.auto=0
 }
 function updateStaticSag(t){
- const v=t.v,L=t.wheelbase,liftRaised=!v&&(t.lift>0||t.liftGoal>0)
+ const v=t.v,L=t.wheelbase
+ const ls=syncLiftAxleState(t)
+ const liftRaised=!v&&((t.lift||0)>.02||(t.liftGoal===1&&!t.liftAutoRaiseBlocked))
  const loadFrac=clamp((t.payload||0)/24000,0,1)
- const airComp=!v&&!liftRaised&&t.liftAir>4?.78:1
+ const airComp=!v?(1-.22*ls.supportFrac):1
  let fFailSum=0,fFailCnt=0,rFailSum=0,rFailCnt=0
  for(let i=0;i<t.axes.length;i++){
   if(liftRaised&&!v&&i===2)continue
@@ -50,9 +81,23 @@ function updateStaticSag(t){
  }
  const frontSprFail=fFailCnt?fFailSum/fFailCnt:0
  const rearSprFail=rFailCnt?rFailSum/rFailCnt:0
+ let fTyreSum=0,fTyreCnt=0,rTyreSum=0,rTyreCnt=0,rollDropDiff=0,rollPairs=0
+ if(!t.ride&&t.tyres){
+  for(let i=0;i<t.axes.length;i++){
+   if(liftRaised&&!v&&i===2)continue
+   const dL=computeWheelTyreState(t,{i,s:-1}).hubDrop
+   const dR=computeWheelTyreState(t,{i,s:1}).hubDrop
+   if(i<2){fTyreSum+=dL+dR;fTyreCnt+=2}
+   else{rTyreSum+=dL+dR;rTyreCnt+=2}
+   rollDropDiff+=dL-dR;rollPairs++
+  }
+ }
+ const frontTyreSag=fTyreCnt?fTyreSum/fTyreCnt:0
+ const rearTyreSag=rTyreCnt?rTyreSum/rTyreCnt:0
+ t.tyreRoll=rollPairs?atan((rollDropDiff/rollPairs)/2.124)*.75:0
  const sagScale=.55+.45*loadFrac
- t.staticFrontSag=loadFrac*(v?.012:.016)+frontSprFail*(v?.032:.038)*sagScale
- t.staticRearSag=loadFrac*(v?.042:.056)*airComp+rearSprFail*(v?.042:.050)*sagScale
+ t.staticFrontSag=loadFrac*(v?.012:.016)+frontSprFail*(v?.032:.038)*sagScale+frontTyreSag
+ t.staticRearSag=loadFrac*(v?.042:.056)*airComp+rearSprFail*(v?.042:.050)*sagScale+rearTyreSag
  const frontZ=(t.axes[0]+t.axes[1])*.5
  const sagFrac=clamp((t.L*.512-frontZ)/max(.1,L),0,1)
  t.staticSag=t.staticFrontSag+(t.staticRearSag-t.staticFrontSag)*sagFrac
@@ -60,6 +105,7 @@ function updateStaticSag(t){
  return liftRaised
 }
 export function advance(t,input,dt){
+t._lastDt=dt
 if(t.fuel<=0&&t.ignition==='running')emptyTank(t)
 advanceLiftAxle(t,dt)
 // Hold stationary trucks through the lowering stroke or when lift-axle support air is too low.
@@ -118,6 +164,7 @@ if((t.ignition==='off'||t.ignition==='starting')&&a<.001&&!t.rolled){
   raisedAxle:liftRaisedOff
  }
  spring(t,'pitch',t.staticPitch||0,v?9.9:8.2,.5,dt)
+ spring(t,'roll',t.tyreRoll||0,7.1,.53,dt)
  return
 }
 
@@ -200,7 +247,9 @@ if(downshiftBrake>0){const red=v?2100:2250;t.rpm+=(red*.95-t.rpm)*(1-exp(-dt*10)
 
 const ebForce=rolling?0:(t.engineBrakeForce||0)
 const overloadDrag=overloadDecel?mass*9.81*.16:0
-let resistance=a>.0001?mass*(9.81*(.0075+flatCount*.018)+loss+(t.gear&&coupledFrac>.1?1-t.pedal:0)*min(.14,a*.08)*coupledFrac)+ebForce+downshiftBrake+overloadDrag+4.25*a*a+turningDrag:turningDrag
+const liftRollForce=!v?(t.liftRollingForce||0):0
+t.totalRollingResistance=mass*9.81*(.0075+flatCount*.018)+liftRollForce
+let resistance=a>.0001?mass*(9.81*(.0075+flatCount*.018)+loss+(t.gear&&coupledFrac>.1?1-t.pedal:0)*min(.14,a*.08)*coupledFrac)+liftRollForce+ebForce+downshiftBrake+overloadDrag+4.25*a*a+turningDrag:turningDrag
 if(a>.01||effectiveDrive>0)resistance+=mass*9.81*t.grade*dir
 let speed=holdStationary?0:t.rolled?dir*max(0,a-dt*9.81*.62):rolling?old:dir*max(0,a+dt*(effectiveDrive-totalBrakeForce-resistance)/mass)
 if(t.auto&&!t.guided&&t.demoSpeed!=null&&!t.emergencySpringBrake&&!t.rolled){
@@ -259,7 +308,7 @@ spring(t,'flex',clamp(torsionGoal,-.055,.055),7.6,.48,dt)
 t.chassisTwist=t.flex
 spring(t,'pitch',clamp(ax*cg/(L*(v?93:74)),-.025,.018)+(t.staticPitch||0)+lugShudder*.4,v?9.9:8.2,.5,dt)
 const tipBoost=t.rollRisk>1.05?1+(t.rollRisk-1.05)*.8:1
-spring(t,'roll',t.rolled?t.rolledSide*1.18:ay*(v?.014:.017)*tipBoost,t.rolled?3.2:7.1,t.rolled?.68:.53,dt)
+spring(t,'roll',t.rolled?t.rolledSide*1.18:ay*(v?.014:.017)*tipBoost+(t.tyreRoll||0),t.rolled?3.2:7.1,t.rolled?.68:.53,dt)
 spring(t,'dip',ax*(v?.0067:.0085)-t.pitchVel*.024+lugShudder,v?11.7:10.1,v?.39:.33,dt)
 spring(t,'heave',ax*(v?.0037:.0046)-t.pitchVel*.042,12.2,.39,dt)
 spring(t,'sway',ay*.009,9.2,.43,dt)
@@ -336,51 +385,119 @@ export function setLoad(t,kg){
  if(t.v||t.speed||!Number.isFinite(kg))return
  t.payload=clamp(kg,0,24000)
  t.mass=t.tareMass+t.payload
+ syncLiftAxleState(t)
 }
 export function axleOverloaded(t){
  if(t.v||t.payload<t.liftThreshold)return false
- if(t.liftGoal===1||t.lift>0)return true
- // Preserve overload movement lock if Eicher lift-axle bellows lose adequate air support pressure
- return (t.liftAir??8.5)<1.5
+ if(t.lift>0||(t.liftGoal===1&&!t.liftAutoRaiseBlocked))return true
+ // A lowered axle with insufficient air support does not bypass overload protection.
+ const zeroBar=getSpec(false).liftAirSupportZeroBar??1.5
+ return (t.liftAir??8.5)<zeroBar
 }
 export function toggleLiftAxle(t){
  if(t.v)return
  if(t.ignition!=='running')return 'Start the engine first'
- if(!t.liftGoal&&t.speed)return 'Stop before lifting the axle'
- t.liftGoal=t.liftGoal?0:1
+ const wantsRaise=!t.liftGoal||!!t.liftAutoRaiseBlocked
+ if(wantsRaise){
+  if(t.speed)return 'Stop before lifting the axle'
+  const spec=getSpec(false)
+  const air=t.liftAir??spec.liftAirMaxBar
+  if(air<spec.liftAirMinRaiseBar||t.liftDropActive){
+   return 'Insufficient suspension air pressure to lift axle'
+  }
+  t.liftRequested=1;t.liftGoal=1;t.liftAutoRaiseBlocked=false
+ }else{
+  t.liftRequested=0;t.liftGoal=0;t.liftAutoRaiseBlocked=false
+ }
 }
 export function advanceLiftAxle(t,dt){
- if(t.v){t.liftAirLow=false;return}
- // Dedicated suspension reservoir leakage (does not affect primary/secondary brake reservoirs)
+ if(t.v){syncLiftAxleState(t);return}
+ const spec=getSpec(false)
+ // Dedicated suspension reservoir leakage (active while stationary, driving, reversing, or engine off)
  const liftLeakSev=getFailureSeverity(t,'liftAxleAirLeak')
  if(liftLeakSev>0&&dt>0){
-  const leakRate=(getSpec(false).liftAirLeakMaxBarPerSec??.45)*liftLeakSev
-  t.liftAir=max(0,(t.liftAir??8.5)-leakRate*dt)
+  const leakRate=(spec.liftAirLeakMaxBarPerSec??.45)*liftLeakSev
+  t.liftAir=max(0,(t.liftAir??spec.liftAirMaxBar)-leakRate*dt)
  }
- if(t.ignition==='running'){
-  // Dedicated suspension reservoir, separate from brake air. The small
-  // lift actuator takes less air than refilling both support bellows.
-  t.liftAir=min(8.5,t.liftAir+dt*(.105+.08*t.rev))
-  if(t.lift!==t.liftGoal){
-   const old=t.lift,step=1.35*dt*min(1,t.liftAir/5)
-   t.lift=t.liftGoal?min(1,old+step):max(0,old-step)
-   t.liftAir=max(0,t.liftAir-abs(t.lift-old)*(t.liftGoal?.48:1.15))
+ // Compressor recharges dedicated suspension tank only when engine is running
+ if(t.ignition==='running'&&dt>0){
+  t.liftAir=min(spec.liftAirMaxBar,t.liftAir+dt*(.105+.08*(t.rev||0)))
+ }
+ // Hysteresis prevents rapid oscillation around holding-pressure thresholds
+ if(t.liftAir<spec.liftAirHoldDropBar)t.liftDropActive=true
+ else if(t.liftAir>=spec.liftAirHoldRecoverBar)t.liftDropActive=false
+ const holdMargin=clamp(t.liftAir/max(.1,spec.liftAirHoldDropBar),0,1)
+ const passiveRate=(spec.liftPassiveDescentRate??.34)*(.35+.65*(1-holdMargin))
+ if(t.lift>0&&t.liftDropActive){
+  // Insufficient holding pressure: axle descends smoothly under its own weight (works even at 0 bar & engine off)
+  t.liftPassiveLowering=true
+  t.liftAutoRaiseBlocked=true
+  t.lift=max(0,t.lift-passiveRate*dt)
+  if(t.lift===0){
+   t.liftPassiveLowering=false
+   t.liftGoal=0
   }
+ }else if(t.lift>0&&t.liftGoal===0){
+  if(t.ignition==='running'&&t.liftAir>=spec.liftAirSupportZeroBar){
+   t.liftPassiveLowering=false
+   const old=t.lift,step=max(1.35*min(1,t.liftAir/5),passiveRate)*dt
+   t.lift=max(0,old-step)
+   t.liftAir=max(0,t.liftAir-abs(t.lift-old)*1.15)
+  }else{
+   // Depressurised actuator or engine off still allows passive gravity lowering (no zero-pressure deadlock)
+   t.liftPassiveLowering=true
+   t.lift=max(0,t.lift-passiveRate*dt)
+   if(t.lift===0)t.liftPassiveLowering=false
+  }
+ }else if(t.lift<1&&t.liftGoal===1&&!t.liftDropActive&&!t.liftAutoRaiseBlocked&&t.ignition==='running'){
+  t.liftPassiveLowering=false
+  const old=t.lift,step=1.35*dt*min(1,t.liftAir/5)
+  t.lift=min(1,old+step)
+  t.liftAir=max(0,t.liftAir-abs(t.lift-old)*.48)
+ }else{
+  t.liftPassiveLowering=false
  }
- t.liftAirLow=(t.liftAir??8.5)<2.5
+ syncLiftAxleState(t)
 }
 
 // Ackermann wheel pointing and wheel-specific rolling distances.
-export function wheelPose(t,w){
+export function wheelPose(t,w,dtArg){
 const rack=tan(t.angle)/t.wheelbase
 const isDriven=w.i>=(t.v?2:3)
 const along=(t.diffLock&&isDriven)?1:1-w.s*1.062*rack
 const across=w.i<2?(t.rear-w.z)*rack:0
 w.heading=-atan(across/along)
-// Raised twins freewheel only after a brush on their own side.
-if(!t.v&&w.i===2&&t.lift>0){
- const turn=t.ride?.w[2*w.i+(w.s>0?1:0)].brushTurn||0
- w.phase=((w.phase||0)-turn)%(2*Math.PI)
+const dt=dtArg>0?dtArg:(t._lastDt>0?t._lastDt:1/120)
+// Eicher lift axle: airborne brush-spin vs smooth contact spin-up on touchdown
+if(!t.v&&w.i===2){
+ const rw=t.ride?.w?.[2*w.i+(w.s>0?1:0)]
+ if((t.lift||0)>.02){
+  const turn=rw?.brushTurn||0
+  w.angVel=rw?.brushSpeed||0
+  w.grounded=false
+  w.phase=((w.phase||0)-turn)%(2*Math.PI)
+  return
+ }
+ const stepRad=t.travel*Math.hypot(along,across)/t.R
+ const roadOmega=stepRad/dt
+ const sideContact=w.s<0?(t.liftContactL!==false):(t.liftContactR!==false)
+ if(w.grounded===undefined){
+  w.grounded=sideContact
+  w.angVel=sideContact?roadOmega:0
+  w.phase=((w.phase||0)-w.angVel*dt)%(2*Math.PI)
+  return
+ }
+ if(sideContact){
+  const spinRate=12+18*(t.liftSupportFrac??1)
+  const prev=w.angVel||0
+  w.angVel=prev+(roadOmega-prev)*(1-exp(-spinRate*dt))
+  if(abs(w.angVel)<.01&&abs(roadOmega)<.01)w.angVel=0
+ }else{
+  w.angVel=(w.angVel||0)*exp(-1.5*dt)
+  if(abs(w.angVel)<.01)w.angVel=0
+ }
+ w.grounded=sideContact
+ w.phase=((w.phase||0)-w.angVel*dt)%(2*Math.PI)
  return
 }
 w.phase=((w.phase||0)-t.travel*Math.hypot(along,across)/t.R)%(2*Math.PI)

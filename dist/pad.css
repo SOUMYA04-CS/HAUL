@@ -360,3 +360,66 @@ body:has(#tests:not([hidden])) #job{display:none}
 .cabTabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:6px}
 .cabTabs button{height:28px;min-width:0;font-size:11px;border-radius:7px;background:#eff2f5;box-shadow:none}
 .cabTabs button.active{background:var(--ink);color:#fff}
+
+/* Mechanical Failures configuration panel inside Controls & Settings dialog */
+.guideTabs{margin:10px 0 12px}
+#guide.failuresOpen[open]{display:flex;flex-direction:column;width:min(560px,95vw);max-height:86dvh;padding:18px 20px;overflow:hidden}
+#guide.failuresOpen #guideFailures:not([hidden]){display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.failTop{flex-shrink:0}
+.failTruckTabs{margin:0 0 8px}
+.failNote{margin:0 0 8px;font-size:12.5px;line-height:1.45;color:#525f6d}
+.failLock{margin:0 0 8px;padding:8px 11px;border-radius:10px;background:#fff1ed;border:1px solid #f2582140;color:#a82a0a;font:600 12px/1.4 Inter}
+.failBulk{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+.failBulkBtn{height:32px;min-width:0;padding:0 8px;border-radius:9px;background:#eff2f5;border:0;box-shadow:none;font:700 12px Inter;color:var(--ink)}
+.failBulkBtn:hover:not(:disabled){background:#e2e7ec}
+.failBulkBtn:disabled{opacity:.45;cursor:not-allowed}
+.failList{flex:1;min-height:0;overflow-y:auto;padding-right:4px;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.failCat{margin:0 0 12px}
+.failCatHead{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 6px;border-bottom:1px solid #17233417;margin-bottom:6px}
+.failCatTitle{margin:0;font:700 12px Inter;letter-spacing:.45px;text-transform:uppercase;color:#4a5663}
+.failCatCount{font:700 11px Inter;color:#687482;background:#eff2f5;padding:2px 7px;border-radius:999px}
+.failRow{padding:8px 10px;border:1px solid #17233412;border-radius:12px;background:#f9fafb;margin-bottom:6px}
+.failRow.is-disabled{opacity:.68}
+.failRowHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.failToggle{display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0}
+.failToggle input[type="checkbox"]{width:17px;height:17px;accent-color:var(--accent);margin:0;flex-shrink:0;cursor:pointer}
+.failName{font:700 13.5px/1.25 Inter;color:var(--ink)}
+.failStatus{flex-shrink:0;font:700 11px/1 Inter;padding:4px 8px;border-radius:999px;background:#e6f4ee;color:#147052;letter-spacing:.2px;font-variant-numeric:tabular-nums}
+.failStatus.is-active{background:#fde9e5;color:#c22d1a}
+.failStatus.is-diag{background:#fff3d6;color:#995c00}
+.failDesc{margin:4px 0 6px 25px;font:12px/1.38 Inter;color:#556270}
+.failCtrl{display:flex;align-items:center;gap:10px;padding-left:25px}
+.failSlider{flex:1;min-width:0;height:24px;margin:0;accent-color:var(--accent);touch-action:pan-x}
+.failPct{min-width:40px;text-align:right;font:700 13px Inter;color:var(--ink);font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+ #guide.failuresOpen[open]{padding:14px;max-height:90dvh}
+ .failBulk{grid-template-columns:repeat(2,1fr)}
+ .failDesc,.failCtrl{margin-left:0;padding-left:0}
+}
+@media(max-height:540px){
+ #guide.failuresOpen[open]{padding:12px;max-height:92dvh}
+ .failNote{font-size:11.5px;margin-bottom:6px}
+}
+/* Telemetry button contrast fix */
+#telemetry .cabGrid button {
+    background: #243746;
+    color: #f5faff;
+    border: 1px solid #496171;
+    font-weight: 700;
+}
+
+#telemetry .cabGrid button:hover {
+    background: #354d60;
+}
+
+#telemetry .cabGrid button.on {
+    background: #16734b;
+    color: #ffffff;
+    border-color: #36b77c;
+}
+
+#telemetry .cabGrid button:disabled {
+    background: #192630;
+    color: #8b9ba8;
+    cursor: not-allowed;
+}

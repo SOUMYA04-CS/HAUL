@@ -1,5 +1,7 @@
 import {fuelText,temperature,refuelTruck,chargeBatteries,refillCoolant,replaceEngineOil,getMaintenanceStatus,serviceTruck,punctureTyre,repairTyres} from './telemetry.js'
 import {extractVehicleCondition,applyVehicleCondition,loadVehicleCondition,createConditionSaver} from './storage.js'
+import {mountFailureSettings} from './failure-settings.js'
+import {activateFailure,repairFailure,isFailureActive} from './failures.js'
 import {advanceTipper,resetTipper,maxTip} from './tipper.js'
 import {createMirrorRenderer} from './mirrors.js'
 import {createSkids} from './skid.js'
@@ -402,7 +404,20 @@ if($('punctureBtn'))$('punctureBtn').onclick=()=>{
 if($('airLeakBtn'))$('airLeakBtn').onclick=()=>{
  truck.airLeak=truck.airLeak>0?0:1.8
  conditionSaver.flush(truck)
- notice(truck.airLeak>0?'Air-line leak simulated! Watch air pressure':'Air leak repaired')
+ notice(truck.airLeak>0?'Brake air leak simulated! Watch brake air pressure':'Brake air leak repaired')
+ dirty=true;hud()
+}
+if($('suspLeakBtn'))$('suspLeakBtn').onclick=()=>{
+ if(truck.v)return
+ if(isFailureActive(truck,'liftAxleAirLeak')){
+  repairFailure(truck,'liftAxleAirLeak')
+  conditionSaver.flush(truck)
+  notice('Suspension air leak repaired')
+ }else{
+  activateFailure(truck,'liftAxleAirLeak',{force:true})
+  conditionSaver.flush(truck)
+  notice('Suspension air leak')
+ }
  dirty=true;hud()
 }
 function toggleIgnitionKey(t){
@@ -439,10 +454,43 @@ function runCabAction(action){
  dirty=true;hud()
 }
 const actions={KeyI:()=>showTelemetry(),KeyH:toggleHUD,KeyG:()=>{if(mode==='town')navigation.toggle()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyU:toggleTipper,KeyE:startEngine,KeyP:toggleAuto,KeyT:()=>surface(mode==='town'?'lane':mode==='lane'?'flat':'town'),KeyF:inspect,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),KeyB:()=>togglePanel(),BracketRight:()=>{if(!truck.v){toggleIgnitionKey(truck);dirty=true;hud()}},KeyY:()=>{if(!truck.v){toggleHandbrake(truck);dirty=true;hud()}},KeyO:()=>{if(!truck.v){toggleDome(truck);dirty=true;hud()}},Comma:()=>{if(!truck.v){cycleWipers(truck);dirty=true;hud()}},Period:()=>{if(!truck.v){triggerWasher(truck);dirty=true;hud()}},BracketLeft:()=>{if(!truck.v){cycleFan(truck);dirty=true;hud()}},Backslash:()=>{toggleExhaustBrake(truck);dirty=true;hud()},Semicolon:()=>{toggleDiffLock(truck);dirty=true;hud()},Quote:()=>{toggleManualClutch(truck);dirty=true;hud()}}
-function help(){if(!$('guide').open){clear();$('guide').showModal()}}
-$('info').onclick=help
+const failureSettings=mountFailureSettings({
+ root:$('guideFailures'),
+ trucks,
+ getActiveIndex:()=>idx,
+ onSave:t=>conditionSaver.flush(t),
+ onNotice:notice
+})
+let guideTab='controls'
+function setGuideTab(tab){
+ guideTab=tab==='failures'?'failures':'controls'
+ const isFail=guideTab==='failures'
+ $('guide').classList.toggle('failuresOpen',isFail)
+ if($('guideControls'))$('guideControls').hidden=isFail
+ if($('guideFailures'))$('guideFailures').hidden=!isFail
+ if($('tabControls')){$('tabControls').classList.toggle('active',!isFail);$('tabControls').setAttribute('aria-selected',String(!isFail))}
+ if($('tabFailures')){$('tabFailures').classList.toggle('active',isFail);$('tabFailures').setAttribute('aria-selected',String(isFail))}
+ if(isFail)failureSettings.open(idx)
+}
+if($('tabControls'))$('tabControls').onclick=()=>setGuideTab('controls')
+if($('tabFailures'))$('tabFailures').onclick=()=>setGuideTab('failures')
+function help(tab='controls'){
+ if(!$('guide').open){clear();setGuideTab(tab);$('guide').showModal()}
+ else setGuideTab(tab)
+}
+$('info').onclick=()=>help('controls')
 $('guide').querySelector('.close').onclick=()=>$('guide').close()
-$('guide').onclick=e=>{if(e.target===$('guide')&&e.clientX<$('guide').getBoundingClientRect().left)$('guide').close()}
+$('guide').onclick=e=>{
+ if(e.target!==$('guide'))return
+ const r=$('guide').getBoundingClientRect()
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('guide').close()
+}
+$('guide').addEventListener('close',()=>{
+ failureSettings.flushPending()
+ clear()
+ time=performance.now()
+ dirty=true
+})
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{notice('Fullscreen unavailable in this browser')}}
 if(!document.fullscreenEnabled)$('full').hidden=true
 for(let [id,key] of Object.entries({hideUI:'KeyH',lower:'KeyJ',neutral:'KeyN',higher:'KeyK',tipBtn:'KeyU',axleBtn:'KeyU',inspect:'KeyF',lamps:'KeyL',left:'KeyZ',right:'KeyV',hazard:'KeyX',camera:'KeyC',restart:'KeyR',sound:'KeyM',direction:'KeyQ',eicher:'Digit1',volvo:'Digit2',test:'KeyB'}))$(id).onclick=actions[key]
@@ -739,17 +787,17 @@ if(extBtn&&extPanel){
  axleEl.hidden=!!t.v
  $('overload').hidden=!axleOverloaded(t)
  if(!t.v){
-  const enabled=!!t.liftGoal,changing=t.lift!==t.liftGoal
+  const enabled=!!t.liftGoal&&!t.liftAutoRaiseBlocked,changing=t.lift!==t.liftGoal||!!t.liftPassiveLowering
   axleEl.disabled=t.ignition!=='running'
   axleEl.title=enabled?'Lower axle (U)':'Lift axle when stopped (U)'
   axleEl.classList.toggle('active',enabled)
   axleEl.setAttribute('aria-pressed',enabled)
-  axleEl.querySelector('span').textContent=changing?(enabled?'Raising':'Lowering'):(enabled?'Lift on':'Lift off')
+  axleEl.querySelector('span').textContent=t.liftPassiveLowering?'Lowering':changing?(enabled?'Raising':'Lowering'):(enabled?'Lift on':'Lift off')
   if(!$('overload').hidden){
    const release=$('releaseAxle'),label=$('overloadText'),hint=$('overload').querySelector('small')
-   const lowAirLock=!enabled&&t.lift<=0&&(t.liftAir??8.5)<1.5
-   const warning=(lowAirLock?'Low suspension air · ':'Overload · ')+t.payload/1000+' t'
-   if(hint)hint.textContent=lowAirLock?'Restore lift-axle air pressure to drive':'Lower axle to drive'
+   const lowAirLock=(!enabled||t.lift<=.02)&&(t.liftAir??8.5)<1.5
+   const warning=lowAirLock?'Overload — restore suspension pressure or reduce cargo':'Overload · '+t.payload/1000+' t'
+   if(hint)hint.textContent=lowAirLock?'Restore suspension pressure or reduce cargo':'Lower axle to drive'
    if(lowAirLock){
     release.disabled=true
     release.textContent='Low air'
@@ -845,8 +893,15 @@ $('direction').textContent=t.dir<0?'M1':'R'
    $('manClutchBtn').classList.toggle('on',!!t.manualClutch)
   }
   if($('airLeakBtn')){
-   $('airLeakBtn').textContent='Air leak: '+((t.airLeak||0)>0?'ON':'OFF')
+   $('airLeakBtn').textContent='Brake air leak: '+((t.airLeak||0)>0?'ON':'OFF')
    $('airLeakBtn').classList.toggle('on',(t.airLeak||0)>0)
+   $('airLeakBtn').style.gridColumn=t.v?'span 2':''
+  }
+  if($('suspLeakBtn')){
+   const sLeak=!t.v&&isFailureActive(t,'liftAxleAirLeak')
+   $('suspLeakBtn').hidden=!!t.v
+   $('suspLeakBtn').textContent='Suspension leak: '+(sLeak?'ON':'OFF')
+   $('suspLeakBtn').classList.toggle('on',sLeak)
   }
   if($('boostVal'))$('boostVal').textContent=(t.boost||0).toFixed(1)+' bar'
   if($('brkTempVal')){
@@ -907,8 +962,13 @@ if(t.ignition==='off'&&control.gas&&!t.prompted){notice('Start the engine first'
 if(!control.gas)t.prompted=false
 let x=t.x,z=t.z,yaw=t.yaw,old=t.result
 control=before(t,control)
-const hadFuel=t.fuel>0,wasStalled=!!t.stalled,wasRolled=!!t.rolled,wasSpring=!!(t.springBrake&&!t.handbrake),wasBatDead=!!t.batDead,wasHot=!!t.overheating,wasOilLow=!!t.oilLow,wasLiftAirLow=!!t.liftAirLow,wasLowAirLock=!t.v&&t.payload>=t.liftThreshold&&(t.liftAir??8.5)<1.5
+const hadFuel=t.fuel>0,wasStalled=!!t.stalled,wasRolled=!!t.rolled,wasSpring=!!(t.springBrake&&!t.handbrake),wasBatDead=!!t.batDead,wasHot=!!t.overheating,wasOilLow=!!t.oilLow
+const wasSuspLeak=!t.v&&isFailureActive(t,'liftAxleAirLeak'),wasPassiveLower=!!t.liftPassiveLowering
+const wasUnsupported=!t.v&&(t.lift||0)<=.02&&(t.liftAir??8.5)<1.5
+const wasLowAirLock=!t.v&&t.payload>=t.liftThreshold&&(t.liftAir??8.5)<1.5
 advance(t,control,dt)
+const isSuspLeak=!t.v&&isFailureActive(t,'liftAxleAirLeak')
+const isUnsupported=!t.v&&(t.lift||0)<=.02&&(t.liftAir??8.5)<1.5
 const isLowAirLock=!t.v&&t.payload>=t.liftThreshold&&(t.liftAir??8.5)<1.5
 if(hadFuel&&!t.fuel)notice('Out of fuel · Reset for 30 L')
 if(!wasStalled&&t.stalled)notice('Engine stalled! Press clutch or N, then E')
@@ -919,8 +979,10 @@ if(t.starterFailed){notice(t.starterFailed);t.starterFailed=''}
 if(!wasBatDead&&t.batDead)notice('24V battery depleted · Charge batteries')
 if(!wasHot&&t.overheating)notice('Engine overheating! Check coolant level')
 if(!wasOilLow&&t.oilLow)notice('Low oil pressure! Check engine oil')
-if(!wasLowAirLock&&isLowAirLock)notice('Low suspension air pressure · Slowing to stop')
-else if(!wasLiftAirLow&&t.liftAirLow)notice('Low suspension air pressure! Check lift-axle air supply')
+if(!wasLowAirLock&&isLowAirLock)notice('Overload — restore suspension pressure or reduce cargo')
+else if(!wasPassiveLower&&t.liftPassiveLowering)notice('Lift axle lowering — insufficient air pressure')
+else if(!wasUnsupported&&isUnsupported)notice('Lift axle unsupported')
+else if(!wasSuspLeak&&isSuspLeak)notice('Suspension air leak')
 let warning=move(t,{x,z,yaw},dt)
 if(warning){notice(warning);job.hit()}
 tyreTracks.update(t,mode)
@@ -936,7 +998,7 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt)
    if(u===t&&u.tipGoal>.01&&abs(u.speed)*3.6>12){u.tipGoal=0;notice('Lowering tipper for travel')}
    advanceTipper(u,dt)
   }
-  for(let w of u.wheels)wheelPose(u,w);selfCancel(u)
+  for(let w of u.wheels)wheelPose(u,w,dt);selfCancel(u)
  }
  if(t.result&&old!==t.result){history.unshift({...t.result,name:t.v?'Volvo':'Eicher'});history.length=min(3,history.length)}
  if(mode==='flat'&&(x!==t.x||z!==t.z)&&overlaps(t,other)){
@@ -944,7 +1006,8 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt)
  skids.update(t,mode)
  }
 function idleReadout(t){
- return [fuelText(t),temperature(t),t.air.toFixed(1),t.liftAir.toFixed(1),t.pressureMap.version,(t.battery??25.2).toFixed(1),Math.round(t.batCharge??100),t.starterState||'idle',(t.oilBar??0).toFixed(1),Math.round((t.coolant??0)*10),Math.round((t.oil??0)*10),Math.round(t.oilTemp??32),t.maintenanceStatus||'OK',Math.round(t.tyreWear??100),Math.round(t.brakeWear??100)].join()
+ const tyreSig=t.tyres?t.tyres.flat().map(r=>(r.punctured?'P':'')+(r.bar??0).toFixed(1)).join():''
+ return [fuelText(t),temperature(t),t.air.toFixed(1),t.liftAir.toFixed(1),(t.lift||0).toFixed(2),(t.liftSupportFrac??0).toFixed(2),t.pressureMap.version,tyreSig,(t.battery??25.2).toFixed(1),Math.round(t.batCharge??100),t.starterState||'idle',(t.oilBar??0).toFixed(1),Math.round((t.coolant??0)*10),Math.round((t.oil??0)*10),Math.round(t.oilTemp??32),t.maintenanceStatus||'OK',Math.round(t.tyreWear??100),Math.round(t.brakeWear??100)].join()
 }
 function loop(now){
  let delta=clamp((now-time)/1000,0,renderer.gpu?.12:.285);time=now
@@ -953,7 +1016,7 @@ function loop(now){
  if(visible&&!$('guide').open){
  for(let u of trucks)if(syncLights(u,now))dirty=true
  const tipping=trucks.some(u=>u.updateTipper&&(u.tipGoal!==u.tip||u.gateMoving))
- const lifting=trucks.some(u=>u.updateLiftAxle&&abs((u.liftGoal||0)-(u.lift||0))>1e-4)
+ const lifting=trucks.some(u=>u.updateLiftAxle&&(abs((u.liftGoal||0)-(u.lift||0))>1e-4||!!u.liftPassiveLowering))
  const eicherExtAnim=!t.v&&(abs((t.cabTiltGoal||0)-(t.cabTilt||0))>.002||abs((t.doorGoalL||0)-(t.doorL||0))>.002||abs((t.doorGoalR||0)-(t.doorR||0))>.002||abs((t.winGoalL||0)-(t.winL||0))>.002||abs((t.winGoalR||0)-(t.winR||0))>.002||abs((t.cargoSideGoalL||0)-(t.cargoSideL||0))>.002||abs((t.cargoSideGoalR||0)-(t.cargoSideR||0))>.002||abs((t.cargoRearGoal||0)-(t.cargoRear||0))>.002||((t.cabTilt||0)>.05&&t.ignition==='running')||t.dustPool?.some(p=>p.mesh.visible))
  const eicherAnim=eicherExtAnim||!t.v&&((t.wiperMode||0)>0&&(t.ignition!=='off'||t.acc)||t.washer>0||(t.wiperSweep||0)>.005||((t.fanSpeed||0)>0&&(t.ignition!=='off'||t.acc))||abs((t.handbrake?1:0)-(t.handbrakeAnim||0))>.002||abs((t.ignition==='starting'?1.35:t.ignition==='running'?.9:t.acc?.45:0)-(t.keyAnim||0))>.002||t.ignition==='starting')
  if(mode==='town'||tipping||lifting||eicherAnim||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||i.clutch||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||t.lever.moving||other.lever.moving||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true

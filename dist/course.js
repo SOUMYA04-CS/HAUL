@@ -1,5 +1,7 @@
 import {gearFor} from './drivetrain.js'
 import {getSuspensionFailureSeverity} from './failures.js'
+import {computeWheelTyreState} from './tyres.js'
+import {getSpec} from './specs.js'
 // SI units. Real-world inspired open corridor (NO circle loop):
 // Burdwan City (GT Market -> Curzon Gate -> Bardhaman Jn -> Rail Flyover)
 // -> Nababhat curve -> NH 19 (Durgapur Expressway East)
@@ -241,11 +243,16 @@ function airForce(t,gap,rel){
  return k*height/gamma*((height/max(.16,height-gap))**gamma-1)+5.85*rel
 }
 export function suspend(t,dt){
+ // Filter only the load fed back into tyre deformation. Instantaneous contact
+ // forces can alternate between loaded and unloaded as the rolling radius changes.
+ const tyreLoadBlend=-Math.expm1(-dt/.045) // 45 ms response, independent of tick rate
  let q=t.ride,c=cos(t.yaw),s=sin(t.yaw),arm=q.cg-1.24,v=t.v
  q.progress=-t.z+t.rear*c
- // An airborne pusher is locked to the chassis. Only the other two
- // rear axles carry load, even over rocks taller than the lift stroke.
- const raised=!v&&t.lift>0
+ // An airborne pusher is locked to the chassis. When grounded with low or zero air pressure,
+ // tyres still track the road under unsprung weight while unsupported payload redistributes to axles 3 & 4.
+ const raised=!v&&(t.lift||0)>.02
+ const eSpec=!v?getSpec(false):null
+ const liftSupportFrac=!v?(raised?0:max(0,min(1,((t.liftAir??8.5)-eSpec.liftAirSupportZeroBar)/max(.1,eSpec.liftAirSupportFullBar-eSpec.liftAirSupportZeroBar)))):1
  for(let w of q.w){
   let l=t.rear-w.z,x=t.x+w.side*1.062*c-s*l,d=-t.z+w.side*1.062*s+c*l
   let road=-1,inner=-1
@@ -254,23 +261,44 @@ export function suspend(t,dt){
    road=max(road,(q.heightAt?q.heightAt(u,-b):height(u,b))-g)
    if(w.i>=2)inner=max(inner,(q.heightAt?q.heightAt(u-c*w.side*.316,-(b-s*w.side*.316)):height(u-c*w.side*.316,b-s*w.side*.316))-g)
   }
-  w.road=max(road,inner)
+  w.roadRawOuter=road;w.roadRawInner=inner
   if(raised&&w.i===2){
+   w.road=max(road,inner)
+   w.tyreDrop=0;w.tyreStiff=1;w.normalForce=-9.81
    w.support=0
    brush(t,q,w,road,inner,dt)
    continue
   }
-  if(!v&&w.i===2)w.brushSpeed=w.brushTurn=0
-  w.support=raised&&w.i>2?w.weight*1.5:w.weight
+  const tyreSt=computeWheelTyreState(t,{i:w.i,s:w.side},w)
+  if(w.i>=2){
+   const d0=tyreSt.slots[0]?.deflection||0,d1=tyreSt.slots[1]?.deflection||0
+   w.road=max(road-d0,inner-d1)
+   const avgP=((tyreSt.slots[0]?.pressureRatio??1)+(tyreSt.slots[1]?.pressureRatio??1))*.5
+   w.tyreStiff=max(.45,min(1,.45+.55*avgP))
+  }else{
+   const d0=tyreSt.slots[0]?.deflection||0
+   w.road=road-d0
+   w.tyreStiff=max(.45,min(1,.45+.55*(tyreSt.slots[0]?.pressureRatio??1)))
+  }
+  w.tyreDrop=tyreSt.hubDrop
+  if(!v&&w.i===2){
+   w.brushSpeed=w.brushTurn=0
+   w.support=w.weight*liftSupportFrac
+  }else if(!v&&w.i>2){
+   w.support=w.weight*(1+.5*(1-liftSupportFrac))
+  }else{
+   w.support=w.weight
+  }
  }
  let h=dt*.5,energy=0
  let fComp=0,rComp=0,fDamp=0,rDamp=0,fCnt=0,rCnt=0,maxTrav=0
  for(let j=0;j<2;j++){
   let F=0,P=0,B=0
   for(let w of q.w){
-   if(!w.support){w.gap=w.rel=w.springForce=w.damperForce=w.bumpForce=0;continue}
+   if(raised&&w.i===2){w.gap=w.rel=w.springForce=w.damperForce=w.bumpForce=0;continue}
    let gap=w.y-q.y-w.a*q.p-w.b*q.r,rel=w.v-q.vy-w.a*q.vp-w.b*q.vr,mu=w.i<2?.084:.115
-   const loadScale=1+(t.payload/24000)*(w.i<2?.12:.24)
+   const rearRedist=!v&&w.i>2?(1+.5*(1-liftSupportFrac)):1
+   const loadScale=1+(t.payload/24000)*(w.i<2?.12:.24*rearRedist)
    let kSpring=(v?121:90)*loadScale,cDamp=(v?8.6:6.22)*Math.sqrt(loadScale)
    const dampFailSev=getSuspensionFailureSeverity(t,'shockAbsorberFailure',w.i,w.side)
    const sprFailSev=getSuspensionFailureSeverity(t,'springFailure',w.i,w.side)
@@ -278,16 +306,19 @@ export function suspend(t,dt){
    const sprMult=max(.22,1-sprFailSev*.75)
    const sprSagOffset=sprFailSev*(w.i<2?.038:.052)
    const effGap=gap-sprSagOffset
-   const airSupport=!v&&w.i===2?min(1,max(.25,(t.liftAir??8.5)/4)):1
-   let sF=(!v&&w.i===2?airForce(t,effGap,0)*airSupport:kSpring*effGap)*sprMult
-   let dF=(!v&&w.i===2?5.85*rel:cDamp*rel)*dampMult
+   const isLiftAxle=!v&&w.i===2
+   let sF=(isLiftAxle?airForce(t,effGap,0)*liftSupportFrac:kSpring*effGap)*sprMult
+   let dF=(isLiftAxle?(1.1+4.75*liftSupportFrac)*rel:cDamp*rel)*dampMult
    let bF=640*max(0,gap-.091)+420*min(0,gap+.127)
    let f=sF+dF+bF
-   let n=max(-9.81*(1+mu),(v?510:430)*(w.road-w.y)-3.4*w.v)
+   let n=max(-9.81*(1+mu),(v?510:430)*(w.tyreStiff??1)*(w.road-w.y)-3.4*w.v)
    w.v+=h*(n-f)/mu;w.y+=h*w.v
-   if(w.y<w.road-.045){w.y=w.road-.045;w.v=max(0,w.v)}
+   const minClear=w.road-(.045+(w.tyreDrop||0)*.15)
+   if(w.y<minClear){w.y=minClear;w.v=max(0,w.v)}
    if(j===1){
     w.gap=gap;w.rel=rel;w.springForce=sF;w.damperForce=dF;w.bumpForce=bF
+    const previousLoad=w.normalForce??0
+    w.normalForce=previousLoad+(n-previousLoad)*tyreLoadBlend
     maxTrav=max(maxTrav,abs(gap))
     if(w.i<2){fComp+=gap;fDamp+=dF;fCnt++}
     else{rComp+=gap;rDamp+=dF;rCnt++}
@@ -300,6 +331,10 @@ export function suspend(t,dt){
   mount(q,'cab',q.y+q.p*arm,q.vy+q.vp*arm,v?11.3:10.2,v?.49:.4,h)
   mount(q,'tilt',q.p,q.vp,11.2,.45,h);mount(q,'lean',q.r,q.vr,10.5,.44,h)
   mount(q,'eye',q.cab,q.vcab,13.4,.55,h)
+ }
+ if(!v){
+  t.liftContactL=!raised&&q.w[4]&&q.w[4].normalForce>-9.6
+  t.liftContactR=!raised&&q.w[5]&&q.w[5].normalForce>-9.6
  }
  t.susp={
   frontCompression:(t.staticFrontSag||0)+(fCnt?fComp/fCnt:0),

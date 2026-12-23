@@ -1,4 +1,4 @@
-import {getSpec} from './specs.js'
+import {getSpec,computeLiftAxleState} from './specs.js'
 import {updateElectrical,resolveBatteryPackState} from './electrical.js'
 import {getMaintenanceStatus} from './telemetry.js'
 import {extractFailureState,applyFailureState,isDiagnosticActive} from './failures.js'
@@ -40,6 +40,10 @@ export function extractVehicleCondition(t){
   airPrimary:clamp(finite(t.airPrimary,t.v?8.4:8.2),0,10),
   airSecondary:clamp(finite(t.airSecondary,t.v?8.4:8.2),0,10),
   liftAir:t.v?0:clamp(finite(t.liftAir,8.5),0,8.5),
+  lift:t.v?0:clamp(finite(t.lift,0),0,1),
+  liftGoal:t.v?0:(t.liftGoal?1:0),
+  liftRequested:t.v?0:(t.liftRequested?1:0),
+  liftAutoRaiseBlocked:t.v?false:!!t.liftAutoRaiseBlocked,
   tyres:(t.tyres||[]).map(row=>row.map(ty=>({punctured:!!ty.punctured,bar:clamp(finite(ty.bar,ty.cold),0,12)}))),
   operatingHours:Math.max(0,finite(t.operatingHours,0)),
   odometerKm:Math.max(0,finite(t.odometerKm,0)),
@@ -112,6 +116,10 @@ export function applyVehicleCondition(t,raw){
  if(typeof raw.airPrimary==='number'&&Number.isFinite(raw.airPrimary))t.airPrimary=clamp(raw.airPrimary,0,10)
  if(typeof raw.airSecondary==='number'&&Number.isFinite(raw.airSecondary))t.airSecondary=clamp(raw.airSecondary,0,10)
  if(!t.v&&typeof raw.liftAir==='number'&&Number.isFinite(raw.liftAir))t.liftAir=clamp(raw.liftAir,0,8.5)
+ if(!t.v&&typeof raw.lift==='number'&&Number.isFinite(raw.lift))t.lift=clamp(raw.lift,0,1)
+ if(!t.v&&typeof raw.liftGoal==='number'&&Number.isFinite(raw.liftGoal))t.liftGoal=raw.liftGoal?1:0
+ if(!t.v&&typeof raw.liftRequested==='number'&&Number.isFinite(raw.liftRequested))t.liftRequested=raw.liftRequested?1:0
+ if(!t.v&&typeof raw.liftAutoRaiseBlocked==='boolean')t.liftAutoRaiseBlocked=raw.liftAutoRaiseBlocked
  if(Array.isArray(raw.tyres)&&Array.isArray(t.tyres)){
   for(let i=0;i<Math.min(raw.tyres.length,t.tyres.length);i++){
    const srcRow=raw.tyres[i],dstRow=t.tyres[i]
@@ -146,7 +154,13 @@ export function applyVehicleCondition(t,raw){
  t.air=Math.min(ap,as);t.airLow=t.lowAirWarning=t.air<spec.lowAirBar
  t.emergencySpringBrake=t.air<spec.springEngageBar
  t.springBrake=!!t.handbrake||t.emergencySpringBrake
- t.liftAirLow=!t.v&&(t.liftAir??8.5)<2.5
+ t.liftAirLow=!t.v&&(t.liftAir??8.5)<(spec.liftAirLowBar??2.5)
+ t.liftDropActive=!t.v&&(t.liftAir??8.5)<(spec.liftAirHoldDropBar??3.4)
+ t.liftPassiveLowering=false
+ const ls=computeLiftAxleState(t,t.axleLoads)
+ t.axleLoads=ls.axleLoads;t.liftGrounded=ls.grounded;t.liftContactL=ls.contactL;t.liftContactR=ls.contactR
+ t.liftSupportFrac=ls.supportFrac;t.liftSupportedLoadKg=ls.supportedLoadKg;t.liftContactLoadKg=ls.contactLoadKg
+ t.liftRollingForce=ls.rollingForce;t.liftRefRollingForce=ls.refRollingForce;t.liftBellowsInflation=ls.bellowsInflation
  t.coolantLow=(t.coolant??coolCap)/coolCap<spec.coolantLowFrac
  t.oilLevelLow=(t.oil??oilCap)/oilCap<spec.oilLowFrac
  updateElectrical(t,0)

@@ -1,6 +1,6 @@
 import {initBrakes} from './brakes.js'
 import {initElectrical,updateElectrical,chargeBatteriesState,coolStarterState,serviceElectricalState,setBatteryTimeScale} from './electrical.js'
-import {getSpec} from './specs.js'
+import {getSpec,computeLiftAxleState} from './specs.js'
 import {initFailures,isFailureActive,getFailureSeverity,getActiveFailures,repairAllFailures} from './failures.js'
 
 // Gameplay estimates, not tyre inflation guidance. Rows run front to back.
@@ -43,7 +43,15 @@ export function fuelRate(t,speed,acceleration){
  const drag=.78+.22*(speed/16.67)**2
  const effort=Math.max(0,acceleration*t.dir)+9.81*t.grade*t.dir
  const factor=drag*(.63+.37*load)+load*effort*.74+Math.max(0,rev-.77)*.8
- return Math.max(idle,speed/(1000*t.kmpl)*Math.max(.25,factor))
+ let rate=speed/(1000*t.kmpl)*Math.max(.25,factor)
+ // Integrate actual grounded lift-axle rolling power relative to 5-axle baseline (no double-counting)
+ if(!t.v&&Math.abs(speed)>.05){
+  const spec=getSpec(false)
+  const ls=computeLiftAxleState(t)
+  const deltaPowerKw=((ls.rollingForce-ls.refRollingForce)*Math.abs(speed))/1000
+  rate=Math.max(0,rate+deltaPowerKw*((spec.liftFuelLPerKwh??.27)/3600))
+ }
+ return Math.max(idle,rate)
 }
 
 export function updateInstruments(t,dt,speed,ax){
@@ -165,7 +173,7 @@ export function updateInstruments(t,dt,speed,ax){
  if(t.sensorTime<.25)return
  const step=t.sensorTime;t.sensorTime=0
  for(const [i,row] of t.tyres.entries()){
-  const contact=i===2&&!t.v&&t.lift>0?0:1
+  const contact=i===2&&!t.v&&t.lift>.02?0:1
   for(const [j,tyre] of row.entries()){
    if(tyre.punctured){
     // Raised axle is unloaded off the road: only a slow static leak, no rapid road-contact blowout drain.
@@ -287,6 +295,7 @@ export function getMaintenanceStatus(t){
  if(isFailureActive(t,'springFailure'))warnings.push('Spring failure')
  if(isFailureActive(t,'liftAxleAirLeak'))warnings.push('Lift-axle air leak')
  if(!t.v&&(t.liftAirLow||(t.liftAir??8.5)<2.5))warnings.push('Low suspension air pressure')
+ if(!t.v&&(t.lift||0)<=.02&&(t.liftAir??8.5)<(spec.liftAirSupportZeroBar??1.5))warnings.push('Lift axle unsupported')
  if(hasPuncture||isFailureActive(t,'tyrePuncture')||tyrePct<25)warnings.push('Tyre service')
  if(brakePct<25||(t.airLeak||0)>0)warnings.push('Brake service')
  if(enginePct<65)warnings.push('Engine wear')
@@ -309,7 +318,7 @@ export function serviceTruck(t){
  t.clutchWear=0;t.clutchTemp=ambient;t.gearboxWear=0;t.engineWear=0;t.airLeak=0
  t.airPrimary=t.airSecondary=t.air=t.v?8.4:8.2;t.airLow=t.lowAirWarning=false
  t.airPrimaryLow=t.airSecondaryLow=t.emergencySpringBrake=false
- if(!t.v){t.liftAir=8.5;t.liftAirLow=false}
+ if(!t.v){t.liftAir=8.5;t.liftAirLow=false;t.liftDropActive=false;t.liftPassiveLowering=false;t.liftAutoRaiseBlocked=false}
  refillCoolant(t)
  t.temp=Math.min(t.temp,86);t.overheating=false;t.criticalOverheat=false;t.thermalDerate=1
  replaceEngineOil(t)

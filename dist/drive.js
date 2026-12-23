@@ -4,6 +4,7 @@ import {settleGrip} from './grip.js'
 import {gearFor,isClutchDisengaged} from './drivetrain.js'
 import {canCrankStarter} from './electrical.js'
 import {isFailureActive} from './failures.js'
+import {computeTruckTyreStates,applyTruckTyreDeformation} from './tyres.js'
 import {exitPose,exitLength,guide,onApron,onLinkRoad,linkHeight,inDepot} from './garage.js'
 import {pathAt,total,highwayStart,locate,bridge,places,zones,ride,linkRide} from './course.js'
 import {T,pi} from './parts.js'
@@ -148,8 +149,9 @@ export function place(t){
   f.rotation.x+=q.p;f.rotation.z+=q.r
   c.position.y+=q.cab-q.y-(q.cg-1.24)*q.p;c.rotation.x+=q.tilt-q.p;c.rotation.z+=q.lean-q.r
  }
+ computeTruckTyreStates(t)
  for(let [i,w] of t.wheels.entries()){
-  if(!t.v&&w.i===2&&t.lift>0){
+  if(!t.v&&w.i===2&&t.lift>.02){
    w.guard.position.y=.018*t.lift;w.pivot.rotation.z=0
    w.pivot.position.y=t.R+t.lift*t.liftMax
    if(w.beam){w.beam.position.y=w.pivot.position.y;w.beam.rotation.z=0}
@@ -157,14 +159,18 @@ export function place(t){
   }
   const isInner=(t.ay>0&&w.s>0)||(t.ay<0&&w.s<0)
   const liftOff=!t.rolled&&isInner?(t.innerLift||0):0
-  w.guard.position.y=q?q.w[i].y-min(t.v?.024:.052,max(-.105,q.w[i].y-q.y-q.w[i].a*q.p-q.w[i].b*q.r)):0
-  w.pivot.position.y=t.R+(q?q.w[i].y:0)+liftOff
-  w.pivot.rotation.z=q?atan((q.w[i|1].y-q.w[i&~1].y)/2.124):0
+  const drop=liftOff>0?0:(w.tyreDrop||0)
+  const pairL=t.wheels[i&~1],pairR=t.wheels[i|1]
+  const dL=pairL?.tyreDrop||0,dR=pairR?.tyreDrop||0
+  w.guard.position.y=q?q.w[i].y-min(t.v?.024:.052,max(-.105,q.w[i].y-q.y-q.w[i].a*q.p-q.w[i].b*q.r)):-drop*.65
+  w.pivot.position.y=t.R+(q?q.w[i].y:-drop)+liftOff
+  w.pivot.rotation.z=q?atan((q.w[i|1].y-q.w[i&~1].y)/2.124):(pairL&&pairR?atan((dL-dR)/2.124):0)
   if(w.beam){
-   w.beam.position.y=t.R+(q?(q.w[i].y+q.w[i+1].y)*.5:0)
+   w.beam.position.y=t.R+(q?(q.w[i].y+q.w[i+1].y)*.5:-(dL+dR)*.5)
    w.beam.rotation.z=w.pivot.rotation.z
   }
  }
+ applyTruckTyreDeformation(t)
  // Resolve the air spring endpoints after posing the beam.
  t.updateLiftAxle?.()
  for(let obj of t.origin.children)if(obj.userData.floor)obj.visible=mode==='flat'

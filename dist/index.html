@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>HAUL — Burdwan Drive</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 32'%3E%3Cpath fill='%23f25821' d='M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z'/%3E%3C/svg%3E"><link rel="stylesheet" href="pad.css?v=13"><link rel="preload" href="./fmx-full.glb.gz?v=3" as="fetch" crossorigin></head>
+<title>HAUL — Burdwan Drive</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 32'%3E%3Cpath fill='%23f25821' d='M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z'/%3E%3C/svg%3E"><link rel="stylesheet" href="pad.css?v=14"><link rel="preload" href="./fmx-full.glb.gz?v=3" as="fetch" crossorigin></head>
 <body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol viewBox="0 0 24 24" id="cam"><path d="M4 6.5h3L9 4h6l2 2.5h3q2 0 2 2V18q0 2-2 2H4q-2 0-2-2V8.5q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
@@ -73,7 +73,7 @@
 <button id="changeOilBtn">Change oil</button><button id="serviceBtn">Service</button>
 <button id="exhBrakeBtn" title="Exhaust brake (\)">Exh Brk: OFF</button><button id="diffLockBtn" title="Differential lock (;)">Diff Lock: OFF</button>
 <button id="manClutchBtn" title="Manual clutch (', hold Shift)">Clutch: AUTO</button><button id="punctureBtn" title="Simulate flat tyre">Puncture</button>
-<button id="airLeakBtn" style="grid-column:span 2" title="Simulate air-line leak">Air leak: OFF</button>
+<button id="airLeakBtn" title="Simulate brake air-line leak">Brake air leak: OFF</button><button id="suspLeakBtn" title="Simulate Eicher lift-axle suspension air leak">Suspension leak: OFF</button>
 </div>
 <div class="statusData" style="margin-bottom:4px"><div>Boost<b id="boostVal">0.0 bar</b></div><div>Brake<b id="brkTempVal">32 °C</b></div><div>Clutch T<b id="cltTempVal">32 °C</b></div></div>
 <div class="statusData" style="margin-bottom:6px"><div>Air comp<b id="compVal">OK</b></div><div>Roll risk<b id="rollVal">0%</b></div><div>Clutch<b id="clutchVal">0%</b></div></div>
@@ -140,7 +140,9 @@
 <div id="history"></div>
 </aside>
 <dialog id="guide">
-<div class="heading">Driving controls<button class="close" aria-label="Close controls"><svg><use href="#cross"/></svg></button></div>
+<div class="heading">Controls &amp; settings<button class="close" aria-label="Close controls and settings"><svg><use href="#cross"/></svg></button></div>
+<div class="modes guideTabs" role="tablist" aria-label="Controls and settings sections"><button id="tabControls" type="button" role="tab" aria-selected="true" class="active">Controls</button><button id="tabFailures" type="button" role="tab" aria-selected="false">Mechanical failures</button></div>
+<div id="guideControls">
 <dl><dt>Instruments / Eicher cargo</dt><dd>I</dd><dt>Start engine</dt><dd>E</dd><dt>Demo / stop</dt><dd>P</dd><dt>Change environment</dt><dd>T</dd><dt>Hide / show interface</dt><dd>H</dd><dt>Map overview</dt><dd>G</dd><dt>Shift down / up</dt><dd>J / K</dd><dt>Neutral gear</dt><dd>N</dd><dt>Tipper (Volvo) / Lift axle (Eicher)</dt><dd>U</dd><dt>Accelerate</dt><dd>W / ↑</dd><dt>Service brake</dt><dd>S / ↓ / Space</dd><dt>Steer</dt><dd>A D / ← →</dd><dt>Reverse / drive at rest</dt><dd>Q</dd><dt>Switch truck</dt><dd>1 / 2</dd><dt>Change camera</dt><dd>C</dd><dt>Look around / zoom</dt><dd>Drag / scroll</dd><dt>Reset both trucks</dt><dd>R</dd><dt>Inspect front bumper</dt><dd>F</dd><dt>Headlights</dt><dd>L</dd><dt>Left / right indicator</dt><dd>Z / V</dd><dt>Hazard lights</dt><dd>X</dd><dt>Eicher ignition key</dt><dd>]</dd><dt>Eicher handbrake</dt><dd>Y</dd><dt>Eicher wipers / washer</dt><dd>, / .</dd><dt>Eicher cabin fan / light</dt><dd>[ / O</dd><dt>Drive tests</dt><dd>B</dd><dt>Engine sound</dt><dd>M</dd></dl>
 <p>Burdwan starts at the garage outside town. Follow the rough link road (potholes, boulders, washboard and humps) to the market on GT Road. Press Start engine, then hold Drive or W to pull out. Steer through the bends yourself. Use − and + to shift, or press N for neutral (coasting). Shifting up from neutral while rolling matches your speed automatically. The orange rev bar means you are near the top of the gear. Stop before selecting reverse. Reset returns to the garage. Stay on the left. Choose a location to jump there. The separate demo follows the loop or approaches the station from its forecourt. Steering or pressing a pedal takes over.</p>
 <p>On Rough road, choose a speed for a repeatable 120 m automatic run. The graph tracks the cab height. Readings show the greatest spring travel, vertical cab movement and cab lean from level. Change trucks to compare runs. Brake and turn tests use the white pad.</p>
@@ -148,7 +150,9 @@
 <p>Orbit follows the active truck. Tap the truck again to inspect it. Drag in the cockpit to look around. In Burdwan, the map moves onto the dashboard tablet. Tap the tablet or press G to switch between nearby roads and the full route. Brake test gives you a side view in Orbit. Select Cockpit first to feel the stop from the driver’s seat.</p>
 <p>Understeer means the front is sliding wide. Oversteer means the rear is swinging out. Brake before turning and use smaller steering inputs at high speed. Both trucks have manual gears with an automatic clutch. The turn test starts you in a suitable gear on the white pad.</p><p>Estimated dynamics for a 30.2 t Eicher and 23.8 t Volvo on a dry level surface. Distances start at brake input. Peak dip is the maximum cab pitch relative to level. These are simulation results.</p>
 <p>FMX cab and chassis adapted from <a href="https://sketchfab.com/3d-models/volvo-fmx-3bce8f6c34c44b5ba06ebbc8c3880a0e" target="_blank" rel="noopener">volvo fmx</a> by <a href="https://sketchfab.com/socolouy" target="_blank" rel="noopener">yarifmx</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Full geometry resized, recoloured and rigged for HAUL.</p>
+</div>
+<div id="guideFailures" hidden></div>
 </dialog>
 <div id="loading">Preparing trucks…</div>
 <script>function fail(msg){let el=document.getElementById('loading');el.hidden=false;el.textContent='Unable to load the test pad. '+msg}window.onerror=(msg,url,n)=>fail(msg+' ('+n+')');window.onunhandledrejection=e=>fail(e.reason?.message||'Reload to try again.')</script>
-<script type="module" src="./main.js?v=22"></script></body></html>
+<script type="module" src="./main.js?v=24"></script></body></html>

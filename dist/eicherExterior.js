@@ -6,6 +6,7 @@
 // - Chassis air/brake/ABS wiring harness
 // - Dynamic dust/mud spray particles & tyre dirt accumulation
 import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,bake,canvas,black,rubber,iron,plastic,deep,rim,chrome,steel,orange,red} from './parts.js'
+import {buildDustAndDirt,applyTyreDirt} from './dust.js'
 
 const {abs,sin,cos,min,max,clamp= (x,a,b)=>min(b,max(a,x))}=Math
 const engBlock=mat(0x2d3339,.62,.42)
@@ -18,8 +19,6 @@ const airRed=mat(0xb82025,.48,.08)
 const airYellow=mat(0xd9a718,.48,.08)
 const coolantMat=mat(0x252b31,.65,.1)
 const exhaustMat=mat(0x52453c,.72,.35)
-const mudColor=new T.Color(0x6e5438)
-const dustMatBase=mat(0x9c8264,.95,0,{transparent:true,opacity:0,depthWrite:false})
 
 // 1. Detailed inline-6 diesel engine, turbocharger, radiator & gearbox under tiltable cab
 export function buildEicherEngine(t,body){
@@ -286,41 +285,8 @@ export function buildChassisWiring(t,p){
  }
 }
 
-// 6. Dynamic dust/mud spray particle pool & tyre dirt overlay
-export function buildDustAndDirt(t,scene){
- t.dirt=t.dirt||0
- const pool=[]
- const geo=new T.IcosahedronGeometry(.14,0)
- for(let i=0;i<28;i++){
-  const m=dustMatBase.clone()
-  const p=mesh(scene,geo,m,0,-10,0)
-  p.visible=false
-  pool.push({mesh:p,mat:m,life:0,maxLife:1,vx:0,vy:0,vz:0,scale:.5})
- }
- t.dustPool=pool
- t.dustCursor=0
- // Track dirtable materials on Eicher tyres & lower skirt
- t.dirtMats=[]
-}
-
-export function applyTyreDirt(t){
- // Lazy-collect tire/lower-body materials to tint smoothly with dust/mud
- if(!t.dirtMats.length){
-  t.root.traverse(o=>{
-   if(!o.isMesh||!o.material||o.material.transparent||o.material.isMeshBasicMaterial)return
-   const c=o.material.color
-   if(!c)return
-   // Only tint rubber/tread/mudflap-like dark materials once cloned per truck
-   if(o.userData?.dirtable){
-    t.dirtMats.push({mat:o.material,base:c.clone()})
-   }
-  })
- }
- const d=max(0,min(1,t.dirt||0))
- for(const item of t.dirtMats){
-  item.mat.color.copy(item.base).lerp(mudColor,d*.52)
- }
-}
+// 6. Re-export shared surface-dependent dust & tyre dirt helpers for backwards compatibility
+export {buildDustAndDirt,applyTyreDirt}
 
 // Shared animation update called from simulate() / pose()
 const _tmpA=new T.Vector3(),_tmpB=new T.Vector3(),_up=new T.Vector3(0,1,0)
@@ -437,38 +403,4 @@ export function updateEicherExterior(t,dt,mode='town'){
   t.cargoRearPivots.R.rotation.y=t.cargoRear*2.15
  }
 
- // 7. Dynamic dust particles & tyre dirt accumulation
- const dirtySurface=mode!=='flat'
- const spdAbs=abs(t.speed||0)
- if(dirtySurface&&spdAbs>.5){
-  const dirtRate=mode==='lane'?.00035:.00014
-  t.dirt=min(1,(t.dirt||0)+spdAbs*dt*dirtRate)
-  // Spawn dust puffs behind rear dual tyres
-  if(t.dustPool&&Math.random()<min(.85,spdAbs*.06)){
-   const p=t.dustPool[t.dustCursor++%t.dustPool.length]
-   const side=Math.random()<.5?-1:1
-   const wp=V(side*.96,.24,t.axes[t.axes.length-1]-t.rear+.55).applyMatrix4(t.root.matrix)
-   p.mesh.position.copy(wp)
-   p.mesh.visible=true
-   p.life=0;p.maxLife=.7+Math.random()*.55
-   p.vx=(Math.random()-.5)*.9
-   p.vy=.55+Math.random()*.85
-   p.vz=(Math.random()-.5)*.9
-   p.scale=.7+Math.random()*.7+min(1.4,spdAbs*.06)
-  }
- }
- if(t.dustPool){
-  for(const p of t.dustPool){
-   if(!p.mesh.visible)continue
-   p.life+=dt
-   if(p.life>=p.maxLife){p.mesh.visible=false;continue}
-   const f=p.life/p.maxLife
-   p.mesh.position.x+=p.vx*dt
-   p.mesh.position.y+=p.vy*dt
-   p.mesh.position.z+=p.vz*dt
-   p.mesh.scale.setScalar(p.scale*(.6+f*1.8))
-   p.mat.opacity=(1-f)*.36*min(1,max(.25,spdAbs/10))
-  }
- }
- if(t.dirtMats?.length)applyTyreDirt(t)
 }

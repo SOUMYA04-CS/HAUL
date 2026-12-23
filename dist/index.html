@@ -74,6 +74,7 @@
 <button id="exhBrakeBtn" title="Exhaust brake (\)">Exh Brk: OFF</button><button id="diffLockBtn" title="Differential lock (;)">Diff Lock: OFF</button>
 <button id="manClutchBtn" title="Manual clutch (', hold Shift)">Clutch: AUTO</button><button id="punctureBtn" title="Simulate flat tyre">Puncture</button>
 <button id="airLeakBtn" title="Simulate brake air-line leak">Brake air leak: OFF</button><button id="suspLeakBtn" title="Simulate Eicher lift-axle suspension air leak">Suspension leak: OFF</button>
+<button id="coolLeakBtn" title="Simulate coolant leak">Coolant leak: OFF</button><button id="oilLeakBtn" title="Simulate engine oil leak">Oil leak: OFF</button>
 </div>
 <div class="statusData" style="margin-bottom:4px"><div>Boost<b id="boostVal">0.0 bar</b></div><div>Brake<b id="brkTempVal">32 °C</b></div><div>Clutch T<b id="cltTempVal">32 °C</b></div></div>
 <div class="statusData" style="margin-bottom:6px"><div>Air comp<b id="compVal">OK</b></div><div>Roll risk<b id="rollVal">0%</b></div><div>Clutch<b id="clutchVal">0%</b></div></div>
@@ -155,4 +156,4 @@
 </dialog>
 <div id="loading">Preparing trucks…</div>
 <script>function fail(msg){let el=document.getElementById('loading');el.hidden=false;el.textContent='Unable to load the test pad. '+msg}window.onerror=(msg,url,n)=>fail(msg+' ('+n+')');window.onunhandledrejection=e=>fail(e.reason?.message||'Reload to try again.')</script>
-<script type="module" src="./main.js?v=24"></script></body></html>
+<script type="module" src="./main.js?v=25"></script></body></html>

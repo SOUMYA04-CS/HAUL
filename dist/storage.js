@@ -2,6 +2,7 @@ import {getSpec,computeLiftAxleState} from './specs.js'
 import {updateElectrical,resolveBatteryPackState} from './electrical.js'
 import {getMaintenanceStatus} from './telemetry.js'
 import {extractFailureState,applyFailureState,isDiagnosticActive} from './failures.js'
+import {extractFluidContamination,applyFluidContamination,snapCoolantReservoir} from './fluids.js'
 
 export const CONDITION_SAVE_VERSION=3
 const SUPPORTED_SAVE_VERSIONS=new Set([1,2,3])
@@ -51,6 +52,7 @@ export function extractVehicleCondition(t){
   hoursSinceService:Math.max(0,finite(t.hoursSinceService,0)),
   kmSinceOilService:Math.max(0,finite(t.kmSinceOilService,0)),
   hoursSinceOilService:Math.max(0,finite(t.hoursSinceOilService,0)),
+  fluidStains:extractFluidContamination(t),
   failures:extractFailureState(t)
  }
 }
@@ -163,6 +165,8 @@ export function applyVehicleCondition(t,raw){
  t.liftRollingForce=ls.rollingForce;t.liftRefRollingForce=ls.refRollingForce;t.liftBellowsInflation=ls.bellowsInflation
  t.coolantLow=(t.coolant??coolCap)/coolCap<spec.coolantLowFrac
  t.oilLevelLow=(t.oil??oilCap)/oilCap<spec.oilLowFrac
+ applyFluidContamination(t,raw.fluidStains)
+ snapCoolantReservoir(t)
  updateElectrical(t,0)
  t.maintenanceStatus=getMaintenanceStatus(t).status
  return true

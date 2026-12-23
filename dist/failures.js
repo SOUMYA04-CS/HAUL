@@ -1,6 +1,7 @@
 // Lightweight, extensible mechanical failure manager (Phase 4, Checkpoints A & B).
 // Probability settings are configuration-only in Phase 4 (random scheduling starts in Phase 5).
 import {extractVehicleCondition,applyVehicleCondition} from './storage.js'
+import {clearFluidParticles,snapCoolantReservoir} from './fluids.js'
 
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
 const finite=(v,fallback)=>typeof v==='number'&&Number.isFinite(v)?v:fallback
@@ -310,6 +311,7 @@ export function restoreDiagnosticSnapshot(t,{restoreRuntime=true,clearMode=true}
   }
  }
  applyVehicleCondition(t,cond)
+ clearFluidParticles(t);snapCoolantReservoir(t)
  return true
 }
 

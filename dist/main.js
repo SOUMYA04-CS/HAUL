@@ -2,6 +2,7 @@ import {fuelText,temperature,refuelTruck,chargeBatteries,refillCoolant,replaceEn
 import {extractVehicleCondition,applyVehicleCondition,loadVehicleCondition,createConditionSaver} from './storage.js'
 import {mountFailureSettings} from './failure-settings.js'
 import {activateFailure,repairFailure,isFailureActive} from './failures.js'
+import {buildFluidVisuals,updateFluidVisuals,startTruckWash,clearFluidParticles} from './fluids.js'
 import {advanceTipper,resetTipper,maxTip} from './tipper.js'
 import {createMirrorRenderer} from './mirrors.js'
 import {createSkids} from './skid.js'
@@ -20,7 +21,8 @@ import {bumper,exterior} from './cab.js'
 import {chassis,cargo} from './chassis.js'
 import {interior} from './interior.js'
 import {updateEicherInterior,applyEicherMirrors} from './eicherInterior.js'
-import {buildDustAndDirt,updateEicherExterior,applyTyreDirt} from './eicherExterior.js'
+import {updateEicherExterior} from './eicherExterior.js'
+import {buildDustAndDirt,updateDustAndDirt,clearDustParticles,applyTyreDirt} from './dust.js'
 import {model,reset,resetVehicle,advance,clamp,start,overlaps,wheelPose,setLoad,toggleLiftAxle,axleOverloaded} from './physics.js'
 import {ground,stage} from './render.js'
 const $=id=>document.getElementById(id),canvas=$('road'),pad=$('floor'),scene=new T.Scene()
@@ -49,13 +51,14 @@ let cab=t.inside
 if(!v){
  const tiltPivot=t.cabTiltPivot=group(joint,0,-.12,-.86)
  cab=t.inside=group(tiltPivot,0,-1.26,-.38)
- buildDustAndDirt(t,scene)
 }else{
  cab=t.inside=group(joint,0,-1.38,-1.24)
 }
+buildDustAndDirt(t,scene)
 let skin=t.skin=group(cab)
 if(t.fmx)attachFMX(t,base,skin)
 else {exterior(t,skin);bake(skin)}
+buildFluidVisuals(t,body,scene)
 interior(t,cab)
 navigation.mount(t,cab)
 return t}
@@ -220,7 +223,8 @@ function resetPose(t,keepSetup=false,resetMode='ordinary'){
  if(t.updateTipper)resetTipper(t)
  t.lever.reset();for(let m of t.mirrors)m.tex.visible=false
  applyEicherMirrors(t);updateEicherInterior(t,1,performance.now())
- updateEicherExterior(t,1,mode);if(!t.v&&t.dirtMats?.length)applyTyreDirt(t)
+ updateEicherExterior(t,1,mode);clearDustParticles(t);applyTyreDirt(t)
+ clearFluidParticles(t);updateFluidVisuals(t,0,mode)
  for(let w of t.wheels){w.phase=0;w.heading=0}
  pose(t)
 }
@@ -385,7 +389,12 @@ if($('changeOilBtn'))$('changeOilBtn').onclick=()=>{
 }
 if($('serviceBtn'))$('serviceBtn').onclick=()=>{
  if(abs(truck.speed)>.1){notice('Stop before servicing');return}
- serviceTruck(truck);conditionSaver.flush(truck);notice('Full service complete: fluids, tyres, brakes & electrics');dirty=true;hud()
+ serviceTruck(truck)
+ applyTyreDirt(truck)
+ updateFluidVisuals(truck,0,mode,camera?Math.hypot(camera.position.x-(truck.x||0),camera.position.z-(truck.z||0)):0)
+ conditionSaver.flush(truck)
+ notice('Full service complete: fluids, tyres, brakes & electrics')
+ dirty=true;hud()
 }
 function toggleExhaustBrake(t){t.exhaustBrake=!t.exhaustBrake;notice(t.exhaustBrake?'Exhaust brake ON':'Exhaust brake OFF')}
 function toggleDiffLock(t){t.diffLock=!t.diffLock;notice(t.diffLock?'Differential lock ON':'Differential lock OFF')}
@@ -417,6 +426,30 @@ if($('suspLeakBtn'))$('suspLeakBtn').onclick=()=>{
   activateFailure(truck,'liftAxleAirLeak',{force:true})
   conditionSaver.flush(truck)
   notice('Suspension air leak')
+ }
+ dirty=true;hud()
+}
+if($('coolLeakBtn'))$('coolLeakBtn').onclick=()=>{
+ if(isFailureActive(truck,'coolantLeak')){
+  repairFailure(truck,'coolantLeak')
+  conditionSaver.flush(truck)
+  notice('Coolant leak repaired')
+ }else{
+  activateFailure(truck,'coolantLeak',{force:true})
+  conditionSaver.flush(truck)
+  notice('Coolant leak active')
+ }
+ dirty=true;hud()
+}
+if($('fuelLeakBtn'))$('fuelLeakBtn').onclick=()=>{
+ if(isFailureActive(truck,'fuelLeak')){
+  repairFailure(truck,'fuelLeak')
+  conditionSaver.flush(truck)
+  notice('Fuel tank leak repaired')
+ }else{
+  activateFailure(truck,'fuelLeak',{force:true})
+  conditionSaver.flush(truck)
+  notice('Fuel tank leak active')
  }
  dirty=true;hud()
 }
@@ -712,7 +745,7 @@ if(extBtn&&extPanel){
  }
  $('extWash').onclick=()=>{
   if(truck.v)return
-  truck.dirt=0;applyTyreDirt(truck);notice('Truck washed clean');dirty=true;hud()
+  startTruckWash(truck,2.0);notice('Washing truck…');dirty=true;hud()
  }
  $('extWinL').oninput=e=>{if(!truck.v){truck.winGoalL=+e.target.value;dirty=true}}
  $('extWinR').oninput=e=>{if(!truck.v){truck.winGoalR=+e.target.value;dirty=true}}
@@ -903,6 +936,16 @@ $('direction').textContent=t.dir<0?'M1':'R'
    $('suspLeakBtn').textContent='Suspension leak: '+(sLeak?'ON':'OFF')
    $('suspLeakBtn').classList.toggle('on',sLeak)
   }
+  if($('coolLeakBtn')){
+   const cLeak=isFailureActive(t,'coolantLeak')
+   $('coolLeakBtn').textContent='Coolant leak: '+(cLeak?'ON':'OFF')
+   $('coolLeakBtn').classList.toggle('on',cLeak)
+  }
+  if($('fuelLeakBtn')){
+   const fLeak=isFailureActive(t,'fuelLeak')
+   $('fuelLeakBtn').textContent='Fuel leak: '+(fLeak?'ON':'OFF')
+   $('fuelLeakBtn').classList.toggle('on',fLeak)
+  }
   if($('boostVal'))$('boostVal').textContent=(t.boost||0).toFixed(1)+' bar'
   if($('brkTempVal')){
    $('brkTempVal').textContent=Math.round(t.brakeTemp??32)+' °C'
@@ -966,7 +1009,14 @@ const hadFuel=t.fuel>0,wasStalled=!!t.stalled,wasRolled=!!t.rolled,wasSpring=!!(
 const wasSuspLeak=!t.v&&isFailureActive(t,'liftAxleAirLeak'),wasPassiveLower=!!t.liftPassiveLowering
 const wasUnsupported=!t.v&&(t.lift||0)<=.02&&(t.liftAir??8.5)<1.5
 const wasLowAirLock=!t.v&&t.payload>=t.liftThreshold&&(t.liftAir??8.5)<1.5
+const wasWashing=(t.fluidState?.washRemaining||0)>0
 advance(t,control,dt)
+if(wasWashing&&!(t.fluidState?.washRemaining>0)){
+ applyTyreDirt(t)
+ conditionSaver.flush(t)
+ notice('Truck washed clean')
+ dirty=true
+}
 const isSuspLeak=!t.v&&isFailureActive(t,'liftAxleAirLeak')
 const isUnsupported=!t.v&&(t.lift||0)<=.02&&(t.liftAir??8.5)<1.5
 const isLowAirLock=!t.v&&t.payload>=t.liftThreshold&&(t.liftAir??8.5)<1.5
@@ -993,7 +1043,9 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt)
   u.lever.update(dt)
   updateEicherInterior(u,dt,performance.now())
   place(u)
-  updateEicherExterior(u,dt,mode)
+  if(!u.v)updateEicherExterior(u,dt,mode)
+  updateDustAndDirt(u,dt,mode)
+  updateFluidVisuals(u,dt,mode,camera?Math.hypot(camera.position.x-(u.x||0),camera.position.z-(u.z||0)):0)
   if(u.updateTipper){
    if(u===t&&u.tipGoal>.01&&abs(u.speed)*3.6>12){u.tipGoal=0;notice('Lowering tipper for travel')}
    advanceTipper(u,dt)
@@ -1017,9 +1069,11 @@ function loop(now){
  for(let u of trucks)if(syncLights(u,now))dirty=true
  const tipping=trucks.some(u=>u.updateTipper&&(u.tipGoal!==u.tip||u.gateMoving))
  const lifting=trucks.some(u=>u.updateLiftAxle&&(abs((u.liftGoal||0)-(u.lift||0))>1e-4||!!u.liftPassiveLowering))
- const eicherExtAnim=!t.v&&(abs((t.cabTiltGoal||0)-(t.cabTilt||0))>.002||abs((t.doorGoalL||0)-(t.doorL||0))>.002||abs((t.doorGoalR||0)-(t.doorR||0))>.002||abs((t.winGoalL||0)-(t.winL||0))>.002||abs((t.winGoalR||0)-(t.winR||0))>.002||abs((t.cargoSideGoalL||0)-(t.cargoSideL||0))>.002||abs((t.cargoSideGoalR||0)-(t.cargoSideR||0))>.002||abs((t.cargoRearGoal||0)-(t.cargoRear||0))>.002||((t.cabTilt||0)>.05&&t.ignition==='running')||t.dustPool?.some(p=>p.mesh.visible))
+ const fluidAnim=trucks.some(u=>!!u.fluidState?.activeVisuals)
+ const dustAnim=trucks.some(u=>(u.dustState?.activeCount||0)>0)
+ const eicherExtAnim=!t.v&&(abs((t.cabTiltGoal||0)-(t.cabTilt||0))>.002||abs((t.doorGoalL||0)-(t.doorL||0))>.002||abs((t.doorGoalR||0)-(t.doorR||0))>.002||abs((t.winGoalL||0)-(t.winL||0))>.002||abs((t.winGoalR||0)-(t.winR||0))>.002||abs((t.cargoSideGoalL||0)-(t.cargoSideL||0))>.002||abs((t.cargoSideGoalR||0)-(t.cargoSideR||0))>.002||abs((t.cargoRearGoal||0)-(t.cargoRear||0))>.002||((t.cabTilt||0)>.05&&t.ignition==='running'))
  const eicherAnim=eicherExtAnim||!t.v&&((t.wiperMode||0)>0&&(t.ignition!=='off'||t.acc)||t.washer>0||(t.wiperSweep||0)>.005||((t.fanSpeed||0)>0&&(t.ignition!=='off'||t.acc))||abs((t.handbrake?1:0)-(t.handbrakeAnim||0))>.002||abs((t.ignition==='starting'?1.35:t.ignition==='running'?.9:t.acc?.45:0)-(t.keyAnim||0))>.002||t.ignition==='starting')
- if(mode==='town'||tipping||lifting||eicherAnim||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||i.clutch||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||t.lever.moving||other.lever.moving||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true
+ if(mode==='town'||tipping||lifting||fluidAnim||dustAnim||eicherAnim||t.ride?.activity>.0001||t.speed||t.run||i.gas||i.brake||i.steer||i.clutch||abs(t.steer)>.001||abs(t.curve)>.00001||abs(t.angle)>.00001||t.shift>0||t.lever.moving||other.lever.moving||abs(t.dip)+abs(t.dipVel)+abs(t.roll)+abs(t.heaveVel)+abs(other.dipVel)>.0001||t.brake>.001||t.pedal>.001||abs(t.rpm-(t.v?585:695))>1)dirty=true
 // Simulate idle on quiet pads without forcing continuous 3D redraws.
 accum+=delta
 const old=!dirty&&idleReadout(t)

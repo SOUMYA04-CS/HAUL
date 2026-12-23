@@ -1,5 +1,6 @@
 import {gateRake,gateLength,resetTipper} from './tipper.js'
 import {tyreIndexForSlot,RIM_BEAD_RADIUS} from './tyres.js'
+import {buildCoolantLiquid,getLeakOrigins,COOLANT_OUTLET_OFFSET} from './fluids.js'
 import {buildEicherEngine,buildDriveshaft,buildSuspensionLinks,buildFlexibleMudflaps,buildChassisWiring} from './eicherExterior.js'
 import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,panel,side,label,decal,bake,canvas,black,rubber,iron,plastic,deep,rim,chrome,steel,orange,white,lens,red} from './parts.js'
 const tread=mat(0x191c1f,.88,0),wall=mat(0x292b2e,.76,0),hub=mat(0x525960,.38,.5)
@@ -255,15 +256,19 @@ function sideEquipment(p,s){
 
 // The narrow gap behind the cab leaves the translucent end of the
 // expansion bottle, its fill neck and the overflow hose visible.
-function coolantBottle(p){
- const bottle=group(p,-1.037,1.861,2.59)
- const shell=mat(0xf8f4df,.38,0,{transparent:true,opacity:.57,depthWrite:false})
- const nylon=mat(0xd9d5c6,.5),fluid=mat(0xdc727d,.31)
+function coolantBottle(p,v=false){
+ const [rx,ry,rz]=getLeakOrigins(v).reservoir
+ const bottle=group(p,rx,ry,rz)
+ const shell=mat(0xf8f4df,.38,0,{transparent:true,opacity:.52,depthWrite:false})
+ shell.userData.glass=true
+ // Pale inboard liner blocks the red cargo wall from falsely tinting an empty tank.
+ // Outer and end walls remain translucent.
+ box(bottle,mat(0xe2e0d3,.6,0),.160,0,0,.008,.313,.108,.003)
+ const nylon=mat(0xd9d5c6,.5)
  box(bottle,iron,.196,-.094,0,.046,.563,.103,.012)
  box(bottle,iron,.325,-.348,0,.272,.054,.096,.009)
  box(bottle,black,.045,-.183,0,.349,.023,.114,.009)
  box(bottle,shell,0,0,0,.339,.351,.133,.041).name='Coolant reservoir'
- box(bottle,fluid,0,-.057,0,.316,.215,.118,.032)
  box(bottle,nylon,0,.058,0,.345,.011,.14,.005)
  for(const y of [-.091,.018]){
   box(bottle,nylon,-.17,y,-.018,.005,.005,.051)
@@ -273,9 +278,11 @@ function coolantBottle(p){
  cyl(bottle,iron,-.105,.216,.016,.043,.012)
  cyl(bottle,steel,-.105,.233,.016,.046,.025,'y',24)
  for(let k=0;k<16;k++)cyl(bottle,iron,-.105+.046*Math.sin(tau*k/16),.233,.016+.046*Math.cos(tau*k/16),.003,.019,'y',6)
- cyl(bottle,black,-.178,-.022,-.036,.019,.038,'x')
- cyl(bottle,steel,-.195,-.022,-.036,.016,.009,'x')
- path(bottle,rubber,[[-.198,-.022,-.036],[-.208,-.059,-.036],[-.202,-.19,-.034],[-.151,-.265,0],[.09,-.465,0],[.44,-.651,0],[.548,-.813,0]],.011)
+ // Main coolant feed exits at the lower edge. Keep the upper overflow line separate.
+ const [outX,outY,outZ]=COOLANT_OUTLET_OFFSET
+ cyl(bottle,black,outX+.020,outY,outZ,.019,.038,'x')
+ cyl(bottle,steel,outX+.003,outY,outZ,.016,.009,'x')
+ path(bottle,rubber,[[outX,outY,outZ],[outX-.018,outY-.038,outZ],[-.210,-.235,-.034],[-.151,-.300,0],[.09,-.465,0],[.44,-.651,0],[.548,-.813,0]],.011)
  path(bottle,black,[[-.119,.205,.044],[-.175,.193,.064],[-.187,.136,.062],[-.192,.02,.053],[-.2,-.117,.013],[-.172,-.235,-.004],[.126,-.448,0],[.474,-.658,0],[.578,-.813,0]],.006)
 }
 
@@ -346,11 +353,10 @@ const {v,L,axes,R,origin:root,paint}=t
 const body=p.parent||p
 t.wheels=[]
 const liftParts=!v?{rig:group(root),shadows:[],bellows:[]}:null
-// Per-truck dirtable rubber clones so Eicher tyres pick up dust/mud independently.
-const dirtRubber=!v?new Map():null
-if(!v){for(const src of [rubber,wall,tread])dirtRubber.set(src,src.clone())}
+// Per-truck dirtable rubber clones so Eicher and Volvo tyres pick up dust/mud independently.
+const dirtRubber=new Map()
+for(const src of [rubber,wall,tread])dirtRubber.set(src,src.clone())
 const tagDirt=obj=>{
- if(v||!dirtRubber)return
  obj.traverse(o=>{if(o.isMesh&&dirtRubber.has(o.material)){o.material=dirtRubber.get(o.material);o.userData.dirtable=true}})
 }
 shade(root,softer,-.47,L*.54,5.3,L*1.46)
@@ -363,7 +369,7 @@ if(dual){cyl(beam,iron,0,0,0,.19,.38,'x');cyl(beam,black,0,0,0,.151,.49,'z')}
 for(let s of both){
 let pivot=group(mount,s*1.062,R,z),spin=group(pivot)
 const builtWh=wheel(v,dual),wh=builtWh.root;wh.rotation.y=s<0?pi:0;tagDirt(wh);spin.add(wh)
-const builtLow=simple(v,dual),low=builtLow.root;low.rotation.y=wh.rotation.y;low.visible=false;spin.add(low)
+const builtLow=simple(v,dual),low=builtLow.root;low.rotation.y=wh.rotation.y;low.visible=false;tagDirt(low);spin.add(low)
 const tyreSlots=builtWh.slots.map((sl,slot)=>({
  slot,
  tyreIdx:tyreIndexForSlot(dual,s,slot),
@@ -395,8 +401,9 @@ if(i===axes.length-1&&v)label(guard,'V O L V O',s*.023,.37,.691,.411,.10)
 bake(guard)
 }
 }bake(beam)}
+coolantBottle(p,v)
+buildCoolantLiquid(t,body)
 if(liftParts){
- coolantBottle(p)
  airTank(p,axes[2]-1.49)
  buildEicherEngine(t,body)
  buildDriveshaft(t,body)

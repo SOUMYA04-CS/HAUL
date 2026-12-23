@@ -8,6 +8,7 @@ import {getSpec,computeLiftAxleState} from './specs.js'
 import {extractVehicleCondition,applyVehicleCondition} from './storage.js'
 import {captureDiagnosticSnapshot,hasDiagnosticFailure,isFailureActive,getFailureSeverity,getSuspensionFailureSeverity} from './failures.js'
 import {computeWheelTyreState} from './tyres.js'
+import {updateFluidSimulation,clearFluidParticles,cleanFluidContamination,snapCoolantReservoir} from './fluids.js'
 // SI units. Origin is the centre of the rear group. The two axle groups
 // share vertical load via a pitch DOF. Cab mounts respond independently.
 export const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
@@ -165,6 +166,7 @@ if((t.ignition==='off'||t.ignition==='starting')&&a<.001&&!t.rolled){
  }
  spring(t,'pitch',t.staticPitch||0,v?9.9:8.2,.5,dt)
  spring(t,'roll',t.tyreRoll||0,7.1,.53,dt)
+ updateFluidSimulation(t,dt)
  return
 }
 
@@ -334,6 +336,7 @@ if(t.ignition==='running'||t.ignition==='starting'){
  t.vibP=0
 }else{t.vibY=0;t.vibR=0;t.vibP=0}
 updateInstruments(t,dt,(a+abs(speed))/2,ax)
+updateFluidSimulation(t,dt)
 if(!t.fuel&&t.ignition==='running')emptyTank(t)
 if(!rolling&&footBrake>.01&&a>.1&&!t.record)t.record={km,dist:0,time:0,peak:0,nose:0}
 if(t.record){
@@ -353,6 +356,7 @@ export function resetVehicle(t,mode='ordinary',setup={}){
   t._preDiagnosticCondition=preCond
   t._preDiagnosticRuntime=preRt
   t.diagnosticMode=true
+  cleanFluidContamination(t);snapCoolantReservoir(t)
   return t
  }
  const fromDiag=!!(t._preDiagnosticCondition||t.diagnosticMode||hasDiagnosticFailure(t))
@@ -363,6 +367,7 @@ export function resetVehicle(t,mode='ordinary',setup={}){
  t._preDiagnosticRuntime=null
  t.diagnosticMode=false
  applyVehicleCondition(t,snap)
+ clearFluidParticles(t);snapCoolantReservoir(t)
  if(wasEmpty&&setup.refuelOnEmpty)t.fuel=Math.max(t.fuel,30)
  return t
 }

@@ -2,6 +2,7 @@ import {initBrakes} from './brakes.js'
 import {initElectrical,updateElectrical,chargeBatteriesState,coolStarterState,serviceElectricalState,setBatteryTimeScale} from './electrical.js'
 import {getSpec,computeLiftAxleState} from './specs.js'
 import {initFailures,isFailureActive,getFailureSeverity,getActiveFailures,repairAllFailures} from './failures.js'
+import {initFluidState,cleanFluidContamination,snapCoolantReservoir} from './fluids.js'
 
 // Gameplay estimates, not tyre inflation guidance. Rows run front to back.
 // Looking forward, a dual row reads left outer, left inner, right inner, right outer.
@@ -26,6 +27,8 @@ export function instruments(v){
   oilBar:0,oilViscosity:1.36,coldOilDrag:0,oilLow:false,oilLevelLow:false,lubeDerate:1,engineRunTime:0,
   // Extensible mechanical failure configurations & active fault states (dist/failures.js)
   ...initFailures(v),
+  // Fluid leakage visuals, contamination & bounded dynamic coolant reservoir state (dist/fluids.js)
+  ...initFluidState(v),
   // Tyre wear, usage tracking & maintenance status
   tyreWear:100,operatingHours:0,odometerKm:0,kmSinceService:0,hoursSinceService:0,
   kmSinceOilService:0,hoursSinceOilService:0,maintenanceStatus:'OK'}
@@ -83,17 +86,29 @@ export function updateInstruments(t,dt,speed,ax){
  const oilCap=t.oilCap||spec.oilCap
  // Time-based fluid leakage (strictly proportional to dt, never frame count)
  const coolLeakSev=getFailureSeverity(t,'coolantLeak')
+ let actualCoolLeakLps=0
  if(coolLeakSev>0&&dt>0){
-  const coolPress=running?(1+clamp(((t.temp??ambient)-ambient)/70,0,1)*.65):.35
-  const leakLps=(spec.coolantLeakMaxLps??.18)*coolLeakSev*coolPress
-  t.coolant=Math.max(0,(t.coolant??coolCap)-leakLps*dt)
+  const prevCool=t.coolant??coolCap
+  if(prevCool>0){
+   const coolPress=running?(1+clamp(((t.temp??ambient)-ambient)/70,0,1)*.65):.35
+   const leakLps=(spec.coolantLeakMaxLps??.18)*coolLeakSev*coolPress
+   t.coolant=Math.max(0,prevCool-leakLps*dt)
+   actualCoolLeakLps=leakLps
+  }
  }
+ t.coolantLeakRateLps=actualCoolLeakLps
  const oilLeakSev=getFailureSeverity(t,'oilLeak')
+ let actualOilLeakLps=0
  if(oilLeakSev>0&&dt>0){
-  const oilPressFac=running?(.75+clamp((t.oilBar||0)/spec.oilReliefBar,0,1)*.85):.25
-  const oilLeakLps=(spec.oilLeakMaxLps??.14)*oilLeakSev*oilPressFac
-  t.oil=Math.max(0,(t.oil??oilCap)-oilLeakLps*dt)
+  const prevOil=t.oil??oilCap
+  if(prevOil>0){
+   const oilPressFac=running?(.75+clamp((t.oilBar||0)/spec.oilReliefBar,0,1)*.85):.25
+   const oilLeakLps=(spec.oilLeakMaxLps??.14)*oilLeakSev*oilPressFac
+   t.oil=Math.max(0,prevOil-oilLeakLps*dt)
+   actualOilLeakLps=oilLeakLps
+  }
  }
+ t.oilLeakRateLps=actualOilLeakLps
  const coolantFrac=clamp((t.coolant??coolCap)/coolCap,0,1)
  const oilFrac=clamp((t.oil??oilCap)/oilCap,0,1)
  // Dual-circuit brake air pressure is managed by dist/brakes.js.
@@ -326,6 +341,9 @@ export function serviceTruck(t){
  repairAllFailures(t)
  repairTyres(t)
  serviceElectricalState(t)
+ cleanFluidContamination(t)
+ snapCoolantReservoir(t)
+ t.dirt=0
  t.maintenanceStatus=getMaintenanceStatus(t).status
 }
 

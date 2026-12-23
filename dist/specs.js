@@ -66,6 +66,10 @@ export const SPECS = {
   starterCoolRate: 0.045,
   // Gameplay-estimated cooling, lubrication & maintenance interval parameters (not manufacturer specs)
   coolantCap: 34,
+  coolantReservoirCap: 5.5,
+  coolantReservoirMaxFrac: 0.557,
+  coolantReservoirMinFrac: 0.212,
+  coolantReservoirEmptySystemFrac: 0.55,
   coolantLowFrac: 0.60,
   coolantLeakMaxLps: 0.18,
   thermostatOpenTemp: 82,
@@ -148,6 +152,10 @@ export const SPECS = {
   starterCoolRate: 0.048,
   // Gameplay-estimated cooling, lubrication & maintenance interval parameters (not manufacturer specs)
   coolantCap: 40,
+  coolantReservoirCap: 6.5,
+  coolantReservoirMaxFrac: 0.557,
+  coolantReservoirMinFrac: 0.212,
+  coolantReservoirEmptySystemFrac: 0.55,
   coolantLowFrac: 0.60,
   coolantLeakMaxLps: 0.21,
   thermostatOpenTemp: 80,

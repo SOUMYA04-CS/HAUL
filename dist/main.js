@@ -1,7 +1,7 @@
 import {fuelText,temperature,refuelTruck,chargeBatteries,refillCoolant,replaceEngineOil,getMaintenanceStatus,serviceTruck,punctureTyre,repairTyres} from './telemetry.js'
 import {loadVehicleCondition,createConditionSaver} from './storage.js'
-import {mountFailureSettings} from './failure-settings.js'
-import {FAILURE_DEFS,activateFailure,repairFailure,isFailureActive,exitDiagnosticMode,isDiagnosticActive} from './failures.js'
+import {mountFailureSettings,createFailureNotifier,mountAcceleratedFailureTester} from './failure-settings.js'
+import {FAILURE_DEFS,getActiveFailures,getFailureSeverity,activateFailure,repairFailure,isFailureActive,exitDiagnosticMode,isDiagnosticActive,getFailureAccelScale,isAcceleratedTestingActive,exitAcceleratedTesting} from './failures.js'
 import {buildFluidVisuals,updateFluidVisuals,startTruckWash,clearFluidParticles} from './fluids.js'
 import {advanceTipper,resetTipper,maxTip} from './tipper.js'
 import {createMirrorRenderer} from './mirrors.js'
@@ -375,9 +375,11 @@ if($('changeOilBtn'))$('changeOilBtn').onclick=()=>{
 if($('serviceBtn'))$('serviceBtn').onclick=()=>{
  if(abs(truck.speed)>.1){notice('Stop before servicing');return}
  serviceTruck(truck)
+ failureNotifier.clear(truck)
  applyTyreDirt(truck)
  updateFluidVisuals(truck,0,mode,camera?Math.hypot(camera.position.x-(truck.x||0),camera.position.z-(truck.z||0)):0)
  conditionSaver.flush(truck)
+ failureSettings.sync();autoFailPanel.sync()
  notice('Full service complete: fluids, tyres, brakes & electrics')
  dirty=true;hud()
 }
@@ -471,13 +473,44 @@ function runCabAction(action){
  else if(action==='seat'||action==='column')$('cabPanel').hidden=false
  dirty=true;hud()
 }
-const actions={KeyI:()=>showTelemetry(),KeyH:toggleHUD,KeyG:()=>{if(mode==='town')navigation.toggle()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyU:toggleTipper,KeyE:startEngine,KeyP:toggleAuto,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),BracketRight:()=>{if(!truck.v){toggleIgnitionKey(truck);dirty=true;hud()}},KeyY:()=>{if(!truck.v){toggleHandbrake(truck);dirty=true;hud()}},KeyO:()=>{if(!truck.v){toggleDome(truck);dirty=true;hud()}},Comma:()=>{if(!truck.v){cycleWipers(truck);dirty=true;hud()}},Period:()=>{if(!truck.v){triggerWasher(truck);dirty=true;hud()}},BracketLeft:()=>{if(!truck.v){cycleFan(truck);dirty=true;hud()}},Backslash:()=>{toggleExhaustBrake(truck);dirty=true;hud()},Semicolon:()=>{toggleDiffLock(truck);dirty=true;hud()},Quote:()=>{toggleManualClutch(truck);dirty=true;hud()}}
+const actions={KeyI:()=>showTelemetry(),KeyH:toggleHUD,KeyG:()=>{if(mode==='town')navigation.toggle()},KeyJ:()=>shift(-1),KeyK:()=>shift(1),KeyN:toggleNeutral,KeyU:toggleTipper,KeyE:startEngine,KeyP:toggleAuto,KeyL:()=>lighting(0),KeyZ:()=>lighting(-1),KeyX:()=>lighting(2),KeyV:()=>lighting(1),KeyC:()=>setMode((camMode+1)%3),KeyR:resetBoth,KeyQ:toggleDirection,Digit1:()=>select(0),Digit2:()=>select(1),KeyM:()=>audio(),Slash:()=>help(),F8:()=>toggleDiagnosticPanel(),F9:()=>toggleAutoFailPanel(),BracketRight:()=>{if(!truck.v){toggleIgnitionKey(truck);dirty=true;hud()}},KeyY:()=>{if(!truck.v){toggleHandbrake(truck);dirty=true;hud()}},KeyO:()=>{if(!truck.v){toggleDome(truck);dirty=true;hud()}},Comma:()=>{if(!truck.v){cycleWipers(truck);dirty=true;hud()}},Period:()=>{if(!truck.v){triggerWasher(truck);dirty=true;hud()}},BracketLeft:()=>{if(!truck.v){cycleFan(truck);dirty=true;hud()}},Backslash:()=>{toggleExhaustBrake(truck);dirty=true;hud()},Semicolon:()=>{toggleDiffLock(truck);dirty=true;hud()},Quote:()=>{toggleManualClutch(truck);dirty=true;hud()}}
+const failureNotifier=createFailureNotifier({root:$('failAlerts'),durationMs:6500,maxVisible:4})
 function refreshDiagnosticVisuals(t,action){
  if(!t)return
- if(action==='restore'||action==='exit')clearDustParticles(t)
+ if(action==='restore'||action==='exit'){
+  clearDustParticles(t)
+  failureNotifier.clear(t)
+ }else{
+  failureNotifier.syncRepaired(t)
+ }
  applyTyreDirt(t)
  updateFluidVisuals(t,0,mode,camera?Math.hypot(camera.position.x-(t.x||0),camera.position.z-(t.z||0)):0)
  place(t);pose(t);dirty=true;hud()
+}
+const autoFailPanel=mountAcceleratedFailureTester({
+ root:$('autoFailPanel'),
+ trucks,
+ getActiveIndex:()=>idx,
+ onAccelChange:(t,scale,action)=>{
+  if(action==='exit')refreshDiagnosticVisuals(t,'exit')
+  else if(action==='repair')refreshDiagnosticVisuals(t,'repair')
+  else if(action==='prob'&&!isAcceleratedTestingActive(t))conditionSaver.flush(t)
+  failureSettings.sync();dirty=true;hud()
+ },
+ onService:t=>{
+  if(abs(t.speed)>.1){notice('Stop before servicing');return}
+  serviceTruck(t);failureNotifier.clear(t);applyTyreDirt(t)
+  updateFluidVisuals(t,0,mode,camera?Math.hypot(camera.position.x-(t.x||0),camera.position.z-(t.z||0)):0)
+  conditionSaver.flush(t);failureSettings.sync();dirty=true;hud()
+  notice('Full service complete: failures repaired & schedules reset')
+ },
+ onNotice:notice,
+ onClose:()=>{dirty=true;hud()}
+})
+function toggleAutoFailPanel(){
+ if($('guide').open)$('guide').close()
+ autoFailPanel.setOpen(!autoFailPanel.isOpen())
+ dirty=true;hud()
 }
 const failureSettings=mountFailureSettings({
  root:$('guideFailures'),
@@ -486,7 +519,8 @@ const failureSettings=mountFailureSettings({
  onSave:t=>conditionSaver.flush(t),
  onNotice:notice,
  onDiagnosticChange:refreshDiagnosticVisuals,
- onClose:()=>{if($('guide').open)$('guide').close()}
+ onClose:()=>{if($('guide').open)$('guide').close()},
+ onOpenAccel:()=>{if($('guide').open)$('guide').close();autoFailPanel.setOpen(true);dirty=true;hud()}
 })
 let guideTab='controls'
 function setGuideTab(tab,subTab){
@@ -505,13 +539,28 @@ function help(tab='controls',subTab){
  if(!$('guide').open){clear();setGuideTab(tab,subTab);$('guide').showModal()}
  else setGuideTab(tab,subTab)
 }
-if($('diagOpenBtn'))$('diagOpenBtn').onclick=()=>help('failures','test')
+function toggleDiagnosticPanel(){
+ if($('guide').open&&guideTab==='failures'&&failureSettings.getSubTab()==='test'){$('guide').close();return}
+ help('failures','test')
+}
+if($('diagMenuBtn'))$('diagMenuBtn').onclick=()=>toggleDiagnosticPanel()
+if($('teleDiagBtn'))$('teleDiagBtn').onclick=()=>help('failures','test')
+if($('diagOpenBtn'))$('diagOpenBtn').onclick=()=>{
+ if(isAcceleratedTestingActive(truck)&&!isDiagnosticActive(truck)){autoFailPanel.setOpen(true);dirty=true;hud()}
+ else help('failures','test')
+}
 if($('diagExitBtn'))$('diagExitBtn').onclick=()=>{
- if(!isDiagnosticActive(truck))return
- exitDiagnosticMode(truck)
- refreshDiagnosticVisuals(truck,'exit')
- failureSettings.sync()
- notice((truck.v?'Volvo: ':'Eicher: ')+'Exited diagnostic mode · Original condition restored')
+ if(isDiagnosticActive(truck)){
+  exitDiagnosticMode(truck)
+  refreshDiagnosticVisuals(truck,'exit')
+  failureSettings.sync();autoFailPanel.sync()
+  notice((truck.v?'Volvo: ':'Eicher: ')+'Exited diagnostic mode · Original condition restored')
+ }else if(isAcceleratedTestingActive(truck)){
+  exitAcceleratedTesting(truck,{restore:true})
+  refreshDiagnosticVisuals(truck,'exit')
+  failureSettings.sync();autoFailPanel.sync()
+  notice((truck.v?'Volvo: ':'Eicher: ')+'Exited accelerated testing · Original condition restored')
+ }
 }
 $('info').onclick=()=>help('controls')
 $('guide').querySelector('.close').onclick=()=>$('guide').close()
@@ -766,7 +815,13 @@ if(extBtn&&extPanel){
   $('extWinL').value=t.winGoalL||0;$('extWinR').value=t.winGoalR||0
  }
 }
- if($('diagBar'))$('diagBar').hidden=!isDiagnosticActive(t)
+ if($('diagBar')){
+  const diagOn=isDiagnosticActive(t),accelOn=isAcceleratedTestingActive(t)
+  $('diagBar').hidden=!(diagOn||accelOn)
+  if($('diagBarText'))$('diagBarText').textContent=diagOn?'Diagnostic mode · saves protected':`Accelerated failure test (${getFailureAccelScale(t)}x) · saves protected`
+  if($('diagOpenBtn'))$('diagOpenBtn').textContent=diagOn?'Test Failures':'Dev Panel (F9)'
+  if($('diagExitBtn'))$('diagExitBtn').textContent=diagOn?'Exit Diagnostic':'Exit & Restore'
+ }
  $('manualGear').textContent=displayGear(t)
  $('velocity').textContent=round(abs(t.speed)*3.6)
  $('revs').firstElementChild.style.width=min(100,t.rpm/(t.v?21:22.5))+'%'
@@ -835,22 +890,40 @@ $('direction').textContent=t.dir<0?'M1':'R'
   $('truckName').textContent=t.v?'Volvo FMX D11':'Eicher Pro 6048 XP'
   $('diesel').textContent=fuel;$('coolant').textContent=coolant+(t.overheating?' !':t.coolantLow?' LOW':'')
   $('coolant').style.color=(t.overheating||t.coolantLow)?'#d93829':''
-  $('brakeAir').textContent=t.air.toFixed(1)+' bar'
+  const airP=t.airPrimary??t.air??0,airS=t.airSecondary??t.air??0
+  $('brakeAir').textContent=`P ${airP.toFixed(1)} / S ${airS.toFixed(1)} bar`
+  $('brakeAir').style.color=(t.airPrimaryLow||t.airSecondaryLow||t.airLow||t.emergencySpringBrake)?'#d93829':''
   $('fuelFill').style.width=fill;$('fuelFill').style.background=color
   if($('batVal')){
-   const tag=t.batDead?' DEAD':t.alternator?' CHG':t.batLow?' LOW':''
+   const tag=t.batDead?' DEAD':t.batCharging?' CHG':t.batDischarging?' DIS':t.batLow?' LOW':''
    const bv=(t.battery??25.2).toFixed(1)+' V'+tag
    $('batVal').textContent=bv
-   $('batVal').style.color=(t.batLow||t.batDead||(t.battery??25.2)<23.2)?'#d93829':''
+   $('batVal').style.color=(t.batLow||t.batDead||(t.battery??25.2)<23.2)?'#d93829':t.batDischarging&&t.ignition==='running'?'#e69500':''
   }
   if($('socVal')){
    $('socVal').textContent=Math.round(t.batCharge??100)+'%'
    $('socVal').style.color=(t.batCharge??100)<25?'#d93829':''
   }
-  if($('altVal')){
+  if($('batCurVal')){
    const net=t.netAmps??0
-   $('altVal').textContent=t.altFault?'FAULT':t.alternator?(t.altAmps??0).toFixed(0)+' A':net<-.5?net.toFixed(0)+' A':'OFF'
-   $('altVal').style.color=(t.altFault||(!t.alternator&&t.ignition==='running'))?'#d93829':''
+   $('batCurVal').textContent=(net>0.05?'+':'')+net.toFixed(1)+' A'
+   $('batCurVal').style.color=net<-.05?'#d93829':net>.05?'#149f8a':''
+  }
+  if($('altVal')){
+   const gen=max(0,t.altAmps??0)
+   const cond=t.altCondition||(t.altFault?'FAILED':'OFF')
+   $('altVal').textContent=cond==='FAILED'?'0 A · FAIL':gen.toFixed(0)+' A'
+   $('altVal').style.color=(cond==='FAILED'||(cond==='DEGRADED'&&t.ignition==='running'))?'#d93829':''
+  }
+  if($('altCapVal')){
+   const avail=max(0,t.altMaxAvail??0)
+   const cond=t.altCondition||'OFF'
+   const sevPct=round((t.altSeverity??0)*100)
+   $('altCapVal').textContent=cond==='FAILED'?'0 A · FAIL':cond==='DEGRADED'?`${avail.toFixed(0)} A · DEG ${sevPct}%`:`${avail.toFixed(0)} A · ${cond}`
+   $('altCapVal').style.color=cond==='FAILED'?'#d93829':cond==='DEGRADED'?'#e69500':''
+  }
+  if($('elecLoadVal')){
+   $('elecLoadVal').textContent=max(0,t.loadAmps??0).toFixed(1)+' A'
   }
   if($('starterVal')){
    const st=t.starterState==='failed'?'FAIL':t.starterOverheated?'HOT!':t.starterState==='cranking'?'CRANK':t.starterState==='click'?'CLICK':Math.round(t.starterTemp??32)+' °C'
@@ -873,9 +946,10 @@ $('direction').textContent=t.dir<0?'M1':'R'
   }
   if($('maintVal')){
    const ms=getMaintenanceStatus(t)
-   $('maintVal').textContent=ms.status
+   const actIds=getActiveFailures(t)
+   $('maintVal').textContent=actIds.length?`${actIds.length} ACTIVE`:ms.status
    $('maintVal').title=ms.operatingHours.toFixed(1)+' h · '+ms.kmSinceService.toFixed(1)+' km since service'+(ms.warnings.length?' · '+ms.warnings.join(', '):'')
-   $('maintVal').style.color=ms.status==='WARN'||ms.status==='OVERDUE'?'#d93829':ms.status==='DUE'?'#e69500':''
+   $('maintVal').style.color=(actIds.length||ms.status==='WARN'||ms.status==='OVERDUE')?'#d93829':ms.status==='DUE'?'#e69500':''
   }
   if($('wearVal')){
    $('wearVal').textContent=Math.round(t.tyreWear??100)+'/'+Math.round(t.brakeWear??100)+'%'
@@ -929,8 +1003,10 @@ $('direction').textContent=t.dir<0?'M1':'R'
    $('cltTempVal').style.color=(t.clutchTemp??32)>220?'#d93829':''
   }
   if($('compVal')){
-   $('compVal').textContent=t.springBrake&&!t.handbrake?'SPR!':(t.lowAirWarning||t.airLow)?'LOW!':(t.compCharging!==false?'CHG':'CUT')
-   $('compVal').style.color=(t.lowAirWarning||t.airLow||t.springBrake&&!t.handbrake)?'#d93829':''
+   const cSev=getFailureSeverity(t,'airCompressorFailure')
+   const cTxt=cSev>=.95?'FAIL':cSev>0?`DEG ${round((1-cSev)*100)}%`:t.springBrake&&!t.handbrake?'SPR!':(t.lowAirWarning||t.airLow)?'LOW!':t.ignition!=='running'?'OFF':(t.compCharging!==false?'CHG':'CUT')
+   $('compVal').textContent=cTxt
+   $('compVal').style.color=(cSev>=.95||t.lowAirWarning||t.airLow||(t.springBrake&&!t.handbrake))?'#d93829':cSev>0?'#e69500':''
   }
   if($('rollVal')){
    const pct=Math.min(100,Math.round((t.rollRisk||0)*100))
@@ -975,9 +1051,9 @@ advance(t,control,dt)
 if(t._autoFailureEvents?.length){
  const evs=t._autoFailureEvents.splice(0)
  conditionSaver.flush(t)
- const last=evs[evs.length-1]
- const def=FAILURE_DEFS[last.id]
- notice('Mechanical failure: '+(def?.label||last.id))
+ for(const ev of evs)failureNotifier.push(t,ev)
+ failureSettings.sync()
+ if(autoFailPanel.isOpen())autoFailPanel.sync()
  dirty=true
 }
 if(wasWashing&&!(t.fluidState?.washRemaining>0)){
@@ -1025,9 +1101,11 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt,{skipFailureSchedule:t
  settleGrip(t);Object.assign(t,{x,z,yaw,speed:0,travel:0,run:null,record:null,pedal:0});notice('Truck contact · Q to shift or R to reset')}
  skids.update(t,mode)
  }
+let accelSyncAccum=0
 function idleReadout(t){
  const tyreSig=t.tyres?t.tyres.flat().map(r=>(r.punctured?'P':'')+(r.bar??0).toFixed(1)).join():''
- return [fuelText(t),temperature(t),t.air.toFixed(1),t.liftAir.toFixed(1),(t.lift||0).toFixed(2),(t.liftSupportFrac??0).toFixed(2),t.pressureMap.version,tyreSig,(t.battery??25.2).toFixed(1),Math.round(t.batCharge??100),t.starterState||'idle',(t.oilBar??0).toFixed(1),Math.round((t.coolant??0)*10),Math.round((t.oil??0)*10),Math.round(t.oilTemp??32),t.maintenanceStatus||'OK',Math.round(t.tyreWear??100),Math.round(t.brakeWear??100)].join()
+ const activeSig=getActiveFailures(t).join(',')
+ return [fuelText(t),temperature(t),(t.airPrimary??t.air).toFixed(1),(t.airSecondary??t.air).toFixed(1),t.liftAir.toFixed(1),(t.lift||0).toFixed(2),(t.liftSupportFrac??0).toFixed(2),t.pressureMap.version,tyreSig,(t.battery??25.2).toFixed(1),Math.round(t.batCharge??100),(t.altAmps??0).toFixed(0),(t.netAmps??0).toFixed(1),t.starterState||'idle',(t.oilBar??0).toFixed(1),Math.round((t.coolant??0)*10),Math.round((t.oil??0)*10),Math.round(t.oilTemp??32),t.maintenanceStatus||'OK',activeSig,Math.round(t.tyreWear??100),Math.round(t.brakeWear??100)].join()
 }
 function loop(now){
  let delta=clamp((now-time)/1000,0,renderer.gpu?.12:.285);time=now
@@ -1047,6 +1125,10 @@ accum+=delta
 const old=!dirty&&idleReadout(t)
 while(accum>=1/120){simulate(1/120,i);accum-=1/120}
 conditionSaver.tick(t,delta)
+if(autoFailPanel.isOpen()){
+ accelSyncAccum+=delta
+ if(accelSyncAccum>=.1){accelSyncAccum=0;autoFailPanel.sync()}
+}
 if(!dirty){
  t.pressureUpdate()
  dirty=old!==idleReadout(t)

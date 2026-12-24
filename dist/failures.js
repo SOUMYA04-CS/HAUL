@@ -7,8 +7,10 @@ const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
 const finite=(v,fallback)=>typeof v==='number'&&Number.isFinite(v)?v:fallback
 const AMBIENT=32
 export const FAILURE_EXPOSURE_WINDOW_SEC=3600
+export const FAILURE_ACCEL_SCALES=Object.freeze([1,10,60,360])
 const MIN_ROLL=1e-6,MAX_ROLL=1-1e-6
 let globalRngCounter=1
+let autoEventSeq=1
 
 function makeInitialFailureRng(v){
  const salt=Math.floor(Math.random()*0x7fffffff)^((globalRngCounter++)*2654435761)^(v?0x5a3c9e17:0x1f83d9ab)
@@ -253,7 +255,7 @@ export function createFailureMap(v=false){
 }
 
 export function initFailures(v=false){
- return {failures:createFailureMap(v),_failureRng:makeInitialFailureRng(!!v),_autoFailureEvents:[]}
+ return {failures:createFailureMap(v),_failureRng:makeInitialFailureRng(!!v),_autoFailureEvents:[],failureAccelScale:1,_preAccelCondition:null,_preAccelRuntime:null}
 }
 
 export function ensureFailures(t){
@@ -643,6 +645,7 @@ export function repairFailure(t,id,target=null){
 export function repairAllFailures(t){
  ensureFailures(t)
  for(const id of getSupportedFailureIds(!!t.v))repairFailure(t,id)
+ if(Array.isArray(t._autoFailureEvents))t._autoFailureEvents.length=0
 }
 
 // Restore captured pre-diagnostic condition (optionally staying in diagnostic mode for the next isolated test).
@@ -900,6 +903,101 @@ export function isFailureEligible(t,id,ctx={}){
  }
 }
 
+// Developer-only exposure acceleration controls (1x, 10x, 60x, 360x).
+// Affects ONLY failure exposure & hazard integration; strictly isolated from ordinary vehicle saves.
+export function getFailureAccelScale(t){
+ const raw=t?.failureAccelScale
+ return FAILURE_ACCEL_SCALES.includes(raw)?raw:1
+}
+
+export function isAcceleratedTestingActive(t){
+ return !!(t&&(getFailureAccelScale(t)>1||t._preAccelCondition))
+}
+
+export function setFailureAccelScale(t,scale){
+ if(!t)return false
+ const s=Number(scale)
+ if(!FAILURE_ACCEL_SCALES.includes(s))return false
+ if(s>1&&!t._preAccelCondition&&!isDiagnosticActive(t)){
+  t._preAccelCondition=extractVehicleCondition(t)
+  const rt={}
+  for(const k of RUNTIME_SNAPSHOT_KEYS){
+   if(k in t)rt[k]=t[k]
+  }
+  t._preAccelRuntime=rt
+ }
+ t.failureAccelScale=s
+ return true
+}
+
+export function exitAcceleratedTesting(t,{restore=true}={}){
+ if(!t)return false
+ const hadSnap=!!t._preAccelCondition
+ const cond=t._preAccelCondition
+ const rt=t._preAccelRuntime
+ t.failureAccelScale=1
+ t._preAccelCondition=null
+ t._preAccelRuntime=null
+ if(Array.isArray(t._autoFailureEvents))t._autoFailureEvents.length=0
+ if(restore&&cond){
+  if(rt){
+   for(const k of RUNTIME_SNAPSHOT_KEYS){
+    if(k in rt)t[k]=rt[k]
+   }
+  }
+  clearFluidParticles(t)
+  applyVehicleCondition(t,cond)
+  snapCoolantReservoir(t)
+  return true
+ }
+ return hadSnap
+}
+
+// Compute automatic failure severity independently from activation probability.
+// 100% probability controls activation likelihood only and never forces 100% severity.
+export function computeAutoFailureSeverity(t,def){
+ if(!def||!def.supportsSeverity)return 1
+ const raw=0.35+nextFailureRand(t)*0.55
+ return clamp(Math.round(raw*20)/20,0.35,0.90)
+}
+
+// Read live scheduling telemetry for one failure (shared by developer accelerated testing panel & tests).
+export function getFailureScheduleTelemetry(t,id,ctx={}){
+ const def=FAILURE_DEFS[id]
+ const f=getFailure(t,id)
+ if(!def||!f)return null
+ const prob=clamp(finite(f.probability,0),0,100)
+ const eligible=isFailureEligible(t,id,ctx)
+ const exposure=Math.max(0,finite(f.exposure,0))
+ const hazard=Math.max(0,finite(f.hazard,0))
+ const roll=f.scheduleRoll!=null&&Number.isFinite(f.scheduleRoll)?clamp(f.scheduleRoll,MIN_ROLL,MAX_ROLL):null
+ const lambda=computeFailureHazardRate(prob)
+ const hazardThreshold=roll!=null&&prob>0&&prob<100?-Math.log(1-roll):null
+ let thresholdSec=null
+ if(roll!=null){
+  if(prob>=100)thresholdSec=roll*FAILURE_EXPOSURE_WINDOW_SEC
+  else if(lambda>0)thresholdSec=hazardThreshold/lambda
+ }
+ return {
+  id,
+  label:def.label,
+  enabled:!!f.enabled,
+  probability:prob,
+  eligible,
+  exposure,
+  thresholdSec,
+  hazard,
+  hazardThreshold,
+  scheduleRoll:roll,
+  active:!!f.active,
+  diagnostic:!!f.diagnostic,
+  severity:f.active?clamp(finite(f.severity,def.defaultSeverity),0,1):0,
+  supportsSeverity:!!def.supportsSeverity,
+  targets:getFailureTargets(t,id),
+  accelScale:getFailureAccelScale(t)
+ }
+}
+
 // Frame-rate-independent automatic failure scheduling over elapsed eligible exposure (dt seconds).
 // - 0% probability never activates automatically.
 // - 100% probability guarantees activation within FAILURE_EXPOSURE_WINDOW_SEC (3600 s) of eligible exposure.
@@ -909,6 +1007,8 @@ export function updateFailureScheduling(t,dt,ctx={}){
  if(!t||!(dt>0)||ctx.paused||t.paused||isDiagnosticActive(t))return []
  const map=ensureFailures(t)
  const supported=getSupportedFailureIds(!!t.v)
+ const accelScale=getFailureAccelScale(t)
+ const effDt=dt*accelScale
  const activated=[]
 
  for(const id of supported){
@@ -921,29 +1021,39 @@ export function updateFailureScheduling(t,dt,ctx={}){
 
   if(f.scheduleRoll==null)f.scheduleRoll=nextFailureRoll(t)
   const roll=clamp(f.scheduleRoll,MIN_ROLL,MAX_ROLL)
-  f.exposure=(finite(f.exposure,0))+dt
+  f.exposure=(finite(f.exposure,0))+effDt
 
   let shouldTrigger=false
   if(prob>=100){
-   // Guaranteed activation within 1 hour of eligible exposure
+   // Guaranteed activation within 1 hour of eligible exposure (<= 10 s real time at 360x)
    shouldTrigger=f.exposure>=roll*FAILURE_EXPOSURE_WINDOW_SEC
   }else{
    const lambda=computeFailureHazardRate(prob)
-   f.hazard=(finite(f.hazard,0))+lambda*dt
+   f.hazard=(finite(f.hazard,0))+lambda*effDt
    const threshold=-Math.log(1-roll)
    shouldTrigger=f.hazard>=threshold
   }
 
   if(shouldTrigger){
-   let opts={severity:def.defaultSeverity}
+   const autoSev=computeAutoFailureSeverity(t,def)
+   let opts={severity:autoSev}
+   let target=null
    if(def.supportsTarget){
-    const target=selectRandomFailureTarget(t,id)
+    target=selectRandomFailureTarget(t,id)
     if(!target)continue
-    opts={...target,severity:def.defaultSeverity}
+    opts={...target,severity:autoSev}
    }
    if(activateFailure(t,id,opts)){
     resetScheduleFields(f)
-    activated.push({id,target:def.supportsTarget?opts:null,severity:f.severity})
+    activated.push({
+     eventId:autoEventSeq++,
+     id,
+     label:def.label,
+     target,
+     severity:f.severity,
+     supportsSeverity:!!def.supportsSeverity,
+     automatic:true
+    })
    }
   }
  }

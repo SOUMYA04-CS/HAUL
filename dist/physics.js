@@ -71,14 +71,16 @@ function updateStaticSag(t){
  const liftRaised=!v&&((t.lift||0)>.02||(t.liftGoal===1&&!t.liftAutoRaiseBlocked))
  const loadFrac=clamp((t.payload||0)/24000,0,1)
  const airComp=!v?(1-.22*ls.supportFrac):1
- let fFailSum=0,fFailCnt=0,rFailSum=0,rFailCnt=0
+ const sagScale=.55+.45*loadFrac
+ let fFailSum=0,fFailCnt=0,rFailSum=0,rFailCnt=0,sprRollDiff=0,sprRollPairs=0
  for(let i=0;i<t.axes.length;i++){
   if(liftRaised&&!v&&i===2)continue
-  for(const s of [-1,1]){
-   const sev=getSuspensionFailureSeverity(t,'springFailure',i,s)
-   if(i<2){fFailSum+=sev;fFailCnt++}
-   else{rFailSum+=sev;rFailCnt++}
-  }
+  const sevL=getSuspensionFailureSeverity(t,'springFailure',i,-1)
+  const sevR=getSuspensionFailureSeverity(t,'springFailure',i,1)
+  if(i<2){fFailSum+=sevL+sevR;fFailCnt+=2}
+  else{rFailSum+=sevL+sevR;rFailCnt+=2}
+  const sprDropScale=(i<2?(v?.032:.038):(v?.042:.050))*sagScale
+  sprRollDiff+=(sevL-sevR)*sprDropScale;sprRollPairs++
  }
  const frontSprFail=fFailCnt?fFailSum/fFailCnt:0
  const rearSprFail=rFailCnt?rFailSum/rFailCnt:0
@@ -95,8 +97,9 @@ function updateStaticSag(t){
  }
  const frontTyreSag=fTyreCnt?fTyreSum/fTyreCnt:0
  const rearTyreSag=rTyreCnt?rTyreSum/rTyreCnt:0
- t.tyreRoll=rollPairs?atan((rollDropDiff/rollPairs)/2.124)*.75:0
- const sagScale=.55+.45*loadFrac
+ const tyreRollPart=rollPairs?atan((rollDropDiff/rollPairs)/2.124)*.75:0
+ const sprRollPart=!t.ride&&sprRollPairs?atan((sprRollDiff/max(1,sprRollPairs*.45))/2.124)*.85:0
+ t.tyreRoll=tyreRollPart+sprRollPart
  t.staticFrontSag=loadFrac*(v?.012:.016)+frontSprFail*(v?.032:.038)*sagScale+frontTyreSag
  t.staticRearSag=loadFrac*(v?.042:.056)*airComp+rearSprFail*(v?.042:.050)*sagScale+rearTyreSag
  const frontZ=(t.axes[0]+t.axes[1])*.5
@@ -360,12 +363,16 @@ export function resetVehicle(t,mode='ordinary',setup={}){
   return t
  }
  const fromDiag=!!(t._preDiagnosticCondition||t.diagnosticMode||hasDiagnosticFailure(t))
- const snap=t._preDiagnosticCondition||extractVehicleCondition(t)
- const wasEmpty=!fromDiag&&(t.ignition==='empty'||t.fuel<=0)
+ const fromAccel=!!(t._preAccelCondition||(t.failureAccelScale||1)>1)
+ const snap=t._preDiagnosticCondition||t._preAccelCondition||extractVehicleCondition(t)
+ const wasEmpty=!fromDiag&&!fromAccel&&(t.ignition==='empty'||t.fuel<=0)
  Object.assign(t,reset(t.v,setup))
  t._preDiagnosticCondition=null
  t._preDiagnosticRuntime=null
  t.diagnosticMode=false
+ t._preAccelCondition=null
+ t._preAccelRuntime=null
+ t.failureAccelScale=1
  applyVehicleCondition(t,snap)
  clearFluidParticles(t);snapCoolantReservoir(t)
  if(wasEmpty&&setup.refuelOnEmpty)t.fuel=Math.max(t.fuel,30)

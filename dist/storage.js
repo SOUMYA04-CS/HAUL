@@ -1,7 +1,7 @@
 import {getSpec,computeLiftAxleState} from './specs.js'
 import {updateElectrical,resolveBatteryPackState} from './electrical.js'
 import {getMaintenanceStatus} from './telemetry.js'
-import {extractFailureState,applyFailureState,isDiagnosticActive,getFailureScheduleRng,setFailureScheduleSeed} from './failures.js'
+import {extractFailureState,applyFailureState,isDiagnosticActive,isAcceleratedTestingActive,getFailureScheduleRng,setFailureScheduleSeed} from './failures.js'
 import {extractFluidContamination,applyFluidContamination,snapCoolantReservoir} from './fluids.js'
 
 export const CONDITION_SAVE_VERSION=4
@@ -177,7 +177,7 @@ export function applyVehicleCondition(t,raw){
 }
 
 export function saveVehicleCondition(t,storage=defaultStorage()){
- if(!storage||!t||isDiagnosticActive(t))return false
+ if(!storage||!t||isDiagnosticActive(t)||isAcceleratedTestingActive(t))return false
  const key=storageKeyFor(t.v)
  const payload={
   version:CONDITION_SAVE_VERSION,
@@ -205,6 +205,7 @@ export function loadVehicleCondition(t,storage=defaultStorage()){
   return {ok:false,restored:false,reason:'invalid-schema'}
  }
  t._preDiagnosticCondition=null;t._preDiagnosticRuntime=null;t.diagnosticMode=false
+ t._preAccelCondition=null;t._preAccelRuntime=null;t.failureAccelScale=1
  applyVehicleCondition(t,parsed.condition)
  return {ok:true,restored:true,reason:'ok'}
 }
@@ -221,7 +222,7 @@ export function createConditionSaver(intervalSec=5,storage=defaultStorage()){
  const saver={
   saveCount:0,
   flush(t){
-   if(!t||isDiagnosticActive(t))return false
+   if(!t||isDiagnosticActive(t)||isAcceleratedTestingActive(t))return false
    const cond=extractVehicleCondition(t)
    const sig=JSON.stringify(cond)
    const key=storageKeyFor(t.v)
@@ -231,7 +232,7 @@ export function createConditionSaver(intervalSec=5,storage=defaultStorage()){
    return ok
   },
   tick(t,dt){
-   if(!t||isDiagnosticActive(t))return false
+   if(!t||isDiagnosticActive(t)||isAcceleratedTestingActive(t))return false
    elapsed+=Math.max(0,dt||0)
    if(elapsed<intervalSec)return false
    elapsed=0

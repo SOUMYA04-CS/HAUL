@@ -39,14 +39,21 @@ export function initElectrical(v,opts={}){
   chargeAcceptance:0,
   altAmps:0,
   altMaxAvail:0,
+  altRatedCap:spec.altMaxAmps,
+  altRatedMax:spec.altMaxAmps,
   altVoltage:0,
   altHealth:1,
   altFault:false,
+  altSeverity:0,
+  altCondition:'OFF',
   alternator:false,
   loadAmps:0,
   accessoryAmps:0,
   starterAmps:0,
   netAmps:0,
+  batAmps:0,
+  batCharging:false,
+  batDischarging:false,
   busPower:1,
   starterTemp:AMBIENT,
   starterOverheated:false,
@@ -233,7 +240,8 @@ export function updateElectrical(t,dt){
  const bulkDemand=altActive?max(0,(regV-openVolt)/max(.06,packOhm*2.4)):0
  const floatAmps=altActive?(spec.batFloatAmps??.35):0
  const rechargeDemand=altActive?(soc>=99.95?floatAmps:floatAmps+bulkDemand*chargeAcceptance):0
- const altAmps=altActive?min(altMaxAvail,accessoryAmps+rechargeDemand):0
+ const altRatedCap=spec.altMaxAmps*altHealth
+ const altAmps=altActive?max(0,min(altMaxAvail,accessoryAmps+rechargeDemand)):0
  const netAmps=altAmps-loadAmps
 
  // 4. Loaded bus voltage & individual series battery terminal voltages
@@ -296,9 +304,14 @@ export function updateElectrical(t,dt){
  t.batOpenVolt=openVolt
  t.bat1=busVolt*.502;t.bat2=busVolt*.498;t.battery=t.bat1+t.bat2
  t.accessoryAmps=accessoryAmps;t.starterAmps=starterAmps;t.loadAmps=loadAmps
- t.altMaxAvail=altMaxAvail;t.altAmps=altAmps;t.altVoltage=altActive?busVolt:0
+ t.altMaxAvail=altMaxAvail;t.altRatedCap=altRatedCap;t.altRatedMax=spec.altMaxAmps
+ t.altAmps=altAmps;t.altVoltage=altActive?busVolt:0
+ t.altSeverity=t.altFault?1:altFailSev
+ t.altCondition=(t.altFault||altFailSev>=.95)?'FAILED':altFailSev>0?'DEGRADED':altActive?'OK':'OFF'
  t.alternator=altActive&&altAmps>.5
- t.netAmps=netAmps
+ t.netAmps=netAmps;t.batAmps=netAmps
+ t.batCharging=netAmps>.05
+ t.batDischarging=netAmps<-.05
  t.batDead=!altActive&&(busVolt<18.0||nextSoc<=1)
  t.batLow=t.batDead||busVolt<23.2||nextSoc<25
  t.busPower=t.batDead?0:clamp((busVolt-18.5)/(23.8-18.5),.22,1)

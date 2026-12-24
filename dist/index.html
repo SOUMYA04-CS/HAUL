@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>HAUL — Burdwan Drive</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 32'%3E%3Cpath fill='%23f25821' d='M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z'/%3E%3C/svg%3E"><link rel="stylesheet" href="pad.css?v=14"><link rel="preload" href="./fmx-full.glb.gz?v=3" as="fetch" crossorigin></head>
+<title>HAUL — Burdwan Drive</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 32'%3E%3Cpath fill='%23f25821' d='M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z'/%3E%3C/svg%3E"><link rel="stylesheet" href="pad.css?v=15"><link rel="preload" href="./fmx-full.glb.gz?v=3" as="fetch" crossorigin></head>
 <body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol viewBox="0 0 24 24" id="cam"><path d="M4 6.5h3L9 4h6l2 2.5h3q2 0 2 2V18q0 2-2 2H4q-2 0-2-2V8.5q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
@@ -32,6 +32,7 @@
 </section>
 <nav>
 <button id="hideUI" aria-label="Hide interface" aria-pressed="false" title="Hide interface (H)"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.3"/><path class="slash" d="M3 3L21 21"/></svg></button>
+<button id="diagMenuBtn" class="dark" aria-label="Test mechanical failures" title="Manual mechanical failure diagnostics (F8)"><span>Test Failures</span><kbd>F8</kbd></button>
 <button id="camera" title="Change camera (C)"><svg><use href="#cam"/></svg><span id="view">Orbit</span><kbd>C</kbd></button>
 <button id="restart" aria-label="Reset trucks" title="Reset trucks (R)"><svg><use href="#reset"/></svg></button>
 <button id="sound" aria-label="Toggle engine sound" title="Engine sound (M)"><svg><use href="#mute"/></svg></button>
@@ -61,9 +62,10 @@
 <div class="statusHead"><strong id="truckName"></strong><button id="closeTelemetry" aria-label="Close instruments"><svg><use href="#cross"/></svg></button></div>
 <div class="statusData"><div>Diesel<b id="diesel"></b></div><div>Coolant<b id="coolant"></b></div><div>Brake air<b id="brakeAir"></b></div></div>
 <div class="fuelTrack"><i id="fuelFill"></i></div>
-<div class="statusData" style="margin-top:8px"><div>Exide 24V<b id="batVal">25.2 V</b></div><div>Oil press<b id="oilVal">0.0 bar</b></div><div>Wear T/B<b id="wearVal">100/100%</b></div></div>
-<div class="statusData" style="margin-top:4px"><div>Pack SoC<b id="socVal">100%</b></div><div>Alternator<b id="altVal">0 A</b></div><div>Starter<b id="starterVal">32 °C</b></div></div>
-<div class="statusData" style="margin-top:4px"><div>Coolant lvl<b id="coolLvlVal">100%</b></div><div>Oil lvl / T<b id="oilLvlVal">100% · 32°</b></div><div>Service<b id="maintVal">OK</b></div></div>
+<div class="statusData" style="margin-top:8px"><div>Exide 24V<b id="batVal">25.2 V</b></div><div>Pack SoC<b id="socVal">100%</b></div><div>Bat current<b id="batCurVal">0.0 A</b></div></div>
+<div class="statusData" style="margin-top:4px"><div>Alt output<b id="altVal">0 A</b></div><div>Alt cap<b id="altCapVal">80 A · OFF</b></div><div>Elec demand<b id="elecLoadVal">0.0 A</b></div></div>
+<div class="statusData" style="margin-top:4px"><div>Oil press<b id="oilVal">0.0 bar</b></div><div>Starter<b id="starterVal">32 °C</b></div><div>Wear T/B<b id="wearVal">100/100%</b></div></div>
+<div class="statusData" style="margin-top:4px"><div>Coolant lvl<b id="coolLvlVal">100%</b></div><div>Oil lvl / T<b id="oilLvlVal">100% · 32°</b></div><div>Service / Faults<b id="maintVal">OK</b></div></div>
 <div class="cabGrid" style="margin:8px 0">
 <button id="refuelBtn">Refuel +50L</button><button id="refuelFullBtn">Fill tank</button>
 <button id="chargeBatBtn">Charge bat</button><button id="refillCoolBtn">Refill cool</button>
@@ -72,6 +74,7 @@
 <button id="manClutchBtn" title="Manual clutch (', hold Shift)">Clutch: AUTO</button><button id="punctureBtn" title="Simulate flat tyre">Puncture</button>
 <button id="airLeakBtn" title="Simulate brake air-line leak">Brake air leak: OFF</button><button id="suspLeakBtn" title="Simulate Eicher lift-axle suspension air leak">Suspension leak: OFF</button>
 <button id="coolLeakBtn" title="Simulate coolant leak">Coolant leak: OFF</button><button id="fuelLeakBtn" title="Simulate diesel fuel tank leak">Fuel leak: OFF</button>
+<button id="teleDiagBtn" style="grid-column:span 2" title="Open manual failure diagnostics (F8)">Test Failures Panel (F8)</button>
 </div>
 <div class="statusData" style="margin-bottom:4px"><div>Boost<b id="boostVal">0.0 bar</b></div><div>Brake<b id="brkTempVal">32 °C</b></div><div>Clutch T<b id="cltTempVal">32 °C</b></div></div>
 <div class="statusData" style="margin-bottom:6px"><div>Air comp<b id="compVal">OK</b></div><div>Roll risk<b id="rollVal">0%</b></div><div>Clutch<b id="clutchVal">0%</b></div></div>
@@ -129,13 +132,15 @@
 <label class="cabRange"><span>Left window</span><input id="extWinL" type="range" min="0" max="1" step="0.02" value="0"></label>
 <label class="cabRange"><span>Right window</span><input id="extWinR" type="range" min="0" max="1" step="0.02" value="0"></label>
 </aside>
-<div id="diagBar" hidden><span>Diagnostic mode · saves protected</span><button id="diagOpenBtn" type="button">Test Failures</button><button id="diagExitBtn" type="button">Exit Diagnostic</button></div>
+<div id="diagBar" hidden><span id="diagBarText">Diagnostic mode · saves protected</span><button id="diagOpenBtn" type="button">Test Failures</button><button id="diagExitBtn" type="button">Exit Diagnostic</button></div>
+<div id="failAlerts" role="alert" aria-live="assertive"></div>
+<aside id="autoFailPanel" hidden aria-label="Developer accelerated failure testing"></aside>
 <div id="message"></div>
 <dialog id="guide">
 <div class="heading">Controls &amp; settings<button class="close" aria-label="Close controls and settings"><svg><use href="#cross"/></svg></button></div>
 <div class="modes guideTabs" role="tablist" aria-label="Controls and settings sections"><button id="tabControls" type="button" role="tab" aria-selected="true" class="active">Controls</button><button id="tabFailures" type="button" role="tab" aria-selected="false">Mechanical failures</button></div>
 <div id="guideControls">
-<dl><dt>Instruments / Eicher cargo</dt><dd>I</dd><dt>Start engine</dt><dd>E</dd><dt>Demo / stop</dt><dd>P</dd><dt>Hide / show interface</dt><dd>H</dd><dt>Map overview</dt><dd>G</dd><dt>Shift down / up</dt><dd>J / K</dd><dt>Neutral gear</dt><dd>N</dd><dt>Tipper (Volvo) / Lift axle (Eicher)</dt><dd>U</dd><dt>Accelerate</dt><dd>W / ↑</dd><dt>Service brake</dt><dd>S / ↓ / Space</dd><dt>Steer</dt><dd>A D / ← →</dd><dt>Reverse / drive at rest</dt><dd>Q</dd><dt>Switch truck</dt><dd>1 / 2</dd><dt>Change camera</dt><dd>C</dd><dt>Look around / zoom</dt><dd>Drag / scroll</dd><dt>Reset both trucks</dt><dd>R</dd><dt>Headlights</dt><dd>L</dd><dt>Left / right indicator</dt><dd>Z / V</dd><dt>Hazard lights</dt><dd>X</dd><dt>Eicher ignition key</dt><dd>]</dd><dt>Eicher handbrake</dt><dd>Y</dd><dt>Eicher wipers / washer</dt><dd>, / .</dd><dt>Eicher cabin fan / light</dt><dd>[ / O</dd><dt>Engine sound</dt><dd>M</dd></dl>
+<dl><dt>Instruments / Eicher cargo</dt><dd>I</dd><dt>Start engine</dt><dd>E</dd><dt>Demo / stop</dt><dd>P</dd><dt>Hide / show interface</dt><dd>H</dd><dt>Map overview</dt><dd>G</dd><dt>Shift down / up</dt><dd>J / K</dd><dt>Neutral gear</dt><dd>N</dd><dt>Tipper (Volvo) / Lift axle (Eicher)</dt><dd>U</dd><dt>Accelerate</dt><dd>W / ↑</dd><dt>Service brake</dt><dd>S / ↓ / Space</dd><dt>Steer</dt><dd>A D / ← →</dd><dt>Reverse / drive at rest</dt><dd>Q</dd><dt>Switch truck</dt><dd>1 / 2</dd><dt>Change camera</dt><dd>C</dd><dt>Look around / zoom</dt><dd>Drag / scroll</dd><dt>Reset both trucks</dt><dd>R</dd><dt>Headlights</dt><dd>L</dd><dt>Left / right indicator</dt><dd>Z / V</dd><dt>Hazard lights</dt><dd>X</dd><dt>Eicher ignition key</dt><dd>]</dd><dt>Eicher handbrake</dt><dd>Y</dd><dt>Eicher wipers / washer</dt><dd>, / .</dd><dt>Eicher cabin fan / light</dt><dd>[ / O</dd><dt>Test failures (diagnostics)</dt><dd>F8</dd><dt>Auto failure test (dev)</dt><dd>F9</dd><dt>Engine sound</dt><dd>M</dd></dl>
 <p>Burdwan starts at the garage outside town. Follow the rough link road (potholes, boulders, washboard and humps) to the market on GT Road. Press Start engine, then hold Drive or W to pull out. Steer through the bends yourself. Use − and + to shift, or press N for neutral (coasting). Shifting up from neutral while rolling matches your speed automatically. The orange rev bar means you are near the top of the gear. Stop before selecting reverse. Reset returns to the garage. Stay on the left. Choose a location to jump there. The separate demo follows the loop or approaches the station from its forecourt. Steering or pressing a pedal takes over.</p>
 <p>With a standard gamepad, start with D-pad right, steer with the left stick, accelerate with RT, brake with LT and use Y to change camera. Use X to shift down, A to shift up, B for reverse, Back to switch trucks and D-pad left to hide the interface. Use LB / RB for indicators and D-pad up / down for headlights and hazards. On touchscreens, drag the bottom-left steering slider smoothly (it centers on release) and pinch to zoom. Follow the glowing 3D beacon and minimap marker during delivery jobs.</p>
 <p>Orbit follows the active truck. Drag in the cockpit to look around. In Burdwan, the map moves onto the dashboard tablet. Tap the tablet or press G to switch between nearby roads and the full route.</p>
@@ -146,5 +151,5 @@
 </dialog>
 <div id="loading">Preparing trucks…</div>
 <script>function fail(msg){let el=document.getElementById('loading');el.hidden=false;el.textContent='Unable to load HAUL. '+msg}window.onerror=(msg,url,n)=>fail(msg+' ('+n+')');window.onunhandledrejection=e=>fail(e.reason?.message||'Reload to try again.')</script>
-<script type="importmap">{"imports":{"./fluids.js":"./fluids.js?v=diesel48","./drive.js":"./drive.js?v=town-only1"}}</script>
-<script type="module" src="./main.js?v=27"></script></body></html>
+<script type="importmap">{"imports":{"./fluids.js":"./fluids.js?v=diesel48","./drive.js":"./drive.js?v=town-only1","./failures.js":"./failures.js?v=p5a2","./failure-settings.js":"./failure-settings.js?v=p5a2","./electrical.js":"./electrical.js?v=p5a2","./storage.js":"./storage.js?v=p5a2","./telemetry.js":"./telemetry.js?v=p5a2","./physics.js":"./physics.js?v=p5a2","./interior.js":"./interior.js?v=p5a2"}}</script>
+<script type="module" src="./main.js?v=28"></script></body></html>

@@ -138,7 +138,7 @@ function display(t){
     const tripKm=((t.trip||0)/1000).toFixed(1)
     text('ODO '+String(odoKm).padStart(6,'0')+' km   ·   TRIP '+tripKm+' km',512,184,18,'#ffd78c')
     const lowRpm=t.ignition!=='running'||rpm<300
-    warn(348,210,'BAT',bulbCheck||!!t.batLow||!!t.altFault||altFail||(!t.alternator&&t.ignition==='running')||(t.battery??25.2)<23.2)
+    warn(348,210,'BAT',bulbCheck||!!t.batLow||!!t.altFault||altFail||((!t.alternator||!!t.batDischarging)&&t.ignition==='running')||(t.battery??25.2)<23.2)
     warn(402,210,'OIL',bulbCheck||lowRpm||!!t.oilLow||!!t.oilLevelLow)
     warn(456,210,'ENG',bulbCheck||!!t.overheating||!!t.criticalOverheat||(t.temp??32)>103||(t.lugging||0)>.35||(t.engineWear||0)>.4,'#ff9f1c')
     warn(512,210,'EXH',bulbCheck||!!t.exhaustBrake,'#fbbf24')
@@ -152,7 +152,7 @@ function display(t){
     warn(598,234,'AXLE↑',bulbCheck||(t.lift||0)>.5,'#fbbf24')
     warn(662,234,'CLT!',bulbCheck||(t.clutchTemp||32)>220,'#ff9f1c')
    }else{
-    warn(310,224,'BAT',!!t.batLow||!!t.altFault||altFail||(!t.alternator&&t.ignition==='running')||(t.battery??25.2)<23.2)
+    warn(310,224,'BAT',!!t.batLow||!!t.altFault||altFail||((!t.alternator||!!t.batDischarging)&&t.ignition==='running')||(t.battery??25.2)<23.2)
     warn(370,224,'(P)',!!t.handbrake||!!t.springBrake)
     warn(438,224,'EXH',!!t.exhaustBrake,'#fbbf24')
     warn(512,224,'DIFF',!!t.diffLock,'#fbbf24')

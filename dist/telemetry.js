@@ -226,6 +226,7 @@ export function repairTyres(t){
  if(t.failures?.tyrePuncture){
   t.failures.tyrePuncture.active=false;t.failures.tyrePuncture.severity=0
   t.failures.tyrePuncture.diagnostic=false;t.failures.tyrePuncture.targets=[]
+  t.failures.tyrePuncture.exposure=0;t.failures.tyrePuncture.hazard=0;t.failures.tyrePuncture.scheduleRoll=null
  }
  t.maintenanceStatus=getMaintenanceStatus(t).status
 }
@@ -345,6 +346,7 @@ export function serviceTruck(t){
  replaceEngineOil(t)
  t.kmSinceService=0;t.hoursSinceService=0
  repairAllFailures(t)
+ if(Array.isArray(t._autoFailureEvents))t._autoFailureEvents.length=0
  repairTyres(t)
  serviceElectricalState(t)
  resetFluidSystems(t)

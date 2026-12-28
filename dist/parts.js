@@ -47,7 +47,22 @@ line(p,chrome,[x-s*.54*size,y+.55*size,z+s*.01],[x-s*size,y+size,z+s*.01],.16*si
 box(p,chrome,x-s*.88*size,y+.91*size,z+s*.01,.34*size,.3*size,.012)
 label(p,'V O L V O',x,y,z+s*.024,size*1.88,size*.58,back?0:pi,'#fff','#1c2a3a')
 }else{
-let m=canvas(256,160,(c,w,h)=>{let a=c.createLinearGradient(0,0,0,h);a.addColorStop(0,'#fff');a.addColorStop(.5,'#bbbfc4');a.addColorStop(1,'#556371');c.fillStyle=a;c.beginPath();c.ellipse(128,80,124,76,0,0,tau);c.fill();c.fillStyle='#252b34';c.fill(new Path2D('M158 26 L95 25 L53 42 L28 73 L25 100 L47 129 L96 139 L78 115 L100 72 L169 72 L179 83 L211 79 L185 52 L135 40 L160 39 Z'));c.fillRect(112,96,94,5);c.fillRect(105,110,100,5)})
+// Original VAJRA metallic brushed-chrome oval crest (stylized winged-V thunderbolt emblem — 100% original IP)
+let m=canvas(256,160,(c,w,h)=>{
+ let a=c.createLinearGradient(0,0,0,h);a.addColorStop(0,'#ffffff');a.addColorStop(.48,'#c6ccd3');a.addColorStop(1,'#55616d')
+ c.fillStyle=a;c.beginPath();c.ellipse(128,80,122,74,0,0,tau);c.fill()
+ c.strokeStyle='#1c232b';c.lineWidth=7;c.beginPath();c.ellipse(128,80,112,64,0,0,tau);c.stroke()
+ c.fillStyle='#1b222a';c.beginPath();c.ellipse(128,80,106,58,0,0,tau);c.fill()
+ // Stylized chrome winged-V crest
+ const cg=c.createLinearGradient(0,28,0,132);cg.addColorStop(0,'#ffffff');cg.addColorStop(.55,'#d2d9e0');cg.addColorStop(1,'#7d8a96')
+ c.fillStyle=cg
+ c.beginPath()
+ c.moveTo(42,46);c.lineTo(94,46);c.lineTo(128,104);c.lineTo(162,46);c.lineTo(214,46)
+ c.lineTo(194,64);c.lineTo(170,64);c.lineTo(128,132);c.lineTo(86,64);c.lineTo(62,64);c.closePath();c.fill()
+ // Center lightning spear accent
+ c.fillStyle='#f25821'
+ c.beginPath();c.moveTo(128,32);c.lineTo(142,64);c.lineTo(128,84);c.lineTo(114,64);c.closePath();c.fill()
+})
 decal(p,m,x,y,z+s*.01,size*2,size*1.3,back?0:pi)
 }}
 export function grille(p,x,y,z,w,h){

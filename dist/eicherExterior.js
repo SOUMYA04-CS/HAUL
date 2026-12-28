@@ -9,19 +9,127 @@ import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,bake,canvas,black,r
 import {buildDustAndDirt,applyTyreDirt} from './dust.js'
 
 const {abs,sin,cos,min,max,clamp= (x,a,b)=>min(b,max(a,x))}=Math
-const engBlock=mat(0x2d3339,.62,.42)
-const engAlu=mat(0x9ca6b0,.34,.68)
-const engCover=mat(0x1f252c,.45,.25)
+const _engRnd=(s0)=>{let s=s0>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+// Procedural PBR engine textures (headless-safe canvas ops only — zero strokeText/roundRect/clearRect)
+const makeCastIronMat=()=>{
+ const t=canvas(256,256,(c,W,H)=>{
+  const r=_engRnd(4109)
+  c.fillStyle='#32383f';c.fillRect(0,0,W,H)
+  for(let i=0;i<1200;i++){
+   const x=r()*W,y=r()*H,sz=1.5+r()*3.5
+   c.fillStyle=r()>.5?'rgba(84,92,102,0.22)':'rgba(18,22,26,0.34)'
+   c.fillRect(x,y,sz,sz)
+  }
+  // Subtle oil-grime banding & horizontal casting seams
+  for(let y=32;y<H;y+=48){
+   c.fillStyle='rgba(16,18,21,0.38)';c.fillRect(0,y,W,5)
+   c.fillStyle='rgba(110,118,128,0.18)';c.fillRect(0,y+5,W,2)
+  }
+  for(let x=24;x<W;x+=64){
+   c.fillStyle='rgba(14,17,20,0.24)';c.fillRect(x,0,4,H)
+   c.fillStyle='rgba(160,170,180,0.32)';c.beginPath();c.arc(x+2,20,4,0,tau);c.fill()
+   c.beginPath();c.arc(x+2,H-20,4,0,tau);c.fill()
+  }
+ })
+ return new T.MeshStandardMaterial({map:t.map,roughness:.64,metalness:.46})
+}
+const makeCastAluMat=()=>{
+ const t=canvas(256,256,(c,W,H)=>{
+  const r=_engRnd(7723)
+  c.fillStyle='#a2abb4';c.fillRect(0,0,W,H)
+  for(let y=0;y<H;y+=2){
+   c.fillStyle=r()>.5?'rgba(232,238,244,0.16)':'rgba(82,90,98,0.14)'
+   c.fillRect(0,y,W,1.5)
+  }
+  for(let i=0;i<600;i++){
+   c.fillStyle=r()>.5?'rgba(62,56,48,0.12)':'rgba(240,244,248,0.14)'
+   c.fillRect(r()*W,r()*H,3+r()*5,2+r()*4)
+  }
+  c.strokeStyle='rgba(66,74,82,0.28)';c.lineWidth=2;c.strokeRect(6,6,W-12,H-12)
+ })
+ return new T.MeshStandardMaterial({map:t.map,roughness:.36,metalness:.68})
+}
+const makeValveCoverMat=()=>{
+ const t=canvas(256,256,(c,W,H)=>{
+  const r=_engRnd(9001)
+  c.fillStyle='#21262c';c.fillRect(0,0,W,H)
+  for(let i=0;i<900;i++){
+   c.fillStyle=r()>.5?'rgba(60,68,76,0.22)':'rgba(8,10,12,0.34)'
+   c.fillRect(r()*W,r()*H,2.2,2.2)
+  }
+  // Ribbed composite reinforcement channels & silver flange bolts
+  for(let y=28;y<H-20;y+=34){
+   c.fillStyle='rgba(12,14,17,0.55)';c.fillRect(10,y,W-20,6)
+   c.fillStyle='rgba(92,102,114,0.28)';c.fillRect(10,y+6,W-20,2)
+  }
+  for(let x=20;x<W;x+=44){
+   c.fillStyle='#b8c1ca';c.beginPath();c.arc(x,12,3.5,0,tau);c.fill()
+   c.beginPath();c.arc(x,H-12,3.5,0,tau);c.fill()
+  }
+ })
+ return new T.MeshStandardMaterial({map:t.map,roughness:.52,metalness:.26})
+}
+const makeExhaustMat=()=>{
+ const t=canvas(256,256,(c,W,H)=>{
+  const r=_engRnd(2347)
+  c.fillStyle='#5c4637';c.fillRect(0,0,W,H)
+  for(let i=0;i<850;i++){
+   const pick=r()
+   c.fillStyle=pick<.35?'rgba(128,74,42,0.28)':pick<.7?'rgba(42,30,24,0.32)':'rgba(156,120,82,0.18)'
+   c.fillRect(r()*W,r()*H,3+r()*6,3+r()*6)
+  }
+ })
+ return new T.MeshStandardMaterial({map:t.map,roughness:.76,metalness:.36})
+}
+const makeAirCapMat=()=>{
+ const t=canvas(256,256,(c,W,H)=>{
+  c.fillStyle='#1d2227';c.fillRect(0,0,W,H)
+  c.save();c.translate(W/2,H/2)
+  c.fillStyle='#2a3037';c.beginPath();c.arc(0,0,118,0,tau);c.fill()
+  c.strokeStyle='#111519';c.lineWidth=6;c.beginPath();c.arc(0,0,94,0,tau);c.stroke()
+  // Molded radial louvers & strengthening ribs matching real Eicher air cleaner drum cap
+  for(let i=0;i<16;i++){
+   const a=i*tau/16
+   c.strokeStyle='#14181c';c.lineWidth=5
+   c.beginPath();c.moveTo(cos(a)*28,sin(a)*28);c.lineTo(cos(a)*92,sin(a)*92);c.stroke()
+   c.strokeStyle='#3d454e';c.lineWidth=2
+   c.beginPath();c.moveTo(cos(a+.06)*30,sin(a+.06)*30);c.lineTo(cos(a+.06)*88,sin(a+.06)*88);c.stroke()
+  }
+  c.fillStyle='#191e23';c.beginPath();c.arc(0,0,26,0,tau);c.fill()
+  c.fillStyle='#6c7680';c.beginPath();c.arc(0,0,8,0,tau);c.fill()
+  c.restore()
+ })
+ return new T.MeshStandardMaterial({map:t.map,roughness:.64,metalness:.14})
+}
+let engBlock,engAlu,engCover,exhaustMat,airCapMat
+// Lazy initialization avoids calling document.createElement('canvas') at module import time in headless Node tests (e.g. test-phase2.js).
+const ensureEngineMats=()=>{
+ if(engBlock)return
+ if(typeof document==='undefined'){
+  engBlock=mat(0x32383f,.64,.46)
+  engAlu=mat(0xa2abb4,.36,.68)
+  engCover=mat(0x21262c,.52,.26)
+  exhaustMat=mat(0x5c4637,.76,.36)
+  airCapMat=mat(0x2a3037,.64,.14)
+  return
+ }
+ engBlock=makeCastIronMat()
+ engAlu=makeCastAluMat()
+ engCover=makeValveCoverMat()
+ exhaustMat=makeExhaustMat()
+ airCapMat=makeAirCapMat()
+}
 const engOrange=mat(0xd96b14,.42,.25)
+const siliconeOrange=mat(0xe05a26,.38,.08)
 const brass=mat(0xc9963b,.36,.62)
 const airBlue=mat(0x1d70a2,.48,.08)
 const airRed=mat(0xb82025,.48,.08)
 const airYellow=mat(0xd9a718,.48,.08)
 const coolantMat=mat(0x252b31,.65,.1)
-const exhaustMat=mat(0x52453c,.72,.35)
 
 // 1. Detailed inline-6 diesel engine, turbocharger, radiator & gearbox under tiltable cab
 export function buildEicherEngine(t,body){
+ ensureEngineMats()
  const eng=t.eicherEngine=group(body,0,0,0)
  // Engine block (mounted between front frame rails x = ±0.49, z = 0.72..2.22, clear beneath cab floor)
  const blk=group(eng,0,.86,1.38)
@@ -60,10 +168,28 @@ export function buildEicherEngine(t,body){
  tor(turbo,chrome,-.045,0,0,.04,.012,'x',16)
  // Exhaust downpipe heading aft
  path(blk,exhaustMat,[[.42,.16,.18],[.42,.02,.46],[.36,-.18,.88],[.34,-.28,1.25]],.042)
- // Intake manifold & charge-air pipe (left side -X)
+ // Crisp metallic EUTECH 6 engine nameplate on top of the textured valve cover
+ {
+  const plateTex=canvas(256,64,(c,W,H)=>{
+   c.fillStyle='#1b2026';c.fillRect(0,0,W,H)
+   c.strokeStyle='#9ea8b4';c.lineWidth=4;c.strokeRect(4,4,W-8,H-8)
+   c.font='bold 30px Arial';c.textAlign='center';c.textBaseline='middle'
+   c.fillStyle='#e8edf2';c.fillText('V-TECH 6',W/2,H/2+1)
+  })
+  const plate=mesh(blk,new T.PlaneGeometry(.24,.06),new T.MeshStandardMaterial({map:plateTex.map,roughness:.36,metalness:.55}),.02,.528,.02)
+  plate.rotation.x=-pi/2
+  plate.name='Eicher valve badge'
+ }
+ // Corrugated engine wiring harness loom & yellow tie-down clips running along the top of the head
+ path(blk,black,[[-.15,.44,-.38],[-.17,.45,.04],[-.15,.43,.40]],.016)
+ for(const tz of [-.24,0,.24])cyl(blk,airYellow,-.16,.445,tz,.019,.012,'z',8)
+ // Intake manifold, cast-aluminum crossover pipe & prominent orange silicone turbo elbow hose (matching real Eicher engine bay!)
  cyl(blk,engAlu,-.27,.26,0,.048,.86,'z',16)
  path(blk,airBlue,[[-.27,.26,-.42],[-.31,.24,-.60],[-.24,.12,-.74]],.038)
  path(blk,engAlu,[[.37,.22,.12],[.31,.38,-.18],[.12,.40,-.48],[-.22,.34,-.56]],.034)
+ const oHose=group(blk);oHose.name='Eicher turbo orange hose'
+ path(oHose,siliconeOrange,[[.32,.26,-.16],[.38,.24,-.30],[.37,.16,-.44]],.052)
+ for(const [hx,hy,hz] of [[.33,.25,-.19],[.37,.17,-.41]])tor(oHose,chrome,hx,hy,hz,.057,.007,'z',16)
  // Spin-on oil & fuel filter canisters (left side)
  for(const [z,col] of [[-.18,engOrange],[.08,steel],[.24,mat(0xf2f4f7,.4,.2)]]){
   cyl(blk,col,-.28,-.06,z,.052,.17,'y',16)
@@ -107,6 +233,37 @@ export function buildEicherEngine(t,body){
  }
  bake(blk)
  bake(rad)
+
+ // Chassis-mounted BS6 Air Cleaner Canister ("mini tank") & engine turbocharger intake ducting (stays on chassis when cab tilts!)
+ const airSys=group(eng);airSys.name='Eicher engine air intake'
+ // Heavy cylindrical black air filter housing mounted above right chassis rail (clear above white EATS box y=1.154)
+ cyl(airSys,engCover,.78,1.42,2.46,.145,.42,'x',24)
+ cyl(airSys,black,.56,1.42,2.46,.150,.05,'x',24)
+ cyl(airSys,black,.98,1.42,2.46,.150,.06,'x',24)
+ // Textured radial-ribbed circular outward end cap & latch clips matching real Eicher Pro 6048 XP drum
+ const capDisc=mesh(airSys,new T.CircleGeometry(.142,24),airCapMat,1.013,1.42,2.46)
+ capDisc.rotation.y=pi/2
+ for(const a of [0,pi/2,pi,pi*1.5]){
+  box(airSys,steel,.99,1.42+sin(a)*.148,2.46+cos(a)*.148,.055,.018,.018,.004)
+ }
+ // Steel mounting straps & dust-unloader rubber valve
+ for(const sx of [.68,.88]){
+  tor(airSys,steel,sx,1.42,2.46,.149,.011,'x',24)
+  line(airSys,iron,[sx,1.28,2.46],[.54,1.04,2.44],.024)
+ }
+ cyl(airSys,rubber,.78,1.25,2.46,.024,.065,'y',10,.014)
+ // Molded 90-degree vertical inlet elbow with flared stainless collar receiving the cab snorkel rubber boot when cab is closed
+ path(airSys,black,[[.94,1.42,2.46],[.94,1.54,2.52],[.94,1.66,2.52]],.082)
+ tor(airSys,chrome,.94,1.65,2.52,.088,.007,'y',20)
+ // Thick black engine intake pipe + orange silicone coupler running from air cleaner outlet straight to the right-side turbocharger!
+ path(airSys,black,[[.62,1.42,2.38],[.62,1.24,2.08],[.54,1.08,1.80],[.35,1.02,1.58]],.056)
+ cyl(airSys,siliconeOrange,.45,1.05,1.70,.060,.085,'z',16)
+ for(const [cx,cy,cz] of [[.62,1.38,2.32],[.58,1.16,1.94],[.42,1.04,1.66]]){
+  cyl(airSys,chrome,cx,cy,cz,.061,.020,'z',14)
+ }
+ bake(airSys)
+ t.chassisIntakeIn=group(eng,.94,1.66,2.52)
+ t.intakeBellowsParts=null
 }
 
 // 2. Rotating driveshaft with universal joint yokes & detailed differential pinions
@@ -230,7 +387,7 @@ export function buildFlexibleMudflaps(t,body){
   for(const dx of [-.18,0,.18])cyl(piv,chrome,s*.023+dx,-.015,.026,.009,.018,'z',6)
   // Bottom anti-spray edge strip
   box(piv,black,s*.023,-.575,0,.55,.024,.044,.005)
-  labelOnFlap(piv,v?'V O L V O':'E I C H E R',s*.023,-.462,.025)
+  labelOnFlap(piv,v?'V O L V O':'V A J R A',s*.023,-.462,.025)
   t.mudflaps.push({pivot:piv,angle:0,vel:0,s})
  }
 }
@@ -245,6 +402,7 @@ function labelOnFlap(piv,txt,x,y,z){
 
 // 5. Chassis air/brake/ABS wiring harness & coiled suzie hoses behind cab
 export function buildChassisWiring(t,p){
+ ensureEngineMats()
  const {L,axes}=t
  // Frame rail harnesses (red emergency, yellow service, blue lift/aux, black ABS)
  const rails=[
@@ -300,7 +458,7 @@ export function updateEicherExterior(t,dt,mode='town'){
  if(abs(t.cabTilt-tiltGoal)<.001)t.cabTilt=tiltGoal
  if(t.cabTiltPivot)t.cabTiltPivot.rotation.x=-t.cabTilt
 
- // Engine cooling fan spins with RPM
+// Engine cooling fan spins with RPM
  if(t.engineFan){
   const rpm=t.ignition==='running'||t.ignition==='starting'?(t.rpm||695):0
   t.engineFan.rotation.z+=rpm*.018*dt
@@ -367,7 +525,7 @@ export function updateEicherExterior(t,dt,mode='town'){
    const da=(t['door'+key]||0)+(dg-(t['door'+key]||0))*min(1,dt*6)
    t['door'+key]=abs(da-dg)<.002?dg:da
    // Left door hinges outward (+Y), right door hinges outward (-Y)
-   t.doorPivots[key].rotation.y=s<0?-t['door'+key]*1.08:t['door'+key]*1.08
+   t.doorPivots[key].rotation.y=s<0?-t['door'+key]*.86:t['door'+key]*.86
   }
  }
  if(t.doorWindows){

@@ -1,5 +1,6 @@
-import {T,group,box,cyl,tor,bake,decal,canvas,steel,black,chrome,plastic} from './parts.js'
+import {T,group,box,cyl,tor,bake,decal,canvas,mat,steel,black,chrome,plastic} from './parts.js'
 import {gears} from './drivetrain.js'
+import {EICHER_COCKPIT_DZ} from './physics.js'
 
 // Game H-pattern. The leftmost gate is reverse. Odd gears are forward.
 // Each forward gear has a distinct slot, including the top gear on the Eicher.
@@ -32,7 +33,7 @@ function pattern(v){
 }
 
 export function buildLever(t,cab){
- const base=group(cab,.045,2.083,1.235)
+ const base=group(cab,.045,2.083,1.235+(t.v?0:EICHER_COCKPIT_DZ))
  const length=t.v?.216:.246
  const boot=group(base)
  cyl(boot,black,0,0,0,.091,.023,'y',32)
@@ -43,8 +44,9 @@ export function buildLever(t,cab){
  cyl(shaft,black,0,length-.047,0,.023,.056,'y',24)
  cyl(shaft,chrome,0,length-.061,0,.024,.008,'y',24)
  bake(shaft)
- // Independent folds let the gaiter flex while its lower edge stays seated.
- const folds=Array.from({length:6},(_,i)=>cyl(base,black,0,0,0,.074-i*.008,.015,'y',24,.08-i*.008))
+ // Independent folds let the gaiter flex while its lower edge stays seated (slate-blue ribbed boot on Eicher).
+ const gaiterMat=t.v?black:mat(0x4b6a7d,.76,.03)
+ const folds=Array.from({length:8},(_,i)=>cyl(base,gaiterMat,0,0,0,.078-i*.0068,.015,'y',24,.086-i*.0068))
  const handle=group(base)
  box(handle,black,0,0,0,.102,.084,.102,.03)
  box(handle,steel,0,.029,0,.098,.026,.088,.012)
@@ -59,7 +61,7 @@ export function buildLever(t,cab){
   handle.position.set(x,y,z)
   shaft.quaternion.setFromUnitVectors(up,axis.set(x,y,z).normalize())
   for(let i=0;i<folds.length;i++){
-   const h=.017+i*.011
+   const h=.015+i*.0125
    folds[i].position.set(x*h/y,h,z*h/y)
   }
  }

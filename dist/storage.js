@@ -2,10 +2,11 @@ import {getSpec,computeLiftAxleState} from './specs.js'
 import {updateElectrical,resolveBatteryPackState} from './electrical.js'
 import {getMaintenanceStatus} from './telemetry.js'
 import {extractFailureState,applyFailureState,isDiagnosticActive,isAcceleratedTestingActive,getFailureScheduleRng,setFailureScheduleSeed} from './failures.js'
+import {extractComponentRiskState,applyComponentRiskState} from './failure-risk.js'
 import {extractFluidContamination,applyFluidContamination,snapCoolantReservoir} from './fluids.js'
 
-export const CONDITION_SAVE_VERSION=4
-const SUPPORTED_SAVE_VERSIONS=new Set([1,2,3,4])
+export const CONDITION_SAVE_VERSION=5
+const SUPPORTED_SAVE_VERSIONS=new Set([1,2,3,4,5])
 const KEY_PREFIX='haul-condition-v1-'
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
 const finite=(v,fallback)=>typeof v==='number'&&Number.isFinite(v)?v:fallback
@@ -22,6 +23,8 @@ export function extractVehicleCondition(t){
  return {
   fuel:clamp(finite(t.fuel,30),0,t.fuelCap||350),
   coolant:clamp(finite(t.coolant,spec.coolantCap),0,t.coolantCap||spec.coolantCap),
+  engineTemp:clamp(finite(t.engineTemp,t.temp??32),32,142),
+  worldTimeMin:((finite(t.worldTimeMin,14*60+35)%1440)+1440)%1440,
   oil:clamp(finite(t.oil,spec.oilCap),0,t.oilCap||spec.oilCap),
   oilQuality:clamp(finite(t.oilQuality,100),0,100),
   bat1Charge:pack.bat1Charge,
@@ -33,6 +36,7 @@ export function extractVehicleCondition(t){
   altFault:!!t.altFault,
   batTimeScale:finite(t.batTimeScale,spec.batTimeScale)>0?finite(t.batTimeScale,spec.batTimeScale):spec.batTimeScale,
   engineWear:clamp(finite(t.engineWear,0),0,1),
+  engineSeized:!!t.engineSeized,
   clutchWear:clamp(finite(t.clutchWear,0),0,1),
   gearboxWear:clamp(finite(t.gearboxWear,0),0,1),
   brakeWear:clamp(finite(t.brakeWear,100),0,100),
@@ -54,7 +58,8 @@ export function extractVehicleCondition(t){
   hoursSinceOilService:Math.max(0,finite(t.hoursSinceOilService,0)),
   fluidStains:extractFluidContamination(t),
   failures:extractFailureState(t),
-  failureScheduleRng:getFailureScheduleRng(t)
+  failureScheduleRng:getFailureScheduleRng(t),
+  componentRisk:extractComponentRiskState(t)
  }
 }
 
@@ -69,7 +74,10 @@ export function applyVehicleCondition(t,raw){
   setFailureScheduleSeed(t,raw.failureScheduleRng)
  }
  applyFailureState(t,raw.failures)
+ t.engineSeized=!!raw.engineSeized&&!!t.failures?.engineBreakdown?.active
  if(typeof raw.coolant==='number'&&Number.isFinite(raw.coolant))t.coolant=clamp(raw.coolant,0,coolCap)
+ if(typeof raw.engineTemp==='number'&&Number.isFinite(raw.engineTemp))t.engineTemp=clamp(raw.engineTemp,32,142)
+ if(typeof raw.worldTimeMin==='number'&&Number.isFinite(raw.worldTimeMin))t.worldTimeMin=((raw.worldTimeMin%1440)+1440)%1440
  if(typeof raw.oil==='number'&&Number.isFinite(raw.oil))t.oil=clamp(raw.oil,0,oilCap)
  if(typeof raw.oilQuality==='number'&&Number.isFinite(raw.oilQuality))t.oilQuality=clamp(raw.oilQuality,0,100)
  if(typeof raw.batHealth==='number'&&Number.isFinite(raw.batHealth))t.batHealth=clamp(raw.batHealth,20,100)
@@ -169,6 +177,7 @@ export function applyVehicleCondition(t,raw){
  t.liftRollingForce=ls.rollingForce;t.liftRefRollingForce=ls.refRollingForce;t.liftBellowsInflation=ls.bellowsInflation
  t.coolantLow=(t.coolant??coolCap)/coolCap<spec.coolantLowFrac
  t.oilLevelLow=(t.oil??oilCap)/oilCap<spec.oilLowFrac
+ applyComponentRiskState(t,raw.componentRisk)
  applyFluidContamination(t,raw.fluidStains)
  snapCoolantReservoir(t)
  updateElectrical(t,0)
@@ -205,7 +214,7 @@ export function loadVehicleCondition(t,storage=defaultStorage()){
   return {ok:false,restored:false,reason:'invalid-schema'}
  }
  t._preDiagnosticCondition=null;t._preDiagnosticRuntime=null;t.diagnosticMode=false
- t._preAccelCondition=null;t._preAccelRuntime=null;t.failureAccelScale=1
+ t._preAccelCondition=null;t._preAccelRuntime=null;t.failureAccelScale=1;t.deteriorationTestScale=1
  applyVehicleCondition(t,parsed.condition)
  return {ok:true,restored:true,reason:'ok'}
 }

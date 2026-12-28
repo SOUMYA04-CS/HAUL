@@ -188,10 +188,112 @@ let m=canvas(128,128,(c,W,H)=>{let l=c.createRadialGradient(64,64,1,64,64,64);l.
 return m}
 let tireSh=shadow(1,1,.84),shadowBody=shadow(1,1,.64),softer=shadow(1,1,.26)
 function shade(g,m,x,z,w,h){let o=decal(g,m,x,.009,z,w,h);o.rotation.x=-pi/2;o.renderOrder=-1;o.userData.floor=true;return o}
-// Matched side guards between the two steering axles. The left tray
-// carries two transverse batteries with their service ends facing out.
+// Side equipment between the two steering axles: right side houses the authentic
+// white/silver-white perforated BS6 EATS/DPF exhaust heat shield with Eicher logo;
+// left side carries the Exide twin-battery tray and side guard rails.
 function sideEquipment(p,s){
  const rack=group(p,0,0,2.565)
+ if(s>0){
+  // Inner structural mounting frame & cylindrical stainless-steel EATS/DPF aftertreatment canister
+  const shieldWhite=mat(0xe6eaee,.34,.18),shieldInner=mat(0x282d33,.72,.35),canisterMat=mat(0x9ca4ad,.36,.68)
+  for(const j of both){
+   const z=j*.235
+   box(rack,iron,.84,1.12,z,.58,.048,.042,.008)
+   line(rack,iron,[.56,.80,z],[1.13,.54,z],.038,.032)
+  }
+  cyl(rack,canisterMat,.86,.83,0,.215,.49,'z',24)
+  for(const j of both)tor(rack,steel,.86,.83,j*.16,.219,.010,'z',24)
+  // Braided exhaust flex pipe curving into the front of the EATS canister behind the wheel mudflap
+  path(rack,steel,[[.62,1.02,-.35],[.76,.96,-.30],[.86,.88,-.24]],.042)
+  // Dark recessed inner backing behind perforation face for realistic vent shadow depth
+  box(rack,shieldInner,1.178,.825,0,.026,.54,.51,.010)
+  // Solid 3D bent matte-white / pearl-silver sheet-metal wrap-around EATS heat shield (top cover + rounded shoulder + chamfered outer plate)
+  const shieldGrp=group(rack)
+  shieldGrp.name='Eicher EATS shield'
+  box(shieldGrp,shieldWhite,.885,1.142,0,.605,.020,.568,.006)
+  cyl(shieldGrp,shieldWhite,1.186,1.126,0,.022,.568,'z',16)
+  // Chamfered outer vertical shield plate (angled lower-front & lower-rear corners matching Eicher Pro 6048 XP)
+  const outerPts=[[-.284,1.128],[.284,1.128],[.284,.585],[.226,.512],[-.226,.512],[-.284,.585]]
+  side(shieldGrp,shieldWhite,outerPts,1.204,.018,.004)
+  // Perimeter mounting fasteners on top flange & lower corners
+  for(const dz of [-.22,0,.22])cyl(shieldGrp,steel,1.18,1.154,dz,.008,.008,'y',8)
+  for(const [dy,dz] of [[1.09,-.24],[1.09,.24],[.56,-.21],[.56,.21]])cyl(shieldGrp,steel,1.221,dy,dz,.009,.010,'x',8)
+  // High-resolution procedural perforated vent slot pattern, embossed central Eicher horse logo & front-top Hot Surface warning sticker
+  const faceMat=canvas(512,512,(c,W,H)=>{
+   // Subtle brushed metallic white sheet shading
+   const bg=c.createLinearGradient(0,0,0,H)
+   bg.addColorStop(0,'#eef1f4');bg.addColorStop(.5,'#e3e7ec');bg.addColorStop(1,'#d4dae1')
+   c.fillStyle=bg;c.fillRect(0,0,W,H)
+   // Perimeter stamped flange border seam
+   c.strokeStyle='rgba(120,130,142,0.45)';c.lineWidth=4;c.strokeRect(10,10,W-20,H-20)
+   // Helper for realistic recessed oblong ventilation perforation slots
+   const drawSlot=(x,y,w,h)=>{
+    c.fillStyle='#2a3037';c.fillRect(x,y,w,h)
+    c.fillStyle='rgba(255,255,255,0.55)';c.fillRect(x,y+h,w,1.5)
+   }
+   // Upper ventilation perforation bank (6 rows, leaving upper-right front corner open for Hot Surface warning sticker)
+   for(let r=0;r<6;r++){
+    const y=38+r*22
+    const maxCols=r<4?11:15
+    for(let col=0;col<maxCols;col++)drawSlot(34+col*29,y,14,6)
+   }
+   // Mid flanking perforation banks left & right of central Eicher emblem
+   for(let r=0;r<6;r++){
+    const y=178+r*24
+    for(let col=0;col<4;col++){
+     drawSlot(34+col*29,y,14,6)
+     drawSlot(372+col*29,y,14,6)
+    }
+   }
+   // Lower ventilation perforation bank (5 full rows across bottom)
+   for(let r=0;r<5;r++){
+    const y=336+r*26
+    const inset=r===4?2:0
+    for(let col=inset;col<15-inset;col++)drawSlot(34+col*29,y,14,6)
+   }
+   // Upper-front corner (canvas top-right = front of right side) Hot Surface caution sticker
+   c.fillStyle='#2b3036';c.fillRect(382,30,94,86)
+   c.fillStyle='#f3f5f7';c.fillRect(387,35,84,76)
+   // Caution triangle icon
+   c.strokeStyle='#1d2228';c.lineWidth=4
+   c.beginPath();c.moveTo(429,43);c.lineTo(454,84);c.lineTo(404,84);c.closePath();c.stroke()
+   c.fillStyle='#1d2228';c.fillRect(426,56,6,15);c.fillRect(426,74,6,5)
+   // Warning text stripe below triangle
+   c.fillStyle='#1d2228';c.fillRect(396,92,66,5);c.fillRect(404,101,50,4)
+   // Embossed central VAJRA oval crest + winged-V mark & lettering
+   c.save();c.translate(256,246)
+   const em=c.createLinearGradient(0,-54,0,54)
+   em.addColorStop(0,'#f7f9fb');em.addColorStop(.5,'#cfd6de');em.addColorStop(1,'#8d98a4')
+   c.fillStyle=em;c.strokeStyle='#4d5762';c.lineWidth=4
+   c.beginPath();c.ellipse(0,-10,74,44,0,0,tau);c.fill();c.stroke()
+   // Stylized VAJRA winged-V thunderbolt crest inside oval
+   c.fillStyle='#242b33'
+   c.beginPath()
+   c.moveTo(-48,-28);c.lineTo(-18,-28);c.lineTo(0,6);c.lineTo(18,-28);c.lineTo(48,-28)
+   c.lineTo(36,-16);c.lineTo(22,-16);c.lineTo(0,22);c.lineTo(-22,-16);c.lineTo(-36,-16);c.closePath();c.fill()
+   c.fillStyle='#c44419'
+   c.beginPath();c.moveTo(0,-38);c.lineTo(11,-18);c.lineTo(0,-4);c.lineTo(-11,-18);c.closePath();c.fill()
+   // Crisp embossed VAJRA wordmark below oval
+   c.font='bold 34px Arial';c.textAlign='center';c.textBaseline='middle'
+   c.fillStyle='#ffffff';c.fillText('V A J R A',1,58)
+   c.fillStyle='#36404a';c.fillText('V A J R A',0,56)
+   c.restore()
+  })
+  // Mount perforated & Eicher-logo face plate cleanly OUTSIDE the beveled sheet outer face (1.204 + 0.013 = 1.217)
+  const faceStd=new T.MeshStandardMaterial({map:faceMat.map,roughness:.34,metalness:.18})
+  const sideDecal=decal(shieldGrp,faceStd,1.2195,.825,0,.528,.556,pi/2)
+  sideDecal.name='Eicher EATS face'
+  // Matching top-surface ventilation perforation slots (outside top plate surface 1.152)
+  const topMat=canvas(256,256,(c,W,H)=>{
+   c.fillStyle='#e6eaee';c.fillRect(0,0,W,H)
+   c.fillStyle='#2a3037'
+   for(let r=0;r<6;r++)for(let col=0;col<7;col++)c.fillRect(28+col*30,30+r*34,14,7)
+  })
+  const topStd=new T.MeshStandardMaterial({map:topMat.map,roughness:.34,metalness:.18})
+  const topDecal=decal(shieldGrp,topStd,.89,1.154,0,.54,.52)
+  topDecal.rotation.x=-pi/2
+  return
+ }
  for(const j of both){
   const z=j*.266
   box(rack,iron,s*.87,1.151,z,.64,.058,.043,.009)
@@ -209,17 +311,10 @@ function sideEquipment(p,s){
    cyl(rack,rim,s*1.255,y,d*.249,.011,.011,'x',6)
   }
  }
- if(s>0){
-  box(rack,black,.857,.838,0,.541,.555,.487,.029)
-  box(rack,iron,1.125,.851,0,.016,.492,.446,.008)
-  box(rack,deep,1.135,.851,0,.011,.469,.427,.005)
-  for(const z of [-.199,.199])for(const y of [.64,1.058])cyl(rack,steel,1.146,y,z,.008,.012,'x',6)
-  return
- }
  const ivory=mat(0xd5d6cf,.53),terminal=mat(0xb51d1f,.47)
  box(rack,black,-.873,.766,0,.58,.044,.497,.009)
  box(rack,black,-.873,1.142,0,.583,.048,.508,.014)
- label(rack,'EICHER',-1.167,1.142,0,.204,.038,-pi/2,'#14171d','#d5d6cf')
+ label(rack,'VAJRA',-1.167,1.142,0,.204,.038,-pi/2,'#14171d','#d5d6cf')
  // Recessed wiring cover under the battery tray.
  box(rack,black,-.945,.638,0,.296,.22,.436,.024)
  cyl(rack,iron,-1.103,.646,0,.09,.045,'x',24)
@@ -229,7 +324,7 @@ function sideEquipment(p,s){
  const badge=canvas(384,152,c=>{
   c.fillStyle='#b80d1e';c.fillRect(0,0,384,102)
   c.fillStyle='#fff';c.font='italic bold 95px Arial';c.textAlign='center'
-  c.fillText('EXIDE',192,87,355)
+  c.fillText('VOLTEX',192,87,355)
   c.fillStyle='#182332';c.fillRect(0,102,384,50)
   c.fillStyle='#fff';c.font='bold 32px Arial';c.fillText('12 V    HEAVY DUTY',192,139,355)
  })
@@ -284,6 +379,64 @@ function coolantBottle(p,v=false){
  cyl(bottle,steel,outX+.003,outY,outZ,.016,.009,'x')
  path(bottle,rubber,[[outX,outY,outZ],[outX-.018,outY-.038,outZ],[-.210,-.235,-.034],[-.151,-.300,0],[.09,-.465,0],[.44,-.651,0],[.548,-.813,0]],.011)
  path(bottle,black,[[-.119,.205,.044],[-.175,.193,.064],[-.187,.136,.062],[-.192,.02,.053],[-.2,-.117,.013],[-.172,-.235,-.004],[.126,-.448,0],[.474,-.658,0],[.578,-.813,0]],.006)
+}
+
+// Physical 50 L BS6 DEF / AdBlue tank mounted on the left frame rail directly
+// behind the 350 L diesel tank (z = 6.055), with ISO-blue filler cap, sight gauge,
+// steel retaining straps and insulated dosing supply line routed to the right EATS box.
+function defTank(p,z){
+ const defGrp=group(p,0,0,z)
+ defGrp.name='Vajra DEF tank'
+ const hdpe=mat(0x1e2329,.68,.06),defBlue=mat(0x0b66d6,.34,.12),defFluid=mat(0x6ec3f0,.22,.08,{transparent:true,opacity:.78})
+ const sightGlass=mat(0xdce8f2,.26,.04,{transparent:true,opacity:.58,depthWrite:false})
+ sightGlass.userData.glass=true
+ const brass=mat(0xd29541,.37,.54),hoseBlue=mat(0x1b4c8c,.58,.08)
+ // Main molded 50 L HDPE tank body (0.44m x 0.48m x 0.29m, 40mm clear behind diesel tank & 41mm ahead of rear guard post)
+ box(defGrp,hdpe,-.89,.77,0,.44,.48,.29,.042)
+ // Recessed upper shoulder & top sender unit flange
+ box(defGrp,black,-.85,1.015,0,.22,.024,.18,.008)
+ cyl(defGrp,steel,-.85,1.032,0,.056,.016,'y',16)
+ for(const dz of [-.022,.022])cyl(defGrp,brass,-.85,1.046,dz,.010,.020,'y',6)
+ // Twin steel chassis mounting brackets & stainless retaining straps
+ for(const s of both){
+  const sz=s*.095
+  box(defGrp,iron,-.61,.77,sz,.14,.42,.042,.008)
+  box(defGrp,steel,-.89,.77,sz,.456,.496,.032,.012)
+  cyl(defGrp,chrome,-.61,.92,sz,.010,.032,'z',6)
+  cyl(defGrp,chrome,-.61,.62,sz,.010,.032,'z',6)
+ }
+ // Recessed translucent level sight-gauge strip on outboard face showing blue DEF fluid
+ box(defGrp,black,-1.106,.79,.075,.014,.24,.044,.004)
+ box(defGrp,defFluid,-1.111,.76,.075,.008,.16,.028,.003)
+ box(defGrp,sightGlass,-1.115,.79,.075,.005,.22,.034,.002)
+ // Iconic bright ISO-blue angled DEF filler neck & fluted locking cap rising above upper side guard rail
+ const neck=group(defGrp,-1.055,.975,-.055)
+ neck.rotation.z=.46
+ cyl(neck,hdpe,0,0,0,.034,.085,'y',18)
+ cyl(neck,defBlue,0,.052,0,.044,.036,'y',20)
+ for(let k=0;k<12;k++){
+  const a=k*tau/12
+  box(neck,defBlue,Math.cos(a)*.044,.052,Math.sin(a)*.044,.005,.030,.005)
+ }
+ // Crisp ISO-blue "AdBlue / DEF 50 L" plate on outboard face (cleanly visible between the two silver guard rails)
+ const defSign=canvas(256,128,(c,W,H)=>{
+  c.fillStyle='#0a5ec7';c.fillRect(0,0,W,H)
+  c.strokeStyle='#eef6ff';c.lineWidth=6;c.strokeRect(6,6,W-12,H-12)
+  c.fillStyle='#ffffff';c.textAlign='center';c.textBaseline='middle'
+  c.font='bold 42px Arial';c.fillText('AdBlue',W/2,44)
+  c.fillStyle='#cbe4ff';c.font='bold 24px Arial';c.fillText('DEF · 50 L',W/2,92)
+ })
+ const defSignMat=new T.MeshStandardMaterial({map:defSign.map,roughness:.42,metalness:.08})
+ decal(defGrp,defSignMat,-1.114,.645,-.022,.165,.092,-pi/2)
+ // Insulated DEF dosing supply line routing cleanly from top sender across chassis forward to right-side EATS/DPF unit (z=2.66)
+ path(p,hoseBlue,[
+  [-.85,1.052,z],
+  [-.52,1.052,z],
+  [.44,1.02,z-.12],
+  [.44,1.00,4.45],
+  [.44,.98,2.85],
+  [.72,.94,2.66]
+ ],.010)
 }
 
 // Suspension reservoir on the right frame rail, with retaining straps,
@@ -405,6 +558,7 @@ coolantBottle(p,v)
 buildCoolantLiquid(t,body)
 if(liftParts){
  airTank(p,axes[2]-1.49)
+ defTank(p,axes[2]-.965)
  buildEicherEngine(t,body)
  buildDriveshaft(t,body)
  buildSuspensionLinks(t,body,root)
@@ -471,39 +625,164 @@ for(let y of [.633,.781])tor(p,rubber,0,y,L-.977,R-.003,.009,'y')
 cyl(p,steel,0,.549,L-.977,.267,.039,'y')
 box(p,iron,0,.526,L-.977,.184,.05,.693)
 box(p,iron,0,.942,L-.154,1.36,.25,.19)
-label(p,v?'WB 25  F  0411':'WB 23  K  6048',0,.94,L-.045,.546,.147,0,'#171d1e','#ffca18')
+label(p,v?'WB 25  F  0411':'WB 23  K  6480',0,.94,L-.045,.546,.147,0,'#171d1e','#ffca18')
+if(!v){
+ // Miniature waterproof rear reverse camera tucked slightly inside under the center cargo bed sill (above WB 23 K 6048)
+ const rCam=group(p,0,1.196,L-.088)
+ rCam.name='Eicher reverse camera'
+ box(rCam,iron,0,.016,-.016,.090,.016,.064,.004)
+ const camPod=group(rCam,0,-.004,0);camPod.rotation.x=.22
+ box(camPod,black,0,0,0,.058,.036,.048,.008)
+ tor(camPod,steel,0,0,.023,.013,.003,'z',14)
+ cyl(camPod,mat(0x0c141c,.08,.32),0,0,.022,.011,.006,'z',14)
+ const irLed=mat(0x3a0f14,.25,.1,{emissive:0x661018,emissiveIntensity:.6})
+ for(const sx of [-.019,.019])cyl(camPod,irLed,sx,0,.023,.0032,.004,'z',8)
+ // Optical POV placed just clear of the lower sill lip (y=1.209, z=L) so the bed never clips the upper camera frame
+ t.reverseCam={eye:V(0,1.178,L-.018),target:V(0,0,L+5.8),fov:64}
+}
 }
 export function cargo(t,p,rig=p){
 let {L,v}=t
 if(!v){
 const red=mat(0xb6161c,.4,.23),rib=mat(0xde2326,.32,.28),groove=mat(0x7d1516),inner=mat(0x842127),a=2.745,w=L-a,c=a+w/2
-// Fixed bed floor & underbody crossmembers (baked with chassis)
+const galv=mat(0xb4bcc5,.32,.72),ropeMat=mat(0xb7996b,.88,.02),tarpHem=mat(0xe8e2d5,.74,.04)
+const tarpMat=mat(0xeef5fc,.20,.08,{transparent:true,opacity:.34,side:T.DoubleSide,depthWrite:false})
+tarpMat.userData.glass=true
+// Bold golden-yellow black-outlined Indian truck rear lettering (uses multi-offset fillText for Node/browser parity)
+const boldRearSign=(parent,txt,x,y,z,sw,sh)=>{
+ const m=canvas(512,160,(ctx,W,H)=>{
+  ctx.font='900 108px Georgia,serif';ctx.textAlign='center';ctx.textBaseline='middle'
+  ctx.save();ctx.translate(W/2,H/2+4)
+  const mw=ctx.measureText(txt).width||220
+  ctx.scale(W*.88/mw,1)
+  ctx.fillStyle='#101214'
+  for(let k=0;k<16;k++){
+   const ang=k*tau/16
+   ctx.fillText(txt,Math.cos(ang)*8,Math.sin(ang)*8)
+  }
+  const grad=ctx.createLinearGradient(0,-52,0,52)
+  grad.addColorStop(0,'#ffe34d');grad.addColorStop(.55,'#ffb812');grad.addColorStop(1,'#e68a00')
+  ctx.fillStyle=grad;ctx.fillText(txt,0,0)
+  ctx.restore()
+ })
+ return decal(parent,m,x,y,z,sw,sh)
+}
+// Fixed bed floor, corrugated steel deck ribs & underbody crossmembers (baked with chassis)
 box(p,groove,0,1.315,c,2.487,.212,w,.028)
-box(p,inner,0,1.423,c,2.43,.04,w-.09)
-// Structural upper corner posts & top rails (fixed frame so bed keeps silhouette)
+box(p,inner,0,1.423,c,2.43,.042,w-.08)
+for(let k=-7;k<=7;k++){
+ box(p,k%2===0?red:inner,k*.152,1.452,c,.074,.022,w-.12,.005)
+}
+// Trimmed half-height structural corner posts & top side capping rails (upper slatted side frame removed)
 for(let s of both){
  for(let j=0;j<=10;j++){
   let z=a+.044+j*(w-.088)/10
-  if(j===0||j===10)box(p,rib,s*1.248,2.39,z,.073,2.213,.069,.01)
+  if(j===0||j===10)box(p,rib,s*1.248,2.045,z,.074,1.34,.070,.01)
   box(p,iron,s*1.246,1.343,z,.07,.088,.118)
   if(j%2===0)box(p,orange,s*1.287,1.31,z,.03,.047,.114)
  }
- for(let y of [2.669,2.945,3.22,3.475])box(p,rib,s*1.22,y,c,.079,.058,w,.009)
+ box(p,rib,s*1.22,2.685,c,.079,.054,w,.009)
 }
-// Fixed front bulkhead
+// Trimmed half-height front cargo bulkhead matching side walls & rear doors (clear sightline through cab rear window)
 {
  const z=a
- box(p,red,0,2.395,z,2.44,2.16,.081)
- for(let y=1.42;y<3.45;y+=.139)box(p,rib,0,y,z,2.49,.044,.127)
- for(let x of [-1.19,-.58,0,.58,1.19])box(p,rib,x,2.4,z,.073,2.21,.166)
+ const frontBulk=group(p);frontBulk.name='Eicher front bulkhead'
+ box(frontBulk,red,0,2.035,z,2.44,1.31,.084)
+ box(frontBulk,rib,0,2.685,z,2.49,.054,.132,.008)
+ for(let y=1.42;y<=2.62;y+=.139)box(frontBulk,rib,0,y,z,2.49,.044,.130)
+ for(let x of [-1.19,-.58,0,.58,1.19])box(frontBulk,rib,x,2.035,z,.073,1.34,.168)
 }
-// Hinged drop-side cargo panels (pivot along bottom edge y=1.38, x=±1.195)
+// 3D Tubular Galvanized Steel Canopy Bows, Longitudinal Purlins, Draped Clear PVC Tarp & Zig-Zag Lashing Ropes
+{
+ const z0=a+.05,z1=L-.07,bowCount=10,bowSpan=(z1-z0)/(bowCount-1)
+ // Smooth 19-point arch cross-section (vertical legs y=2.69..3.06, rounded R=0.28 shoulders, crowned roof y=3.42)
+ const archPts=(inset=0)=>{
+  const pts=[],W=1.21+inset,yBase=2.685,ySh=3.06,R=.28+inset,yTop=3.34+inset,crown=.08
+  pts.push([-W,yBase],[-W,ySh])
+  for(let i=1;i<=5;i++){
+   const ang=pi-i*(pi/2)/5
+   pts.push([-W+R+Math.cos(ang)*R,ySh+Math.sin(ang)*R])
+  }
+  for(let i=1;i<=5;i++){
+   const f=i/6,x=(-W+R)*(1-2*f)
+   const y=yTop+crown*(1-(2*f-1)*(2*f-1))
+   pts.push([x,y])
+  }
+  for(let i=0;i<=5;i++){
+   const ang=pi/2-i*(pi/2)/5
+   pts.push([W-R+Math.cos(ang)*R,ySh+Math.sin(ang)*R])
+  }
+  pts.push([W,yBase])
+  return pts
+ }
+ const bowProfile=archPts(0)
+ for(let k=0;k<bowCount;k++){
+  const z=z0+k*bowSpan
+  path(p,galv,bowProfile.map(([x,y])=>[x,y,z]),.016)
+  // Mounting socket collars on top side rails
+  for(const s of both)cyl(p,iron,s*1.21,2.71,z,.024,.065,'y',10)
+ }
+ // Continuous longitudinal steel purlin tubes joining all 10 bows (ridge + upper shoulders + eave rails)
+ for(const [px,py] of [[0,3.42],[-.93,3.34],[.93,3.34],[-1.21,3.06],[1.21,3.06]]){
+  cyl(p,galv,px,py,(z0+z1)/2,.014,z1-z0+.06,'z',12)
+ }
+ // Custom smooth 3D draped translucent PVC tarpaulin with natural inter-bow fabric sag
+ const tarpProfile=archPts(.016),cols=tarpProfile.length-1,rows=54
+ const pos=[],uvs=[],idx=[]
+ const ring=cols+1
+ for(let r=0;r<=rows;r++){
+  const v=r/rows,z=z0+v*(z1-z0)
+  const localSpan=(z-z0)/bowSpan,frac=localSpan-Math.floor(localSpan)
+  const sag=4*frac*(1-frac)
+  for(let c=0;c<=cols;c++){
+   const [bx,by]=tarpProfile[c],u=c/cols
+   const roofMask=Math.max(0,(by-3.06)/.38)
+   const sideMask=1-roofMask
+   const x=bx-Math.sign(bx)*sideMask*.009*sag
+   const y=by-roofMask*.017*sag
+   pos.push(x,y,z)
+   uvs.push(u,v*5)
+  }
+ }
+ for(let r=0;r<rows;r++){
+  for(let c=0;c<cols;c++){
+   const p0=r*ring+c,p1=p0+1,p2=p0+ring,p3=p2+1
+   idx.push(p0,p2,p1,p1,p2,p3)
+  }
+ }
+ const tarpGeo=new T.BufferGeometry()
+ tarpGeo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+ tarpGeo.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
+ tarpGeo.setIndex(idx)
+ tarpGeo.computeVertexNormals()
+ const tarpMesh=mesh(p,tarpGeo,tarpMat,0,0,0)
+ tarpMesh.name='Eicher canopy tarp'
+ // White reinforced hem binding around front arch, rear arch & lower side borders
+ for(const zHem of [z0,z1])path(p,tarpHem,tarpProfile.map(([x,y])=>[x,y,zHem]),.012)
+ for(const s of both)cyl(p,tarpHem,s*1.228,2.688,(z0+z1)/2,.011,z1-z0,'z',10)
+ // 3D Zig-Zag Braided Lashing Ropes & Iron Tie-Down Cleats along both sides
+ for(const s of both){
+  const ropePts=[]
+  for(let k=0;k<bowCount-1;k++){
+   const za=z0+k*bowSpan,zb=za+bowSpan,zm=(za+zb)/2
+   ropePts.push([s*1.236,2.682,za+.04],[s*1.262,2.47,zm],[s*1.236,2.682,zb-.04])
+   box(p,iron,s*1.258,2.47,zm,.028,.026,.042,.005)
+   cyl(p,galv,s*1.238,2.685,za+.04,.012,.014,'x',8)
+  }
+  path(p,ropeMat,ropePts,.007)
+  // Rear corner tension lacing cord
+  path(p,ropeMat,[[s*1.236,2.685,z1],[s*1.245,2.50,z1],[s*1.245,2.30,z1]],.007)
+ }
+}
+// Hinged drop-side cargo panels (pivot along bottom edge y=1.38, x=±1.195; inner stiffening ribs prevent flat look)
 t.cargoSidePivots={}
 for(let s of both){
  const key=s<0?'L':'R'
  const piv=t.cargoSidePivots[key]=group(rig,s*1.195,1.38,c)
  const local=group(piv,-s*1.195,-1.38,-c)
  box(local,red,s*1.195,2.035,c,.065,1.31,w-.16)
+ // Interior horizontal & vertical steel stiffening channels for solid 3D interior walls
+ for(const y of [1.62,1.94,2.26,2.58])box(local,rib,s*1.156,y,c,.024,.044,w-.18,.004)
  for(let i=1;i<77;i++){
   let z=a+(i+.5)*w/78
   box(local,groove,s*1.231,2.025,z,.012,1.32,.065)
@@ -512,6 +791,7 @@ for(let s of both){
  for(let j=1;j<10;j++){
   let z=a+.044+j*(w-.088)/10
   box(local,rib,s*1.248,2.035,z,.073,1.32,.069,.01)
+  box(local,rib,s*1.158,2.035,z,.026,1.28,.054,.006)
   for(let y of [1.53,2.51]){box(local,groove,s*1.278,y,z,.027,.08,.109);cyl(local,steel,s*1.294,y,z,.015,.024,'x',6)}
  }
  box(local,rib,s*1.22,1.382,c,.079,.058,w-.12,.009)
@@ -523,25 +803,26 @@ for(let s of both){
  }
  bake(local)
 }
-// Functional rear double cargo doors (hinged at outer rear corner posts x=±1.21, z=L-.048)
+// Functional half-height rear double cargo doors (hinged at outer rear corner posts x=±1.21, z=L-.048, y=1.38..2.69)
 t.cargoRearPivots={}
 for(let s of both){
  const key=s<0?'L':'R'
- const piv=t.cargoRearPivots[key]=group(rig,s*1.21,2.395,L-.048)
- const local=group(piv,-s*1.21,-2.395,-(L-.048))
+ const piv=t.cargoRearPivots[key]=group(rig,s*1.21,2.035,L-.048)
+ const local=group(piv,-s*1.21,-2.035,-(L-.048))
  const z=L-.048
- // Half-door leaf (1.18m wide)
- box(local,red,s*.60,2.395,z,1.18,2.14,.078)
- for(let y=1.42;y<3.45;y+=.139)box(local,rib,s*.60,y,z,1.19,.044,.124)
- for(let x of [s*.04,s*.58,s*1.16])box(local,rib,x,2.4,z,.068,2.18,.158)
- // Vertical locking cam bar & latch handle
- cyl(local,steel,s*.24,2.38,z+.095,.018,1.98,'y',10)
+ // Half-height door leaf (1.18m wide × 1.31m tall) + solid top cap channel
+ box(local,red,s*.60,2.035,z,1.18,1.31,.078)
+ box(local,rib,s*.60,2.685,z,1.19,.054,.128,.008)
+ for(let y=1.42;y<=2.62;y+=.139)box(local,rib,s*.60,y,z,1.19,.044,.124)
+ for(let x of [s*.04,s*.58,s*1.16])box(local,rib,x,2.035,z,.068,1.32,.156)
+ // Half-height vertical locking cam bar, keepers & latch handle
+ cyl(local,steel,s*.24,2.02,z+.095,.018,1.24,'y',10)
+ for(const ky of [1.54,2.52])box(local,iron,s*.24,ky,z+.082,.042,.038,.038,.005)
  box(local,iron,s*.24,1.92,z+.125,.08,.04,.045,.006)
- // Door hinges on outer post
- for(const y of [1.62,2.38,3.16])cyl(local,steel,s*1.22,y,z+.045,.026,.095,'y',10)
- // BLOW / HORN painted plates on each leaf
- box(local,red,s*.59,2.365,L+.044,1.044,.344,.025)
- label(local,s<0?'BLOW':'HORN',s*.59,2.37,L+.063,.845,.196)
+ // Heavy outer hinge barrels (lower & upper half-door stations)
+ for(const y of [1.62,2.48])cyl(local,steel,s*1.22,y,z+.045,.026,.095,'y',10)
+ // Bold golden-yellow black-outlined BLOW / HORN lettering directly above the yellow reflective stripe
+ boldRearSign(local,s<0?'BLOW':'HORN',s*.60,1.76,L+.064,1.02,.28)
  box(local,orange,s*.60,1.539,L+.05,1.19,.076,.02)
  bake(local)
 }

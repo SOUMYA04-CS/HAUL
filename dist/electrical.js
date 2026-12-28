@@ -213,7 +213,9 @@ export function updateElectrical(t,dt){
   const washerAmps=keyOn&&(t.washer||0)>0?3.0:0
   const brakeAmps=(t.brake||0)>.05?2.2:0
   const ignAmps=running?4.2:cranking?3.5:keyOn?1.6:.08
-  accessoryAmps=(t.headlights?12.5:0)+(t.domeLight?1.8:0)+sigAmps+fanAmps+wiperAmps+washerAmps+brakeAmps+ignAmps
+  const hlMode=t.highBeamFlash?2:(t.headlights===false?0:(t.headlightMode===2?2:(t.headlightMode===1||t.headlights)?1:0))
+  const hlAmps=hlMode===2?19.5:hlMode===1?12.5:0
+  accessoryAmps=hlAmps+(t.domeLight?1.8:0)+sigAmps+fanAmps+wiperAmps+washerAmps+brakeAmps+ignAmps
  }
  const starterAmps=cranking?spec.starterAmps*(1.15-.25*clamp(t.crank||0,0,1)):0
  const loadAmps=accessoryAmps+starterAmps

@@ -6,8 +6,8 @@ import {
  setFailureEnabled,setFailureProbability,configureFailure,
  captureDiagnosticSnapshot,activateDiagnosticFailure,repairFailure,
  restoreOriginalCondition,exitDiagnosticMode,isDiagnosticActive,
- getFailureAccelScale,setFailureAccelScale,isAcceleratedTestingActive,exitAcceleratedTesting,
- getFailureScheduleTelemetry
+ getFailureAccelScale,setFailureAccelScale,getDeteriorationTestScale,setDeteriorationTestScale,
+ isAcceleratedTestingActive,exitAcceleratedTesting,getFailureScheduleTelemetry
 } from './failures.js'
 import {getSpec} from './specs.js'
 import {gears,displayGear} from './drivetrain.js'
@@ -465,7 +465,7 @@ export function mountFailureSettings({
  truckTabs.setAttribute('role','tablist')
  truckTabs.setAttribute('aria-label','Select truck failure settings')
  const truckBtns=trucks.map((t,i)=>{
-  const b=el(doc,'button','',t.v?'Volvo FMX D11':'Eicher Pro 6048 XP')
+  const b=el(doc,'button','',t.v?'Volvo FMX D11':'Vajra Pro 6480 XP')
   b.type='button'
   b.dataset.truckIndex=String(i)
   b.setAttribute('role','tab')
@@ -527,7 +527,7 @@ export function mountFailureSettings({
    pendingSave.delete(t)
    onSave(t)
    sync()
-   onNotice((t.v?'Volvo: ':'Eicher: ')+bd.msg)
+   onNotice((t.v?'Volvo: ':'Vajra: ')+bd.msg)
    b.blur()
   }
   bulkBar.appendChild(b)
@@ -565,7 +565,7 @@ export function mountFailureSettings({
   diagStateByTruck[selectedIdx].beforeTelemetry.clear()
   onDiagnosticChange(t,'restore')
   sync()
-  onNotice((t.v?'Volvo: ':'Eicher: ')+'Restored original vehicle condition (still in diagnostic mode)')
+  onNotice((t.v?'Volvo: ':'Vajra: ')+'Restored original vehicle condition (still in diagnostic mode)')
   restoreBtn.blur()
  }
 
@@ -580,7 +580,7 @@ export function mountFailureSettings({
   diagStateByTruck[selectedIdx].beforeTelemetry.clear()
   onDiagnosticChange(t,'exit')
   sync()
-  onNotice((t.v?'Volvo: ':'Eicher: ')+'Exited diagnostic mode · Original condition restored')
+  onNotice((t.v?'Volvo: ':'Vajra: ')+'Exited diagnostic mode · Original condition restored')
   exitDiagBtn.blur()
  }
 
@@ -904,7 +904,7 @@ export function mountFailureSettings({
      if(triggerManualDiagnosticFailure(cur,def.id,opts)){
       onDiagnosticChange(cur,'trigger')
       sync()
-      onNotice((cur.v?'Volvo: ':'Eicher: ')+`Diagnostic ${def.label} triggered`)
+      onNotice((cur.v?'Volvo: ':'Vajra: ')+`Diagnostic ${def.label} triggered`)
      }
      trigBtn.blur()
     }
@@ -931,7 +931,7 @@ export function mountFailureSettings({
       if(!afterEntry?.active)diagStateByTruck[selectedIdx].beforeTelemetry.delete(def.id)
       onDiagnosticChange(cur,'repair')
       sync()
-      onNotice((cur.v?'Volvo: ':'Eicher: ')+`${def.label} repaired`)
+      onNotice((cur.v?'Volvo: ':'Vajra: ')+`${def.label} repaired`)
      }
      repBtn.blur()
     }
@@ -1222,6 +1222,12 @@ function formatDurationShort(sec){
  return `${m}m ${String(s).padStart(2,'0')}s`
 }
 
+function formatHazardRate(rate){
+ if(rate===Infinity)return '100% cap'
+ if(!(rate>0)||!Number.isFinite(rate))return '0/s'
+ return `${(rate*1e4).toFixed(2)}e-4/s`
+}
+
 // ============================================================================
 // Phase 5A: Developer-Only Live Accelerated Failure Testing Panel (1x/10x/60x/360x)
 // Non-blocking dockable panel so driving continues live while watching exposure/hazard.
@@ -1284,14 +1290,40 @@ export function mountAcceleratedFailureTester({
    setFailureAccelScale(t,sm.s)
    onAccelChange(t,sm.s)
    sync()
-   onNotice((t.v?'Volvo: ':'Eicher: ')+(sm.s===1?'Normal 1x exposure (still isolated until Exit & Restore if test was run)':`Exposure acceleration ${sm.s}x (${sm.hint}) · saves protected`))
+   onNotice((t.v?'Volvo: ':'Vajra: ')+(sm.s===1?'Normal 1x exposure (still isolated until Exit & Restore if test was run)':`Exposure acceleration ${sm.s}x (${sm.hint}) · saves protected`))
    b.blur()
   }
   scaleBar.appendChild(b)
   return b
  })
 
- const infoBanner=el(doc,'div','accelBanner','Developer-only tool: acceleration affects ONLY failure exposure & hazard (1x = normal, 10x, 60x = 1 hr/min, 360x = 1 hr/10 s). Isolated from normal saves.')
+ const detBar=el(doc,'div','accelDetBar')
+ const detLbl=el(doc,'span','accelDetLbl','Dev deterioration rate (separate):')
+ detBar.appendChild(detLbl)
+ const detBtns=[1,10,30].map(ds=>{
+  const b=el(doc,'button','accelMiniBtn',`${ds}x`)
+  b.type='button'
+  b.dataset.detScale=String(ds)
+  b.title=ds===1?'Real-time component deterioration & progression (default)':'Developer-only accelerated wear & severity progression test (save-isolated)'
+  b.onclick=()=>{
+   const t=trucks[clamp(getActiveIndex()||0,0,trucks.length-1)]
+   if(!t)return
+   if(isDiagnosticActive(t)){
+    onNotice('Exit manual diagnostic mode before changing deterioration test rate')
+    sync()
+    return
+   }
+   setDeteriorationTestScale(t,ds)
+   onAccelChange(t,getFailureAccelScale(t),'det')
+   sync()
+   onNotice((t.v?'Volvo: ':'Vajra: ')+(ds===1?'Real-time 1x deterioration (still isolated until Exit & Restore if test was run)':`Dev deterioration test rate ${ds}x · saves protected`))
+   b.blur()
+  }
+  detBar.appendChild(b)
+  return b
+ })
+
+ const infoBanner=el(doc,'div','accelBanner','Developer-only tool: exposure acceleration (1x/10x/60x/360x) scales ONLY exposure & hazard — never physics, wear, or deterioration. Risk multiplier (1.0x–6.0x) is separate from configured probability %.')
 
  const actionRow=el(doc,'div','accelActions')
  const filterWrap=el(doc,'div','accelFilters')
@@ -1318,7 +1350,7 @@ export function mountAcceleratedFailureTester({
   exitAcceleratedTesting(t,{restore:true})
   onAccelChange(t,1,'exit')
   sync()
-  onNotice((t.v?'Volvo: ':'Eicher: ')+'Exited accelerated testing · Original condition restored')
+  onNotice((t.v?'Volvo: ':'Vajra: ')+'Exited accelerated testing · Original condition restored')
   exitBtn.blur()
  }
 
@@ -1343,6 +1375,7 @@ export function mountAcceleratedFailureTester({
  root.textContent=''
  root.appendChild(head)
  root.appendChild(scaleBar)
+ root.appendChild(detBar)
  root.appendChild(infoBanner)
  root.appendChild(actionRow)
  root.appendChild(listEl)
@@ -1369,15 +1402,26 @@ export function mountAcceleratedFailureTester({
 
    const metrics=el(doc,'div','accelMetrics')
    const probEl=el(doc,'span','accelMet','Prob: 0%')
+   const riskEl=el(doc,'span','accelMet','Risk: 1.00x')
+   const rateEl=el(doc,'span','accelMet','Eff λ: 0/s')
    const expEl=el(doc,'span','accelMet','Exp: 0.0s')
    const threshEl=el(doc,'span','accelMet','Thresh: —')
    const hazEl=el(doc,'span','accelMet','Haz: 0.000')
+   const condEl=el(doc,'span','accelMet','Cond: 100%')
+   const stressEl=el(doc,'span','accelMet','Stress: 0%')
+   const wearEl=el(doc,'span','accelMet','Wear: 0%')
    const sevEl=el(doc,'span','accelMet','Sev: —')
    metrics.appendChild(probEl)
+   metrics.appendChild(riskEl)
+   metrics.appendChild(rateEl)
    metrics.appendChild(expEl)
    metrics.appendChild(threshEl)
    metrics.appendChild(hazEl)
+   metrics.appendChild(condEl)
+   metrics.appendChild(stressEl)
+   metrics.appendChild(wearEl)
    metrics.appendChild(sevEl)
+   const factorEl=el(doc,'div','accelFactor','Stress factor: Baseline (1.0x)')
 
    const ctrl=el(doc,'div','accelRowCtrl')
    const probBtns=[0,25,50,100].map(pct=>{
@@ -1406,16 +1450,17 @@ export function mountAcceleratedFailureTester({
     repairFailure(cur,id)
     onAccelChange(cur,getFailureAccelScale(cur),'repair')
     sync()
-    onNotice((cur.v?'Volvo: ':'Eicher: ')+`${def.label} repaired & schedule reset`)
+    onNotice((cur.v?'Volvo: ':'Vajra: ')+`${def.label} repaired & schedule reset`)
     repBtn.blur()
    }
    ctrl.appendChild(repBtn)
 
    row.appendChild(top)
    row.appendChild(metrics)
+   row.appendChild(factorEl)
    row.appendChild(ctrl)
    listEl.appendChild(row)
-   rowRefs.set(id,{row,eligBadge,stateBadge,probEl,expEl,threshEl,hazEl,sevEl,probBtns,repBtn,def})
+   rowRefs.set(id,{row,eligBadge,stateBadge,probEl,riskEl,rateEl,expEl,threshEl,hazEl,condEl,stressEl,wearEl,sevEl,factorEl,probBtns,repBtn,def})
   }
   builtForTruck=truckKey
   buildCount++
@@ -1428,13 +1473,19 @@ export function mountAcceleratedFailureTester({
   if(builtForTruck!==truckKey)buildRows(t)
 
   const scale=getFailureAccelScale(t)
+  const detScale=getDeteriorationTestScale(t)
   const accelActive=isAcceleratedTestingActive(t)
   const diagActive=isDiagnosticActive(t)
-  titleEl.textContent=`Dev · Auto Failures (${t.v?'Volvo':'Eicher'} · ${scale}x)`
+  titleEl.textContent=`Dev · Failure Risk (${t.v?'Volvo':'Vajra'} · Exp ${scale}x${detScale>1?' · Det '+detScale+'x':''})`
 
   for(const b of scaleBtns){
    const s=Number(b.dataset.accelScale)
    b.classList.toggle('active',s===scale)
+   b.disabled=diagActive
+  }
+  for(const b of detBtns){
+   const ds=Number(b.dataset.detScale)
+   b.classList.toggle('active',ds===detScale)
    b.disabled=diagActive
   }
   for(const b of filterBtns){
@@ -1445,8 +1496,8 @@ export function mountAcceleratedFailureTester({
   infoBanner.textContent=diagActive
    ?'Manual Diagnostic Mode is active — automatic scheduling is paused. Exit diagnostic mode first.'
    :accelActive
-    ?`Accelerated testing active (${scale}x exposure only) — normal gameplay saves are protected. Click Exit & Restore when done.`
-    :'Developer tool (disabled by default at 1x). Select 10x, 60x (1 hr/min) or 360x (1 hr/10 s) to test automatic activation safely.'
+    ?`Dev test active (Exposure ${scale}x${detScale>1?`, Deterioration ${detScale}x`:''}) — saves protected. Click Exit & Restore when done.`
+    :'Developer risk & acceleration tool (1x default). Risk multiplier (1.0x–6.0x) scales hazard separately from configured probability %.'
 
   const speed=Math.abs(t.speed||0)
   for(const [id,ref] of rowRefs.entries()){
@@ -1461,10 +1512,17 @@ export function mountAcceleratedFailureTester({
    ref.stateBadge.classList.toggle('is-active',info.active)
 
    ref.probEl.textContent=`Prob: ${info.enabled?info.probability+'%':'OFF ('+info.probability+'%)'}`
+   ref.riskEl.textContent=`Risk: ${info.riskMultiplier.toFixed(2)}x`
+   ref.riskEl.classList.toggle('is-elevated',info.riskMultiplier>1.15)
+   ref.rateEl.textContent=`Eff λ: ${formatHazardRate(info.effectiveHazardRate)}`
    ref.expEl.textContent=`Exp: ${formatDurationShort(info.exposure)}`
    ref.threshEl.textContent=info.thresholdSec!=null?`Thresh: ${formatDurationShort(info.thresholdSec)}`:'Thresh: —'
    ref.hazEl.textContent=info.hazardThreshold!=null?`Haz: ${info.hazard.toFixed(3)}/${info.hazardThreshold.toFixed(3)}`:`Haz: ${info.hazard.toFixed(3)}`
+   ref.condEl.textContent=`Cond: ${info.conditionPct}%`
+   ref.stressEl.textContent=`Stress: ${info.tempStressPct}%`
+   ref.wearEl.textContent=`Wear: ${info.permanentWearPct}%`
    ref.sevEl.textContent=info.active?`Sev: ${round(info.severity*100)}%`:'Sev: —'
+   ref.factorEl.textContent=`Stress factor: ${(info.factors||['Baseline (1.0x)']).join(' / ')}`
    ref.repBtn.disabled=!info.active
    for(const b of ref.probBtns){
     b.classList.toggle('active',info.enabled&&Number(b.dataset.setProb)===info.probability)

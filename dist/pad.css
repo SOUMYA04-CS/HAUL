@@ -23,7 +23,7 @@ nav kbd{font:12px Inter;min-width:20px;height:20px;border-bottom-width:1px;color
 .truck.selected{border-color:var(--accent);box-shadow:0 3px 14px #cd511c14}.truck img{width:89px;height:60px;object-fit:contain}.truck div{text-align:left;flex:1}.truck strong{font:700 17px Inter;letter-spacing:-.55px}.truck span{display:block;font:14px Inter;color:#59616b;margin-top:4px}
 .truck i{width:20px;height:20px;border-radius:100%;border:1px solid #d9dfe2;color:white;display:grid;place-items:center}.truck i svg{visibility:hidden;width:14px;height:14px}.selected i{background:var(--accent);border:0}.selected i svg{visibility:visible}
 #hints{position:fixed;bottom:calc(var(--gap) + 5px);left:50%;transform:translateX(-50%);gap:18px;font-size:13px;letter-spacing:-.2px;color:#444e59;white-space:nowrap;pointer-events:none}#hints span{gap:6px}#hints svg{width:18px}#hints kbd+kbd{margin-left:-3px}
-#message,#loading{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:30;background:#181e26ee;color:white;padding:12px 20px;border-radius:16px;font-size:14px;pointer-events:none;max-width:90vw}#message:empty{display:none}#loading{top:48%}#loading[hidden],[hidden],#stats[hidden],#touch{display:none}
+#message,#loading{position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:30;background:#181e26ee;color:white;padding:12px 20px;border-radius:16px;font-size:14px;pointer-events:none;max-width:90vw}#message:empty{display:none}#message.warn{background:#520d12f2;border:2px solid #ff453a;color:#fff7e6;box-shadow:0 6px 24px #ff3b3055;font-weight:700}#loading{top:48%}#loading[hidden],[hidden],#stats[hidden],#touch{display:none}
 aside,dialog{background:#fffffff7;color:var(--ink);padding:19px;border:1px solid #17233416;border-radius:20px;box-shadow:0 12px 45px #0e233021}
 aside{position:fixed;top:calc(var(--gap) + 62px);right:var(--gap);width:324px}
 .heading{font:700 19px Inter;letter-spacing:-.65px;justify-content:space-between}
@@ -35,7 +35,9 @@ p{color:#4d5968;font:14px/1.53 Inter;margin:12px 0}#runs{gap:7px}#runs button{fl
 #history{font-size:13px}#history:not(:empty){border-top:1px solid #ddd;margin-top:12px;padding-top:7px}#history div{display:flex;justify-content:space-between;margin-top:5px}
 dialog{max-height:85dvh;width:min(425px,93vw);padding:24px;touch-action:pan-y}dialog::backdrop{background:#12233752;backdrop-filter:blur(6px)}
 dl{display:grid;grid-template-columns:auto auto;gap:9px;font-size:14px}dd{text-align:right;margin:0;font-weight:700}
-.cab #instruments,.cab #hints{display:none}.cab .fleet{opacity:.88;transform-origin:bottom right;transform:scale(.78)}
+.cab #hints{display:none}.cab #instruments{opacity:.94;transform:scale(.82);transform-origin:bottom left}.cab .fleet{opacity:.88;transform-origin:bottom right;transform:scale(.78)}
+.cab #telemetryBtn .extOnly{display:none}.cab #telemetryBtn .cabOnly{display:flex}
+body:not(.cab) #telemetryBtn .cabOnly{display:none}
 @media(max-width:1080px){#hints span:nth-last-child(-n+2){display:none}.truck{width:210px;height:70px}.truck img{width:71px}.truck strong{font-size:16px}.truck span{font-size:13px}#instruments{transform:scale(.82);transform-origin:bottom left}}
 @media(max-width:870px){.brand span,#full,nav kbd{display:none}#hints{display:none}}
 @media(pointer:coarse),(max-width:720px){
@@ -75,7 +77,13 @@ aside{top:55px;width:254px;padding:12px;max-height:calc(100dvh - 120px);overflow
 #inspect:before{content:"";position:absolute;left:-4px;width:1px;height:22px;background:#1723331c}
 #inspect[aria-pressed="true"]{background:#1c232b;color:white}
 #right svg{transform:scaleX(-1)}
-#lamps.lit{background:#d9eeff;color:#0064ac}
+#lamps{padding:0 8px;gap:4px;font-size:11px}
+#lampModeTag{font:800 10px/1 Inter;letter-spacing:.3px}
+#lamps.low{background:#ddf6ec;color:#0f6c4e}
+#lamps.high{background:#d5ebff;color:#0052a8}
+#flashBtn{padding:0 8px;font:800 10px Inter;letter-spacing:.3px;color:#394652}
+#flashBtn.lit{background:#1b76e8;color:#fff}
+#vehSettingsBtn[aria-pressed="true"]{background:var(--accent);color:#fff}
 #hazard{color:#df4828}
 #hazard.lit{color:#fff;background:#ed4a26}
 #left.lit,#right.lit{color:#a54900;background:#ffe1a9}
@@ -160,7 +168,7 @@ nav button{min-width:34px;height:34px}.brand svg{display:none}.brand{font-size:2
 #tour.ignite{background:#c44213;color:white;white-space:nowrap}
 #tour.ignite:hover{background:#a83811}
 #tour.ignite:disabled{background:#793320}
-@media(min-width:1091px){#tour.ignite:not(:disabled)::after{content:'E';font:700 11px Inter;border:1px solid #fff9;border-radius:5px;padding:2px 4px}}
+@media(min-width:1091px){#tour.ignite:not(:disabled)::after{content:'`';font:700 11px Inter;border:1px solid #fff9;border-radius:5px;padding:2px 4px}}
 @media(max-width:630px){#sound{display:flex}#message{font-size:12px;padding:9px 10px}}
 @media(max-width:353px){nav button{min-width:32px}#trip>*{font-size:9px}}
 /* Driver controls and live route map */
@@ -206,12 +214,9 @@ body:not([data-mode=town]) #mini,body:has(#tests:not([hidden])) #mini,.front #mi
  #slide{bottom:calc(80px + env(safe-area-inset-bottom))}
 }
 @media(max-width:660px) and (min-height:541px){
- #shifter{left:50%;bottom:calc(85px + env(safe-area-inset-bottom));padding:4px}
- #shifter button{min-width:47px;height:43px}
- #shifter button#neutral{min-width:38px;font-size:14px}
  #slide{bottom:calc(143px + env(safe-area-inset-bottom))}
  .fleet,.cab .fleet{bottom:calc(148px + env(safe-area-inset-bottom));transform:none}
- #instruments{display:none}
+ #instruments{transform:scale(.62);transform-origin:bottom left;bottom:calc(84px + env(safe-area-inset-bottom))}
  .truck{width:141px;height:47px;gap:3px;padding:2px}.truck i{display:none}.truck img{width:46px}.truck strong{font-size:12px}.truck span{font-size:10px}
 }
 @media(max-width:540px){
@@ -239,7 +244,7 @@ body:not([data-mode=town]) #mini,body:has(#tests:not([hidden])) #mini,.front #mi
  .minimal #tour{height:37px}
 }
 @media(max-height:540px) and (max-width:730px){.brand,#sound{display:none}#touch button{min-width:41px;padding:0 7px}#touch div{gap:4px}}
-@media(max-height:540px) and (max-width:589px){#shifter{bottom:68px;left:50%}#instruments,.fleet{display:none}#mini{width:84px;top:100px}#monitor{max-width:260px}}
+@media(max-height:540px) and (max-width:589px){#instruments{transform:scale(.5);transform-origin:bottom left;bottom:68px}.fleet{display:none}#mini{width:84px;top:100px}#monitor{max-width:260px}}
 
 /* Delivery mission card (CSS-positioned to avoid per-frame reflow and phone overlap) */
 #job{position:fixed;z-index:5;top:calc(var(--gap) + 190px);left:var(--gap);width:265px;padding:10px 12px;border-radius:14px;background:#fffffff2;color:#17202a;font-size:12px;box-shadow:0 4px 16px #16253a1c;pointer-events:auto}
@@ -346,10 +351,23 @@ body:has(#tests:not([hidden])) #job{display:none}
 .airReadout{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;margin:0 0 5px;color:#b6cbd6;font-size:12px}
 #liftAir{color:#74e5ce;font-variant-numeric:tabular-nums}
 /* Eicher interior controls */
-#cabBtn{position:fixed;right:var(--gap);top:calc(var(--gap) + 56px);z-index:25;height:38px;padding:0 14px;font-size:13px;border-radius:12px}
-#cabPanel{top:calc(var(--gap) + 102px);right:var(--gap);width:296px;max-height:calc(100dvh - 160px);overflow:auto;z-index:26;padding:15px;touch-action:pan-y}
-#extBtn{position:fixed;right:var(--gap);top:calc(var(--gap) + 100px);z-index:25;height:38px;padding:0 14px;font-size:13px;border-radius:12px}
-#extPanel{top:calc(var(--gap) + 146px);right:var(--gap);width:296px;max-height:calc(100dvh - 200px);overflow:auto;z-index:26;padding:15px;touch-action:pan-y}
+/* Integrated speedometer gear buttons (− Q / + E / N) */
+#tach .tachShift{position:absolute;top:2px;z-index:4;pointer-events:auto;height:32px;min-width:44px;padding:0 7px;border-radius:10px;background:#1a222be8;color:#fff;border:1px solid #ffffff26;font:800 18px/1 Inter;gap:3px;box-shadow:0 3px 9px #0e1a2626;touch-action:none}
+#tach .tachShift kbd{font:700 10px Inter;min-width:16px;height:16px;background:transparent;border:1px solid #ffffff55;color:#e5eef6}
+#tach .tachShift:active{transform:scale(.94)}
+#tach .tachShift:disabled{opacity:.4;cursor:not-allowed}
+#tach .tachMinus{left:2px}
+#tach .tachPlus{right:2px}
+#tach .tachPlus.upshift{background:#e8551c;border-color:#ffaa85}
+#gearRow{display:inline-flex;align-items:center;justify-content:center;gap:5px}
+#gearNeutral{pointer-events:auto;height:23px;min-width:25px;padding:0 6px;border-radius:6px;background:#e5eaef;color:#1b242d;border:1px solid #17233322;box-shadow:none;font:800 11px/1 Inter;touch-action:none}
+#gearNeutral.active{background:#f2a900;color:#14212e;border-color:#d18e00}
+#gearNeutral:disabled{opacity:.42}
+#touchIgn{background:#23303d;color:#fff;font-size:13px!important;min-width:46px!important}
+#touchIgn.lit{background:#158f6a}
+/* Unified vehicle settings panel (gear icon in top toolbar) */
+#vehPanel{top:calc(var(--gap) + 60px);right:var(--gap);width:min(316px,92vw);max-height:calc(100dvh - 120px);overflow:auto;z-index:26;padding:15px;touch-action:pan-y}
+#vehPanel .cabRange small{color:#65727f;font:600 11px Inter;margin-left:4px;font-variant-numeric:tabular-nums}
 .cabGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
 .cabGrid button{height:34px;font-size:12px;border-radius:9px;background:#f0f3f6;box-shadow:none}
 .cabGrid button.on{background:#1a2027;color:#fff}
@@ -465,7 +483,11 @@ body:has(#tests:not([hidden])) #job{display:none}
 .accelElig.is-elig{background:#e3f4ec;color:#146c4e}
 .accelState{background:#e9edf2;color:#5b6774}
 .accelState.is-active{background:#d93829;color:#fff}
-.accelMetrics{display:flex;flex-wrap:wrap;gap:4px 8px;font:600 11px/1.3 Inter;color:#415060;font-variant-numeric:tabular-nums;margin-bottom:5px}
+.accelDetBar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:0 0 8px;padding:5px 8px;border-radius:9px;background:#f4f6f9;border:1px solid #17233412}
+.accelDetLbl{font:700 11px Inter;color:#495664;margin-right:auto}
+.accelMetrics{display:flex;flex-wrap:wrap;gap:4px 8px;font:600 11px/1.3 Inter;color:#415060;font-variant-numeric:tabular-nums;margin-bottom:4px}
+.accelMet.is-elevated{color:#c22d1a;font-weight:700}
+.accelFactor{font:600 11px/1.3 Inter;color:#556372;margin-bottom:5px}
 .accelRowCtrl{display:flex;gap:4px;align-items:center}
 .accelProbBtn{height:24px;min-width:0;padding:0 7px;border-radius:6px;background:#e9eef3;border:0;box-shadow:none;font:700 10.5px Inter;color:var(--ink)}
 .accelProbBtn.active{background:var(--accent);color:#fff}

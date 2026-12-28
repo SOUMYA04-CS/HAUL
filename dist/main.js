@@ -255,7 +255,6 @@ function startEngine(){
  }
  if(camMode!==2)setMode(1)
  dirty=true;hud()
- notice(truck.handbrake?'Engine starting · Disable handbrake (Y) to drive':(gameConnected?'RT to drive · X / A to shift':matchMedia('(pointer:coarse)').matches?'Drive to leave · − / + to shift':'W to drive · E / Q to shift · N neutral'))
 }
 function toggleEngineIgnition(){
  if(truck.ignition==='running'){
@@ -263,7 +262,7 @@ function toggleEngineIgnition(){
    truck.ignition='off';truck.acc=false;truck.rpm=0;truck.speed=0;truck.auto=0;truck.guided=false;truck.run=null
    if(truck.ride)truck.ride.auto=0
    conditionSaver.flush(truck)
-   notice('Engine off');dirty=true;hud()
+   dirty=true;hud()
   }else{
    notice('Stop before turning off engine')
   }
@@ -339,7 +338,6 @@ applySavedErgonomics(trucks[1],prefs.ergonomics?.volvo,prefs.ergonomicsVersion||
 function select(i){
 if(idx!==i){
 conditionSaver.flush(truck)
-if(truck.speed||truck.run)notice('Previous truck parked')
 Object.assign(truck,{speed:0,run:null,record:null,brake:0,applied:0,pedal:0})
 idx=i;truck=trucks[i];head=tilt=0
 if(mode==='town')$('destination').value='garage'
@@ -351,8 +349,7 @@ saveSettings();dirty=true;hud()
 }
 function lighting(signal){
  if(signal===0){
-  const m=cycleHeadlightMode(truck)
-  notice(m===HEADLIGHT_HIGH?'Headlights: HIGH beam':m===HEADLIGHT_LOW?'Headlights: LOW beam':'Headlights: OFF')
+  cycleHeadlightMode(truck)
   dirty=true;hud();return
  }
  changeSignal(truck,signal)
@@ -385,7 +382,6 @@ function selectNeutralAction(){
  if(msg){notice(msg);return}
  truck.auto=0;truck.guided=false;truck.stop=false;truck.run=null
  if(truck.ride){truck.ride.auto=0;truck.ride.stop=false}
- notice('Neutral selected')
  dirty=true;hud()
 }
 function toggleTipper(){
@@ -400,7 +396,6 @@ function toggleTipper(){
  if(raising&&mode==='town'&&inDepot(truck)){notice('Exit the garage to raise the tipper');return}
  if(raising&&abs(truck.speed)*3.6>12){notice('Slow down to raise the tipper');return}
  truck.tipGoal=raising?maxTip:0
- notice(raising?'Raising hydraulic tipper':'Lowering hydraulic tipper')
  dirty=true;hud()
 }
 function showTelemetry(open=$('telemetry').hidden){
@@ -420,22 +415,22 @@ $('closeTelemetry').onclick=()=>showTelemetry(false)
 $('telemetryBtn').onclick=()=>showTelemetry()
 if($('refuelBtn'))$('refuelBtn').onclick=()=>{
  if(abs(truck.speed)>.1){notice('Stop before refuelling');return}
- refuelTruck(truck,50);conditionSaver.flush(truck);notice('Added 50 L diesel ('+fuelText(truck)+' / '+truck.fuelCap+' L)');dirty=true;hud()
+ refuelTruck(truck,50);conditionSaver.flush(truck);dirty=true;hud()
 }
 if($('refuelFullBtn'))$('refuelFullBtn').onclick=()=>{
  if(abs(truck.speed)>.1){notice('Stop before refuelling');return}
- refuelTruck(truck,truck.fuelCap);conditionSaver.flush(truck);notice('Tank filled ('+truck.fuelCap+' L)');dirty=true;hud()
+ refuelTruck(truck,truck.fuelCap);conditionSaver.flush(truck);dirty=true;hud()
 }
 if($('chargeBatBtn'))$('chargeBatBtn').onclick=()=>{
- chargeBatteries(truck);conditionSaver.flush(truck);notice('Voltex 24V batteries charged (100%)');dirty=true;hud()
+ chargeBatteries(truck);conditionSaver.flush(truck);dirty=true;hud()
 }
 if($('refillCoolBtn'))$('refillCoolBtn').onclick=()=>{
  if(abs(truck.speed)>.1){notice('Stop before refilling coolant');return}
- refillCoolant(truck);conditionSaver.flush(truck);notice('Coolant refilled ('+truck.coolantCap+' L)');dirty=true;hud()
+ refillCoolant(truck);conditionSaver.flush(truck);dirty=true;hud()
 }
 if($('changeOilBtn'))$('changeOilBtn').onclick=()=>{
  if(abs(truck.speed)>.1){notice('Stop before replacing oil');return}
- replaceEngineOil(truck);conditionSaver.flush(truck);notice('Engine oil replaced ('+truck.oilCap+' L)');dirty=true;hud()
+ replaceEngineOil(truck);conditionSaver.flush(truck);dirty=true;hud()
 }
 if($('serviceBtn'))$('serviceBtn').onclick=()=>{
  if(abs(truck.speed)>.1){notice('Stop before servicing');return}
@@ -445,12 +440,11 @@ if($('serviceBtn'))$('serviceBtn').onclick=()=>{
  updateFluidVisuals(truck,0,mode,camera?Math.hypot(camera.position.x-(truck.x||0),camera.position.z-(truck.z||0)):0)
  conditionSaver.flush(truck)
  failureSettings.sync();autoFailPanel.sync()
- notice('Full service complete: fluids, tyres, brakes & electrics')
  dirty=true;hud()
 }
-function toggleExhaustBrake(t){t.exhaustBrake=!t.exhaustBrake;notice(t.exhaustBrake?'Exhaust brake ON':'Exhaust brake OFF')}
-function toggleDiffLock(t){t.diffLock=!t.diffLock;notice(t.diffLock?'Differential lock ON':'Differential lock OFF')}
-function toggleManualClutch(t){t.manualClutch=!t.manualClutch;notice(t.manualClutch?'Manual clutch ON (hold Shift)':'Auto clutch ON')}
+function toggleExhaustBrake(t){t.exhaustBrake=!t.exhaustBrake}
+function toggleDiffLock(t){t.diffLock=!t.diffLock}
+function toggleManualClutch(t){t.manualClutch=!t.manualClutch}
 if($('exhBrakeBtn'))$('exhBrakeBtn').onclick=()=>{toggleExhaustBrake(truck);dirty=true;hud()}
 if($('diffLockBtn'))$('diffLockBtn').onclick=()=>{toggleDiffLock(truck);dirty=true;hud()}
 if($('manClutchBtn'))$('manClutchBtn').onclick=()=>{toggleManualClutch(truck);dirty=true;hud()}
@@ -459,13 +453,11 @@ if($('punctureBtn'))$('punctureBtn').onclick=()=>{
  const row=truck.tyres[ax],ti=Math.floor(Math.random()*row.length)
  punctureTyre(truck,ax,ti)
  conditionSaver.flush(truck)
- notice('Tyre puncture! Axle '+(ax+1)+' wheel '+(ti+1)+' losing pressure')
  dirty=true;hud()
 }
 if($('airLeakBtn'))$('airLeakBtn').onclick=()=>{
  truck.airLeak=truck.airLeak>0?0:1.8
  conditionSaver.flush(truck)
- notice(truck.airLeak>0?'Brake air leak simulated! Watch brake air pressure':'Brake air leak repaired')
  dirty=true;hud()
 }
 if($('suspLeakBtn'))$('suspLeakBtn').onclick=()=>{
@@ -473,11 +465,9 @@ if($('suspLeakBtn'))$('suspLeakBtn').onclick=()=>{
  if(isFailureActive(truck,'liftAxleAirLeak')){
   repairFailure(truck,'liftAxleAirLeak')
   conditionSaver.flush(truck)
-  notice('Suspension air leak repaired')
  }else{
   activateFailure(truck,'liftAxleAirLeak',{force:true})
   conditionSaver.flush(truck)
-  notice('Suspension air leak')
  }
  dirty=true;hud()
 }
@@ -485,11 +475,9 @@ if($('coolLeakBtn'))$('coolLeakBtn').onclick=()=>{
  if(isFailureActive(truck,'coolantLeak')){
   repairFailure(truck,'coolantLeak')
   conditionSaver.flush(truck)
-  notice('Coolant leak repaired')
  }else{
   activateFailure(truck,'coolantLeak',{force:true})
   conditionSaver.flush(truck)
-  notice('Coolant leak active')
  }
  dirty=true;hud()
 }
@@ -497,34 +485,31 @@ if($('fuelLeakBtn'))$('fuelLeakBtn').onclick=()=>{
  if(isFailureActive(truck,'fuelLeak')){
   repairFailure(truck,'fuelLeak')
   conditionSaver.flush(truck)
-  notice('Fuel tank leak repaired')
  }else{
   activateFailure(truck,'fuelLeak',{force:true})
   conditionSaver.flush(truck)
-  notice('Fuel tank leak active')
  }
  dirty=true;hud()
 }
 function toggleIgnitionKey(t){
- if(t.ignition==='off'&&!t.acc){t.acc=true;notice('Ignition: ACC')}
+ if(t.ignition==='off'&&!t.acc){t.acc=true}
  else if((t.ignition==='off'&&t.acc)||t.ignition==='stalled'){
-  if(ignite(t))notice(t.handbrake?'Starting engine… (Handbrake ON · Press Y to release)':'Starting engine…')
-  else if(t.startBlocked)notice(t.startBlocked)
+  if(!ignite(t)&&t.startBlocked)notice(t.startBlocked)
  }
  else if(t.ignition==='running'){
-  if(abs(t.speed)<.05){t.ignition='off';t.acc=false;t.rpm=0;t.speed=0;conditionSaver.flush(t);notice('Engine off')}
+  if(abs(t.speed)<.05){t.ignition='off';t.acc=false;t.rpm=0;t.speed=0;conditionSaver.flush(t)}
   else notice('Stop before turning off ignition')
  }
 }
-function toggleHandbrake(t){t.handbrake=!t.handbrake;if(!t.handbrake){t.handbrakeWarn=0;t.hbPrompted=false;t.hbNoticeCd=0}notice(t.handbrake?'Handbrake engaged':'Handbrake released')}
-function cycleWipers(t){t.wiperMode=((t.wiperMode||0)+1)%4;notice('Wipers: '+['OFF','INT','LOW','HIGH'][t.wiperMode])}
-function triggerWasher(t){t.washer=2.8;notice('Windshield washer')}
-function cycleFan(t){t.fanSpeed=((t.fanSpeed||0)+1)%4;notice('Cabin fan: '+['OFF','1','2','3'][t.fanSpeed])}
-function toggleDome(t){t.domeLight=!t.domeLight;notice(t.domeLight?'Cabin light on':'Cabin light off')}
-function toggleVisor(t){t.sunVisorGoal=t.sunVisorGoal?0:1;notice(t.sunVisorGoal?'Driver sun visor down':'Driver sun visor up')}
-function toggleCurtains(t){t.curtainsGoal=t.curtainsGoal?0:1;notice(t.curtainsGoal?'Cabin curtains closed':'Cabin curtains open')}
-function toggleAuxLight(t){t.auxLight=!t.auxLight;notice(t.auxLight?'Cabin aux LED on':'Cabin aux LED off')}
-function toggleRearWin(t){t.rearWinGoal=t.rearWinGoal?0:1;notice(t.rearWinGoal?'Rear sliding window open':'Rear sliding window closed')}
+function toggleHandbrake(t){t.handbrake=!t.handbrake;if(!t.handbrake){t.handbrakeWarn=0;t.hbPrompted=false;t.hbNoticeCd=0}}
+function cycleWipers(t){t.wiperMode=((t.wiperMode||0)+1)%4}
+function triggerWasher(t){t.washer=2.8}
+function cycleFan(t){t.fanSpeed=((t.fanSpeed||0)+1)%4}
+function toggleDome(t){t.domeLight=!t.domeLight}
+function toggleVisor(t){t.sunVisorGoal=t.sunVisorGoal?0:1}
+function toggleCurtains(t){t.curtainsGoal=t.curtainsGoal?0:1}
+function toggleAuxLight(t){t.auxLight=!t.auxLight}
+function toggleRearWin(t){t.rearWinGoal=t.rearWinGoal?0:1}
 function runCabAction(action){
  if(truck.v)return
  if(action==='ignition')toggleIgnitionKey(truck)
@@ -579,7 +564,6 @@ const autoFailPanel=mountAcceleratedFailureTester({
   serviceTruck(t);failureNotifier.clear(t);applyTyreDirt(t)
   updateFluidVisuals(t,0,mode,camera?Math.hypot(camera.position.x-(t.x||0),camera.position.z-(t.z||0)):0)
   conditionSaver.flush(t);failureSettings.sync();dirty=true;hud()
-  notice('Full service complete: failures repaired & schedules reset')
  },
  onNotice:notice,
  onClose:()=>{dirty=true;hud()}
@@ -631,12 +615,10 @@ if($('diagExitBtn'))$('diagExitBtn').onclick=()=>{
   exitDiagnosticMode(truck)
   refreshDiagnosticVisuals(truck,'exit')
   failureSettings.sync();autoFailPanel.sync()
-  notice((truck.v?'Volvo: ':'Vajra: ')+'Exited diagnostic mode · Original condition restored')
  }else if(isAcceleratedTestingActive(truck)){
   exitAcceleratedTesting(truck,{restore:true})
   refreshDiagnosticVisuals(truck,'exit')
   failureSettings.sync();autoFailPanel.sync()
-  notice((truck.v?'Volvo: ':'Vajra: ')+'Exited accelerated testing · Original condition restored')
  }
 }
 $('info').onclick=()=>help('controls')
@@ -790,7 +772,6 @@ function audio(){
  if(soundEnabled)audioKit.ac.resume().catch(()=>notice('Allow audio in your browser'))
  else audioKit.gain.gain.setTargetAtTime(0,audioKit.ac.currentTime,.035)
  syncSoundIcon();saveSettings()
- notice(soundEnabled?'Engine sound on':'Engine sound off')
 }
 function sound(){
  if(audioKit?.on)audioKit.update(truck,camMode===2,visible&&!$('guide').open)
@@ -806,7 +787,7 @@ padInput={gas:get(7),brake:get(6),steer:Math.sign(x)*max(0,(abs(x)-.053)/.947),c
 let btn=[get(3),get(1),get(8),get(9),get(4),get(5),get(12),get(13),get(15),get(2),get(0),get(14)]
 for(let [i,k] of ['KeyC','KeyN',idx?'Digit1':'Digit2','KeyR','KeyZ','KeyV','KeyL','KeyX','Backquote','KeyQ','KeyE','KeyH'].entries())if(btn[i]&&!prevButtons[i]&&!$('guide').open)actions[k]()
 prevButtons=btn
-if(!!g!==gameConnected){gameConnected=!!g;notice(g?'Gamepad connected':'Gamepad disconnected')}}
+if(!!g!==gameConnected)gameConnected=!!g}
 function input(){
 let get=(k,k2)=>steerKeys[k]||steerKeys[k2]||manual[k]||0
 return {gas:max(get('KeyW','ArrowUp'),padInput.gas),brake:max(get('KeyS','ArrowDown'),get('Space'),padInput.brake),steer:(get('KeyD','ArrowRight')-get('KeyA','ArrowLeft'))||analogSteer||padInput.steer,clutch:max(get('ShiftLeft','ShiftRight'),analogClutch,sliderClutch,padInput.clutch)}}
@@ -839,7 +820,6 @@ if(vehBtn&&vehPanel){
  $('seatReset').onclick=()=>{
   Object.assign(truck,defaultSeatingFor(!!truck.v))
   applyCockpitErgonomics(truck);saveSettings();dirty=true;hud()
-  notice((truck.v?'Volvo: ':'Vajra: ')+'Seating position reset to default')
  }
  for(const btn of vehPanel.querySelectorAll('[data-mir]')){
   btn.onclick=()=>{
@@ -853,14 +833,13 @@ if(vehBtn&&vehPanel){
  $('mirPitch').oninput=e=>{truck.mirrorAdj[activeMir][0]=+e.target.value;applyEicherMirrors(truck);saveSettings();dirty=true}
  $('mirReset').onclick=()=>{
   for(const k of ['lr','lw','rr','rw'])truck.mirrorAdj[k]=[0,0]
-  $('mirPitch').value=0;$('mirYaw').value=0;applyEicherMirrors(truck);saveSettings();dirty=true;notice('Mirrors reset')
+  $('mirPitch').value=0;$('mirYaw').value=0;applyEicherMirrors(truck);saveSettings();dirty=true
  }
  $('extTilt').onclick=()=>{
   if(truck.v)return
   if(abs(truck.speed)*3.6>4){notice('Stop before tilting cab');return}
   truck.cabTiltGoal=truck.cabTiltGoal>0?0:.72
   if(truck.cabTiltGoal>0){truck.doorGoalL=0;truck.doorGoalR=0}
-  notice(truck.cabTiltGoal>0?'Tilting cab forward…':'Lowering cab…')
   dirty=true;hud()
  }
  $('extDoorL').onclick=()=>{
@@ -876,7 +855,7 @@ if(vehBtn&&vehPanel){
   truck.doorGoalR=truck.doorGoalR>0?0:1;dirty=true;hud()
  }
  $('extRear').onclick=()=>{if(!truck.v){truck.cargoRearGoal=truck.cargoRearGoal>0?0:1;dirty=true;hud()}}
- $('extWash').onclick=()=>{startTruckWash(truck,2.0);notice('Washing truck…');dirty=true;hud()}
+ $('extWash').onclick=()=>{startTruckWash(truck,2.0);dirty=true;hud()}
  $('extWinL').oninput=e=>{if(!truck.v){truck.winGoalL=+e.target.value;dirty=true}}
  $('extWinR').oninput=e=>{if(!truck.v){truck.winGoalR=+e.target.value;dirty=true}}
 }
@@ -937,8 +916,6 @@ if(vehBtn&&vehPanel){
   if($('diagOpenBtn'))$('diagOpenBtn').textContent=diagOn?'Test Failures':'Dev Panel (F9)'
   if($('diagExitBtn'))$('diagExitBtn').textContent=diagOn?'Exit Diagnostic':'Exit & Restore'
  }
- $('slide').hidden=!t.slip
- $('slide').textContent=t.slip
  const canShift=t.ignition==='running'||t.ignition==='stalled'
  const inNeutral=canShift&&!t.gear
  $('gearDown').disabled=!canShift||(t.dir<0&&t.gear>0)
@@ -1151,18 +1128,11 @@ for(let [id,on,lit] of [['left',t.signal===-1,t.flags&1],['right',t.signal===1,t
 $('lamps').classList.toggle('high',hlEffHud===HEADLIGHT_HIGH)
 $('lamps').classList.toggle('low',hlEffHud===HEADLIGHT_LOW)
 $('lampModeTag').textContent=hlEffHud===HEADLIGHT_HIGH?'HIGH':hlEffHud===HEADLIGHT_LOW?'LOW':'OFF'
-let active=t.radius<9999&&Math.abs(t.speed)>.18
-$('turn').hidden=!active
-if(active){
- $('radius').textContent=t.radius.toFixed(t.radius<100?1:0)+' m'
- $('sideG').textContent=(abs(t.ay)/9.81).toFixed(2)+' g'
-
-}
 
 }
 function simulate(dt,control){
 let t=truck,other=trucks[1-idx]
-if(t.run&&(control.brake>.08||control.gas>.1||abs(control.steer)>.15)){t.run=null;notice('Manual control')}
+if(t.run&&(control.brake>.08||control.gas>.1||abs(control.steer)>.15))t.run=null
 if((wide)&&(control.gas||t.speed))setMode(1)
 if(t.ignition==='off'&&control.gas&&!t.prompted){if(!t.engineSeized||abs(t.speed)<.2)notice(t.engineSeized?'Engine seized · Service truck to repair':'Start the engine first');t.prompted=true}
 if(!control.gas)t.prompted=false
@@ -1187,7 +1157,6 @@ if(t._autoFailureEvents?.length){
 if(wasWashing&&!(t.fluidState?.washRemaining>0)){
  applyTyreDirt(t)
  conditionSaver.flush(t)
- notice('Truck washed clean')
  dirty=true
 }
 const isSuspLeak=!t.v&&isFailureActive(t,'liftAxleAirLeak')
@@ -1220,7 +1189,7 @@ if(mode==='flat')advance(other,{gas:0,brake:0,steer:0},dt,{skipFailureSchedule:t
   updateDustAndDirt(u,dt,mode)
   updateFluidVisuals(u,dt,mode,camera?Math.hypot(camera.position.x-(u.x||0),camera.position.z-(u.z||0)):0,camera)
   if(u.updateTipper){
-   if(u===t&&u.tipGoal>.01&&abs(u.speed)*3.6>12){u.tipGoal=0;notice('Lowering tipper for travel')}
+   if(u===t&&u.tipGoal>.01&&abs(u.speed)*3.6>12)u.tipGoal=0
    advanceTipper(u,dt)
   }
   for(let w of u.wheels)wheelPose(u,w,dt);selfCancel(u)

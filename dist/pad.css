@@ -88,26 +88,21 @@ aside{top:55px;width:254px;padding:12px;max-height:calc(100dvh - 120px);overflow
 #hazard.lit{color:#fff;background:#ed4a26}
 #left.lit,#right.lit{color:#a54900;background:#ffe1a9}
 #left.lit svg,#right.lit svg{fill:#f9980e}
-#turn{position:fixed;top:calc(var(--gap) + 63px);left:var(--gap);font:13px Inter;padding:10px 14px;border-radius:11px;background:#182029ec;color:#d3dae2;pointer-events:none}
-#turn b{font-weight:700;color:white}#turn i{display:inline-block;vertical-align:middle;margin:0 7px;height:14px;width:1px;background:#ffffff4a}
 .modes{display:flex;gap:5px;background:#eff2f5;border-radius:11px;padding:3px;margin-top:12px}.modes button{box-shadow:none;flex:1;min-width:0;height:33px;background:transparent;border:0;border-radius:9px;color:#545d68}.modes button.active{background:#fff;color:var(--ink);box-shadow:0 1px 3px #15243417}
 @media(max-width:1010px){
 .brand span{display:none}.lightbar button{min-width:34px}.lightbar{gap:1px}
 }
 @media(max-width:840px){
 .lightbar{position:absolute;top:51px;left:0}.lightbar button{min-width:37px;height:32px}.lightbar svg{width:19px;height:19px}
-#turn{top:114px;font-size:12px;padding:7px 9px}
-#turn:not([hidden])~#message:not(:empty){top:144px}
 }
 @media(max-width:630px){
 .lightbar{top:49px}.lightbar button{height:35px;min-width:39px}
-#tests{top:113px}#message{top:112px}#turn{top:115px}
+#tests{top:113px}#message{top:112px}
 #tests .heading{font-size:15px}#tests .modes{margin-top:3px}#tests .modes button{height:28px}
-body:has(#tests:not([hidden])) #turn{display:none}
 }
 @media(max-height:540px) and (min-width:590px){
 #tests{top:56px}#tests .modes{margin-top:5px}#tests .modes button{height:27px;font-size:13px}
-#turn{top:61px}#message{top:61px}
+#message{top:61px}
 .lightbar{position:static;padding:2px}.lightbar button{height:32px;min-width:32px}.lightbar svg{width:18px;height:18px}
 #camera kbd,.brand span,#full{display:none}
 nav{gap:5px}#test span{display:none}#test{padding:0 7px}#camera{max-width:89px;padding:0 7px;font-size:12px}
@@ -116,7 +111,7 @@ nav{gap:5px}#test span{display:none}#test{padding:0 7px}#camera{max-width:89px;p
 @media(max-width:720px) and (min-width:590px) and (max-height:540px){
 #view{display:none}#camera{padding:0 8px}.brand svg{display:block}
 }
-@media(max-width:589px) and (max-height:540px){#tests{top:54px}.lightbar{top:43px}.lightbar button{min-width:32px;height:31px}#turn{font-size:10px;top:95px}}
+@media(max-width:589px) and (max-height:540px){#tests{top:54px}.lightbar{top:43px}.lightbar button{min-width:32px;height:31px}}
 @media(max-width:380px){.brand svg{display:none}#view{display:none}#sound{display:flex}}
 
 .front .brand span{display:none}
@@ -140,12 +135,10 @@ body[data-mode=town] :is(#pace,#motion,#trace),body[data-mode=lane] #destination
 body:not([data-mode=flat]) :is(#instruments,#hints){background:#fffffff0;border-radius:16px;padding:8px 10px;box-shadow:0 3px 12px #0e1d2912}
 body:not([data-mode=flat]) .brand{color:white;text-shadow:0 2px 6px #0e294e99}
 body[data-mode=lane]:not(.cab) .brand{color:#1a2029;text-shadow:none}
-body[data-mode=town] #turn{top:calc(var(--gap) + 183px)}
-body[data-mode=lane] #turn{top:calc(var(--gap) + 274px)}
 #tour.active{background:#d34b1c}
 @media(max-width:1250px){#full,nav kbd{display:none}#locations button{padding:0 7px;font-size:12px}nav{gap:5px}#camera,#test{padding:0 10px}.brand{font-size:33px}.brand svg{width:29px}}
 @media(max-width:1090px){#test span,#view{display:none}#monitor{transform-origin:top left;transform:scale(.83)}.lightbar button{min-width:33px}nav button{min-width:39px}}
-@media(max-width:860px){#locations{position:absolute;top:49px;right:0}#locations button{height:31px}.lightbar{position:absolute;left:0;top:49px}.lightbar button{height:31px}#monitor{top:111px}body:not([data-mode=flat]) #turn{display:none}#tests{top:111px}body:has(#tests:not([hidden])) #monitor{display:none}}
+@media(max-width:860px){#locations{position:absolute;top:49px;right:0}#locations button{height:31px}.lightbar{position:absolute;left:0;top:49px}.lightbar button{height:31px}#monitor{top:111px}#tests{top:111px}body:has(#tests:not([hidden])) #monitor{display:none}}
 @media(max-width:540px){
 #locations button{height:30px;font-size:10px;padding:0 5px}
 .lightbar button{min-width:27px;height:30px}#inspect{margin-left:2px}.lightbar svg{width:16px}
@@ -193,8 +186,7 @@ body:not([data-mode=town]) #mini,body:has(#tests:not([hidden])) #mini,.front #mi
 #revs{grid-column:1/-1;background:#485562;height:4px;border-radius:5px;overflow:hidden}
 #revs i{height:100%;display:block;background:#61debe}
 #shifter.upshift #higher,#shifter.upshift #revs i{background:#e8551c}
-#slide{position:fixed;bottom:calc(var(--gap) + 73px);left:50%;transform:translateX(-50%);color:#ffdf93;background:#18232ef5;border-radius:11px;padding:8px 13px;font-size:13px;font-weight:700;pointer-events:none}
-.minimal :is(.brand,#locations,.lightbar,#test,#sound,#full,#info,.fleet,#instruments,#turn,#view,nav kbd,#monitor){display:none!important}
+.minimal :is(.brand,#locations,.lightbar,#test,#sound,#full,#info,.fleet,#instruments,#view,nav kbd,#monitor){display:none!important}
 .minimal header{justify-content:flex-end}
 .minimal #monitor:has(#tour:is(.ignite,.active)){display:block!important;left:var(--gap);top:var(--gap);padding:0;width:auto;background:transparent;transform:none}
 .minimal #monitor :is(.progressTitle,.progressLine,#destination,#pace,#motion,#trace){display:none}
@@ -211,10 +203,8 @@ body:not([data-mode=town]) #mini,body:has(#tests:not([hidden])) #mini,.front #mi
  #shifter button#neutral{min-width:38px;font-size:15px}
  #shifter{bottom:calc(var(--gap) + env(safe-area-inset-bottom));left:46%;gap:4px}
  #readout{min-width:88px;gap:3px 5px}#manualGear{font-size:15px}#velocity{font-size:23px}
- #slide{bottom:calc(80px + env(safe-area-inset-bottom))}
 }
 @media(max-width:660px) and (min-height:541px){
- #slide{bottom:calc(143px + env(safe-area-inset-bottom))}
  .fleet,.cab .fleet{bottom:calc(148px + env(safe-area-inset-bottom));transform:none}
  #instruments{transform:scale(.62);transform-origin:bottom left;bottom:calc(84px + env(safe-area-inset-bottom))}
  .truck{width:141px;height:47px;gap:3px;padding:2px}.truck i{display:none}.truck img{width:46px}.truck strong{font-size:12px}.truck span{font-size:10px}
@@ -236,7 +226,6 @@ body:not([data-mode=town]) #mini,body:has(#tests:not([hidden])) #mini,.front #mi
  #shifter button{min-width:43px;height:41px}
  #shifter button#neutral{min-width:36px;font-size:14px}
  #shifter kbd{display:none}
- #slide{bottom:65px}
  .brand svg{display:none}
  nav{gap:3px}nav button{min-width:31px}#test,#camera{padding:0 4px}
  .lightbar button{min-width:25px}

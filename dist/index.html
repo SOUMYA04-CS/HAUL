@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>HAUL — Burdwan Drive</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 32'%3E%3Cpath fill='%23f25821' d='M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z'/%3E%3C/svg%3E"><link rel="stylesheet" href="pad.css?v=42"><link rel="preload" href="./fmx-full.glb.gz?v=3" as="fetch" crossorigin></head>
+<title>HAUL — Burdwan Drive</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 32'%3E%3Cpath fill='%23f25821' d='M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z'/%3E%3C/svg%3E"><link rel="stylesheet" href="pad.css?v=43"><link rel="preload" href="./fmx-full.glb.gz?v=3" as="fetch" crossorigin></head>
 <body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol viewBox="0 0 24 24" id="cam"><path d="M4 6.5h3L9 4h6l2 2.5h3q2 0 2 2V18q0 2-2 2H4q-2 0-2-2V8.5q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
@@ -101,9 +101,7 @@
 <button id="volvo" class="truck"><img id="p1" alt=""><div><strong>Volvo</strong><span>FMX D11</span></div><i><svg><use href="#ok"/></svg></i></button>
 </section>
 <button id="mini" title="Toggle route overview (G)" aria-label="Toggle route overview" aria-pressed="false"><canvas width="1024" height="1024" id="atlas"></canvas></button>
-<div id="slide" hidden></div>
 <section id="touch"><div id="steerWrap"><div id="steerPad" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span class="steerArrow">◀</span><i id="steerThumb"></i><span class="steerArrow">▶</span></div></div><div><div id="clutchPad" role="slider" tabindex="0" aria-label="Clutch pedal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" title="Drag up to press clutch"><span>CL</span><i id="clutchThumb"></i></div><button id="touchIgn" type="button" title="Engine ignition (` / ~)">IGN</button><button data-code="KeyS" class="br">Brake</button><button data-code="KeyW" class="go">Drive</button></div></section>
-<div id="turn" hidden><b id="radius"></b> radius <i></i><b id="sideG"></b> lateral</div>
 <aside id="vehPanel" hidden aria-label="Vehicle settings: seat, steering column, mirrors and exterior">
 <div class="heading"><span id="vehPanelTitle">Vehicle settings</span><button class="close" aria-label="Close vehicle settings"><svg><use href="#cross"/></svg></button></div>
 <div class="cabSec">Driver seat &amp; steering column <button id="seatReset" class="cabMini" type="button">Reset default</button></div>
@@ -159,4 +157,4 @@
 <div id="loading">Preparing trucks…</div>
 <script>function fail(msg){let el=document.getElementById('loading');el.hidden=false;el.textContent='Unable to load HAUL. '+msg}window.onerror=(msg,url,n)=>fail(msg+' ('+n+')');window.onunhandledrejection=e=>fail(e.reason?.message||'Reload to try again.')</script>
 <script type="importmap">{"imports":{"./diesel.js":"./diesel.js?v=p5b12","./fluids.js":"./fluids.js?v=p5b6","./drive.js":"./drive.js?v=p5b6","./drivetrain.js":"./drivetrain.js?v=p5b8","./failure-risk.js":"./failure-risk.js?v=p5b3","./failures.js":"./failures.js?v=p5b5","./failure-settings.js":"./failure-settings.js?v=p5b2","./electrical.js":"./electrical.js?v=p5b2","./storage.js":"./storage.js?v=p5b3","./telemetry.js":"./telemetry.js?v=p5b3","./physics.js":"./physics.js?v=p5b14","./interior.js":"./interior.js?v=p5b11","./eicherInterior.js":"./eicherInterior.js?v=p5b16","./lights.js":"./lights.js?v=p5b2","./minimap.js":"./minimap.js?v=p5b8","./lever.js":"./lever.js?v=p5b3","./fmx.js":"./fmx.js?v=p5b2","./cab.js":"./cab.js?v=p5b2","./parts.js":"./parts.js?v=p5b2","./specs.js":"./specs.js?v=p5b3","./eicher.js":"./eicher.js?v=p5b10","./mirrors.js":"./mirrors.js?v=p5b10","./eicherExterior.js":"./eicherExterior.js?v=p5b7","./chassis.js":"./chassis.js?v=p5b9"}}</script>
-<script type="module" src="./main.js?v=45"></script></body></html>
+<script type="module" src="./main.js?v=46"></script></body></html>

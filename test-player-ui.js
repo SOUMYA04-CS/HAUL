@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 const html=readFileSync(new URL('./dist/index.html',import.meta.url),'utf8')
 const main=readFileSync(new URL('./dist/main.js',import.meta.url),'utf8')
 const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]))
-for(const id of ['locations','town','lane','flat','pace','inspect','test','tests','runs','stopMode','bendMode','history','stats']){
+for(const id of ['locations','town','lane','flat','pace','inspect','test','tests','runs','stopMode','bendMode','history','stats','turn','radius','sideG','slide']){
  assert.ok(!ids.has(id),'Removed player control: '+id)
 }
 for(const id of ['destination','tour','camera','eicher','volvo','telemetryBtn','guideFailures','diagBar','diagOpenBtn','diagExitBtn']){

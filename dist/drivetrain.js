@@ -1,5 +1,6 @@
 import {getSpec,sampleTorqueCurve} from './specs.js'
-import {isFailureActive,getFailureSeverity} from './failures.js'
+import {isFailureActive,getFailureSeverity,activateFailure} from './failures.js'
+import {recordGearboxAbuse} from './failure-risk.js'
 
 const {abs,min,max,exp}=Math
 
@@ -7,7 +8,7 @@ const {abs,min,max,exp}=Math
 export const gears=v=>v?volvo:eicher
 const eicher=[14,22,33,46,61,77,94,110,124],volvo=[13,19,26,34,43,53,64,76,89,103,118,134]
 export const gearFor=(v,km)=>gears(v).findIndex(limit=>km<=limit*.94)+1||gears(v).length
-export const displayGear=t=>t.ignition==='off'||t.ignition==='starting'?'P':!t.gear?'N':t.dir<0?'R':'M'+t.gear
+export const displayGear=t=>(t.ignition==='off'||t.ignition==='starting'||t.ignition==='empty')?'P':!t.gear?'N':t.dir<0?'R':String(t.gear)
 
 export function initDrivetrain(v){
  const spec=getSpec(v)
@@ -23,6 +24,9 @@ export function initDrivetrain(v){
   stalled:false,
   stallTimer:0,
   stallCount:0,
+  stallShudder:0,
+  stallReason:'',
+  upshiftStall:false,
   grind:0,
   gearboxWear:0,
   gearPopped:false,
@@ -32,6 +36,10 @@ export function initDrivetrain(v){
   engineWear:0,
   engineBrake:0,
   engineBrakeGear:0,
+  downshiftJerk:0,
+  downshiftJerkStrength:0,
+  overRevDownshiftTimer:0,
+  engineSeized:false,
   exhaustBrake:false,
   diffLock:false,
   engineBrakeForce:0,
@@ -70,7 +78,7 @@ function canShiftCheck(t,targetGear,targetDir){
    const maxAllowed=Math.max(2,Math.round(limits.length*(1-gbSev*.75)))
    if(targetGear>maxAllowed){
     t.grind=.36
-    return 'Gearbox failure · Gear M'+targetGear+' rejected'
+    return 'Gearbox failure · Gear '+targetGear+' rejected'
    }
   }
  }
@@ -78,6 +86,7 @@ function canShiftCheck(t,targetGear,targetDir){
   if(abs(t.speed)>1.4){
    t.grind=.38
    t.gearboxWear=min(1,(t.gearboxWear||0)+.014)
+   recordGearboxAbuse(t,.55)
   }
   return 'Stop before selecting reverse'
  }
@@ -87,6 +96,7 @@ function canShiftCheck(t,targetGear,targetDir){
    if(!disengaged){
     t.grind=.32
     t.gearboxWear=min(1,(t.gearboxWear||0)+.008)
+    recordGearboxAbuse(t,.35)
     return targetDir<0?'Press clutch to select reverse':'Press clutch to engage gear'
    }
   }else{
@@ -96,11 +106,13 @@ function canShiftCheck(t,targetGear,targetDir){
    if(!disengaged&&rpmGap>340){
     t.grind=.42
     t.gearboxWear=min(1,(t.gearboxWear||0)+.016)
+    recordGearboxAbuse(t,.60)
     return 'Grind! Press clutch or rev-match'
    }
    if(!disengaged&&rpmGap>150){
     t.grind=.18
     t.gearboxWear=min(1,(t.gearboxWear||0)+.004)
+    recordGearboxAbuse(t,.20)
    }
   }
  }
@@ -111,48 +123,121 @@ export function selectDirection(t,targetDir){
  if(t.ignition!=='running'&&t.ignition!=='stalled')return 'Start the engine first'
  const nextDir=targetDir??-t.dir
  if(abs(t.speed)>getSpec(t.v).reverseEngageMaxMs){
-  if(abs(t.speed)>1.4){t.grind=.38;t.gearboxWear=min(1,(t.gearboxWear||0)+.014)}
+  if(abs(t.speed)>1.4){t.grind=.38;t.gearboxWear=min(1,(t.gearboxWear||0)+.014);recordGearboxAbuse(t,.55)}
   return 'Stop before shifting'
  }
  const err=canShiftCheck(t,1,nextDir)
  if(err)return err
- t.dir=nextDir;t.gear=1;t.shift=shiftDelay(t,t.v?.19:.24)
+ t.upshiftStall=false;t.dir=nextDir;t.gear=1;t.shift=shiftDelay(t,t.v?.19:.24)
  return ''
 }
 
 export function shiftGear(t,delta){
  if(t.ignition!=='running'&&t.ignition!=='stalled')return 'Start the engine first'
- if(t.dir<0)return 'Select forward first'
- const km=abs(t.speed)*3.6,limits=gears(t.v)
- // Re-engaging upward from neutral while moving picks a matching gear automatically.
- if(!t.gear&&delta>0&&km>1){
-  const match=gearFor(t.v,km)
-  const err=canShiftCheck(t,match,1)
-  if(err)return err
-  t.gear=match;t.shift=shiftDelay(t,t.v?.19:.24)
+ const spec=getSpec(t.v),km=abs(t.speed)*3.6,limits=gears(t.v)
+ // Unified sequential shift map: R <-> N <-> 1 <-> 2 ... <-> max gear
+ if(t.dir<0&&t.gear>0){
+  if(delta>0){
+   t.engineBrake=0;t.overRevDownshiftTimer=0;t.upshiftStall=false;t.gear=0;t.dir=1
+   t.shift=(t.v?.14:.18)*(1+(t.gearboxWear||0)*.5+getFailureSeverity(t,'gearboxFailure')*.8)
+   return ''
+  }
+  return 'Already in Reverse'
+ }
+ if(!t.gear){
+  if(delta<0){
+   if(abs(t.speed)>spec.reverseEngageMaxMs){
+    if(abs(t.speed)>1.4){t.grind=.38;t.gearboxWear=min(1,(t.gearboxWear||0)+.014);recordGearboxAbuse(t,.55)}
+    return 'Stop before selecting reverse'
+   }
+   const err=canShiftCheck(t,1,-1)
+   if(err)return err
+   t.engineBrake=0;t.dir=-1;t.gear=1;t.shift=shiftDelay(t,t.v?.19:.24)
+   return ''
+  }
+  if(delta>0){
+   if(t.speed<-spec.reverseEngageMaxMs){
+    if(abs(t.speed)>1.4){t.grind=.38;t.gearboxWear=min(1,(t.gearboxWear||0)+.014);recordGearboxAbuse(t,.55)}
+    return 'Stop before selecting forward'
+   }
+   const match=t.speed>.28&&km>1?gearFor(t.v,km):1
+   const err=canShiftCheck(t,match,1)
+   if(err)return err
+   t.engineBrake=0;t.dir=1;t.gear=match;t.shift=shiftDelay(t,t.v?.19:.24)
+   return ''
+  }
   return ''
  }
  let next=t.gear+delta
- if(next<0)return 'Stop and select reverse'
- if(next>limits.length)return 'Top gear'
- if(next&&km>limits[next-1]*1.035){
-  if(delta<0){
-   // Preserve forceful downshift engine braking when clutch is used or in auto-clutch
-   if(t.manualClutch&&!isClutchDisengaged(t)&&abs(t.rpm-(km/limits[next-1])*getSpec(t.v).redlineRpm)>500){
-    t.grind=.42;t.gearboxWear=min(1,(t.gearboxWear||0)+.016)
-    return 'Grind! Press clutch or rev-match'
-   }
-   t.engineBrake=1.8
-   t.engineBrakeGear=next
-   if(km>limits[next-1]*1.22)t.gearboxWear=min(1,(t.gearboxWear||0)+.008)
-   return 'Too fast for M'+next+' · Engine braking'
-  }
-  return 'Too fast for M'+next
+ if(next===0){
+  t.engineBrake=0;t.overRevDownshiftTimer=0;t.upshiftStall=false;t.gear=0;t.dir=1
+  t.shift=(t.v?.14:.18)*(1+(t.gearboxWear||0)*.5+getFailureSeverity(t,'gearboxFailure')*.8)
+  return ''
  }
+ if(next>limits.length)return 'Top gear'
+ const targetSyncRpm=next?(km/limits[next-1])*spec.redlineRpm:0
+ const highRevDown=delta<0&&next>=1&&t.ignition==='running'&&(
+  km>limits[next-1]*1.02||
+  ((t.rpm||0)>=spec.redlineRpm*.85&&km>limits[next-1]*.94)||
+  ((t.overRevDownshiftTimer||0)>0&&km>limits[next-1]*.88)
+ )
+ if(highRevDown){
+  const gbSev=getFailureSeverity(t,'gearboxFailure')
+  if(gbSev>=.85){
+   t.grind=.45
+   return 'Gearbox failure · Cannot engage gear'
+  }
+  if((t.overRevDownshiftTimer||0)>0){
+   // Rapid second high-RPM downshift -> catastrophic over-rev seizes the engine (requires Service!)
+   t.gear=next;t.dir=1;t.shift=0
+   t.rpm=max(t.rpm||0,min(spec.overRevRpm*1.12,targetSyncRpm))
+   t.engineSeized=true
+   t.engineWear=1
+   t.gearboxWear=min(1,(t.gearboxWear||0)+.12)
+   recordGearboxAbuse(t,.75)
+   t.downshiftJerk=.70
+   t.downshiftJerkStrength=1.35
+   t.engineBrake=0;t.engineBrakeGear=0;t.overRevDownshiftTimer=0
+   t.grind=.65
+   activateFailure(t,'engineBreakdown',{force:true,severity:1.0})
+   return ''
+  }
+  // First high-RPM forced downshift -> NO popup; engage lower gear harshly so truck visibly jerks & over-revs
+  const severeOver=km>limits[next-1]*1.22
+  const overFrac=min(1.15,max(.35,(targetSyncRpm-spec.redlineRpm*.92)/(spec.redlineRpm*.45)))
+  t.dir=1;t.gear=next;t.shift=shiftDelay(t,t.v?.07:.09)
+  t.engineBrake=1.8
+  t.engineBrakeGear=0
+  t.downshiftJerk=.55
+  t.downshiftJerkStrength=overFrac
+  t.overRevDownshiftTimer=2.8
+  t.rpm=max(t.rpm||0,min(spec.overRevRpm*1.06,max(spec.redlineRpm*1.02,targetSyncRpm)))
+  if(severeOver){
+   t.grind=.32
+   t.engineWear=min(1,(t.engineWear||0)+.025)
+   t.gearboxWear=min(1,(t.gearboxWear||0)+.014)
+   recordGearboxAbuse(t,.30)
+  }
+  return ''
+ }
+ if(next&&km>limits[next-1]*1.035)return 'Too fast for gear '+next
  const err=canShiftCheck(t,next,1)
  if(err)return err
  t.engineBrake=0
- t.gear=next;t.shift=shiftDelay(t,t.v?.19:.24)
+ if(delta>0)t.overRevDownshiftTimer=0
+ // Upshifting into a gear that is way too high for the current road speed (e.g. 26 km/h -> Gear 7/8/9)
+ // triggers immediate cabin vibration and low-RPM stall as soon as the gear engages!
+ t.upshiftStall=delta>0&&next>=3&&t.ignition==='running'&&km>=.5&&targetSyncRpm<spec.idleRpm*.90
+ t.dir=1;t.gear=next;t.shift=shiftDelay(t,t.v?.19:.24)
+ return ''
+}
+
+// Direct Neutral selection from any gear (e.g. gear 7 -> N or R -> N).
+export function selectNeutral(t){
+ if(t.ignition!=='running'&&t.ignition!=='stalled')return 'Start the engine first'
+ if(!t.gear)return ''
+ t.engineBrake=0;t.overRevDownshiftTimer=0;t.upshiftStall=false;t.gear=0;t.dir=1
+ t.shift=(t.v?.14:.18)*(1+(t.gearboxWear||0)*.5+getFailureSeverity(t,'gearboxFailure')*.8)
  return ''
 }
 
@@ -174,7 +259,7 @@ export function neutralGear(t){
   t.shift=shiftDelay(t,t.v?.19:.24)
   return ''
  }
- t.gear=0;t.shift=(t.v?.14:.18)*(1+(t.gearboxWear||0)*.5+getFailureSeverity(t,'gearboxFailure')*.8)
+ t.upshiftStall=false;t.gear=0;t.shift=(t.v?.14:.18)*(1+(t.gearboxWear||0)*.5+getFailureSeverity(t,'gearboxFailure')*.8)
  return ''
 }
 
@@ -189,12 +274,26 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
  const frac=limit?km/limit:0
  t.rev=frac
 
+ const rawSyncRpm=limit?frac*red:0
+ // Cancel pending upshift-stall if truck accelerated enough or shifted down/neutral
+ if(t.upshiftStall&&(t.gear<3||t.dir<=0||rawSyncRpm>=spec.idleRpm*.92))t.upshiftStall=false
+ // 1. Starting from standstill/crawl in gear 3+ at ANY location; OR
+ // 2. Upshifting while driving into a gear far too high for current speed (vibrates & stalls immediately as gear engages!)
+ const highGearLaunch=t.ignition==='running'&&!rolling&&!t.auto&&!t.ride?.auto&&t.shift<=0&&t.dir>0&&t.pedal>.10&&t.gear>=3&&km<7.0&&rawSyncRpm<spec.stallRpm*1.05
+ const gearShiftStall=t.ignition==='running'&&!rolling&&!t.auto&&!t.ride?.auto&&t.shift<=0&&t.dir>0&&t.gear>=3&&!!t.upshiftStall&&rawSyncRpm<spec.idleRpm*.92
+ const lowRpmOverGear=highGearLaunch||gearShiftStall
  // Progressive clutch pedal position (manual input overrides auto-clutch assist)
  let pedalGoal=0
  if(manualClutchInput>.02){
   pedalGoal=min(1,max(0,manualClutchInput))
  }else if(t.manualClutch&&!rolling&&!t.auto&&!t.ride?.auto){
   pedalGoal=0
+ }else if(gearShiftStall){
+  // Gear engages immediately after shift delay, loading engine directly into stall shudder
+  pedalGoal=0
+ }else if(highGearLaunch){
+  // Auto-clutch bites harder to attempt launch, loading the engine so RPM drops & shudders before stalling
+  pedalGoal=.18
  }else{
   if(t.shift>0)pedalGoal=min(1,t.shift/.12)
   else if(t.gear&&km<5.5&&!rolling)pedalGoal=(1-km/5.5)*.64*(1-t.pedal*.55)
@@ -215,14 +314,17 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
  }
  // Stalled / empty / off while coasting: RPM drops toward 0, momentum kept, engine drag disconnects when clutch pressed
  if(t.ignition!=='running'){
+  t.startupFlareAge=null
+  t.upshiftStall=false
   t.boost=max(0,(t.boost||0)-spec.turboSpoolDown*dt)
   t.engineLoad=0
   t.lugging=0
   t.clutchSlip=0
   t.clutchTemp=max(32,(t.clutchTemp??32)-((t.clutchTemp??32)-32)*.032*dt)
-  t.rpm=(t.rpm||0)*exp(-dt*4.2)
+  t.rpm=(t.rpm||0)*exp(-dt*(t.engineSeized?14:4.2))
   if(t.rpm<5)t.rpm=0
-  t.engineBrakeForce=coupled>0&&km>1?coupled*spec.engineBrakeCoeff*12000*(1+(limits.length-t.gear)*.15)*min(1,km/12):0
+  t.stallShudder=max(0,(t.stallShudder||0)-dt*2.4)
+  t.engineBrakeForce=coupled>0&&km>1?coupled*spec.engineBrakeCoeff*(t.engineSeized?14000:12000)*(1+(limits.length-t.gear)*.15)*min(1,km/12):0
   return 0
  }
 
@@ -267,11 +369,26 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
  // Independent engine RPM when clutch disengaged or slipping vs coupled RPM when engaged
  const manualCoupled=t.manualClutch&&effectiveCoupling>.45&&!rolling
  const freeTarget=idle+effectivePedal*(red-idle)*(t.shift>0?.32:1)
- const lockedTarget=coupled>0?(manualCoupled?max(syncRpm,effectivePedal*(idle*.9+260*effectiveCoupling)):max(syncRpm,idle*.65+effectivePedal*240*effectiveCoupling)):freeTarget
+ const lockedTarget=coupled>0?(gearShiftStall?min(syncRpm*.70,spec.stallRpm*.65):highGearLaunch?max(syncRpm,spec.stallRpm*.62):manualCoupled?max(syncRpm,effectivePedal*(idle*.9+260*effectiveCoupling)):max(syncRpm,idle*.65+effectivePedal*240*effectiveCoupling)):freeTarget
  const slipBlend=effectiveCoupling*(.35+.65*effectiveCoupling)
- const targetRpm=freeTarget*(1-slipBlend)+lockedTarget*slipBlend
- const rpmRate=effectiveCoupling>.7?13:9.5
- t.rpm+=(min(spec.overRevRpm*1.05,targetRpm)-(t.rpm||idle))*(1-exp(-dt*rpmRate))
+ let targetRpm=freeTarget*(1-slipBlend)+lockedTarget*slipBlend
+ // Post-fire idle governor flare. This changes real engine RPM, not accelerator
+ // demand, so the truck cannot move merely because it has just started.
+ if(t.startupFlareAge!=null){
+  if(km>.54||t.pedal>.025||rolling||(manualCoupled&&t.gear>0)){
+   t.startupFlareAge=null
+  }else{
+   const age=t.startupFlareAge+=dt
+   const peak=t.v?1080:1240
+   const rise=.34,settle=1.65
+   const shape=age<rise?Math.sin(Math.PI*.5*age/rise):Math.pow(max(0,1-(age-rise)/(settle-rise)),1.6)
+   targetRpm=targetRpm+(peak-targetRpm)*shape
+   if(age>=settle)t.startupFlareAge=null
+  }
+ }
+ const rpmRate=gearShiftStall?10.5:highGearLaunch?5.2:(effectiveCoupling>.7?13:9.5)
+ const maxTargetRpm=(t.downshiftJerk||0)>0?spec.overRevRpm*1.08:spec.overRevRpm*1.05
+ t.rpm+=(min(maxTargetRpm,targetRpm)-(t.rpm||idle))*(1-exp(-dt*rpmRate))
 
  // Over-rev mechanical wear & heat
  if(t.rpm>spec.overRevRpm){
@@ -283,20 +400,38 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
  // Engine lugging in unsuitable high gear
  const gbFailSev=getFailureSeverity(t,'gearboxFailure')
  const canLug=t.gear>1&&t.shift<=0&&coupled>.65&&t.pedal>.42&&t.rpm<spec.luggingRpm&&!rolling
- t.lugging=canLug?max(0,min(1,(spec.luggingRpm-t.rpm)/(spec.luggingRpm-spec.stallRpm)))*t.pedal:0
+ const baseLug=canLug?max(0,min(1,(spec.luggingRpm-t.rpm)/(spec.luggingRpm-spec.stallRpm)))*t.pedal:0
+ t.lugging=lowRpmOverGear?max(baseLug,.72+max(0,min(.28,(idle-t.rpm)/300))):baseLug
  if(t.lugging>.88&&((t.gearboxWear||0)>.75||gbFailSev>=.55)){
   t.gear=0;t.gearPopped=true
  }
 
- // Engine stalling check (does NOT zero vehicle speed!)
+ // Pre-stall cabin shudder & low-RPM engine stalling (does NOT zero vehicle speed — allows coasting & incline rollback!)
  const manualActive=t.manualClutch||manualClutchInput>.02
- if(!rolling&&manualActive&&t.gear>0&&t.shift<=0&&coupled>.45&&t.rpm<spec.stallRpm){
+ const manualStallCond=!rolling&&manualActive&&t.gear>0&&t.shift<=0&&coupled>.45&&t.rpm<spec.stallRpm
+ const shiftStallCond=gearShiftStall&&coupled>.45
+ const launchStallCond=highGearLaunch&&coupled>.45&&t.rpm<spec.stallRpm*1.06
+ if(lowRpmOverGear||(manualActive&&t.gear>0&&t.shift<=0&&coupled>.45&&t.rpm<spec.stallRpm*1.32)){
+  const dropFrac=max(0,min(1,(idle-(t.rpm||0))/max(120,idle-spec.stallRpm*.75)))
+  t.stallShudder=min(1,max(t.stallShudder||0,(gearShiftStall?.72:.35)+.65*dropFrac))
+ }else{
+  t.stallShudder=max(0,(t.stallShudder||0)-dt*4.0)
+ }
+ if(manualStallCond||shiftStallCond||launchStallCond){
   t.stallTimer=(t.stallTimer||0)+dt
-  if(t.rpm<spec.stallRpm*.74||t.stallTimer>.22){
+  const shouldStall=manualStallCond
+   ?(t.rpm<spec.stallRpm*.74||t.stallTimer>.22)
+   :shiftStallCond
+    ?(t.stallTimer>=.38)
+    :(t.stallTimer>=.48)
+  if(shouldStall){
    t.ignition='stalled'
    t.stalled=true
+   t.stallReason=lowRpmOverGear?'lowRpmGear':'lowRpm'
+   t.upshiftStall=false
    t.stallCount=(t.stallCount||0)+1
    t.stallTimer=0
+   t.stallShudder=1.0
    t.pedal=0
    t.auto=0
    t.engineBrakeForce=0
@@ -330,7 +465,7 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
  const clutchTransfer=min(1,clutchCap/max(400,spec.maxTorque*.68))
 
  const pull=min(t.traction,t.power*.9/max(1,limit/3.6*.66,km/3.6))
- const torqueShape=t.gear<3||t.dir<0?max(.62,curveTorque):curveTorque
+ const torqueShape=lowRpmOverGear?min(.14,curveTorque):t.gear<3||t.dir<0?max(.62,curveTorque):curveTorque
  const drive=effectivePedal*pull*torqueShape*boostMult*engineProtect*lugPenalty*gearEff*clutchTransfer*max(0,min(1,(limit-km)/1.45))
 
  // Realistic engine braking & exhaust braking (disconnected when clutch pressed)

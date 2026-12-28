@@ -3,14 +3,15 @@
 
 export const SPECS = {
  eicher: {
-  name: 'Eicher Pro 6048 XP',
+  name: 'Vajra Pro 6480 XP',
   idleRpm: 695,
   stallRpm: 420,
   luggingRpm: 980,
   redlineRpm: 2250,
   overRevRpm: 2520,
-  maxTorque: 1580,
-  engineInertia: 2.35,
+  maxTorque: 1200,
+  defCap: 50,
+  engineInertia: 2.55,
   turboMaxBoost: 1.85,
   turboSpoolUp: 1.45,
   turboSpoolDown: 3.1,
@@ -18,7 +19,7 @@ export const SPECS = {
   exhaustBrakeForce: 19500,
   clutchBiteStart: 0.84,
   clutchBiteEnd: 0.24,
-  clutchCapacity: 2450,
+  clutchCapacity: 1860,
   clutchThermalCap: 320,
   reverseMaxSpeed: 14,
   reverseEngageMaxMs: 0.55,

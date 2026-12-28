@@ -364,12 +364,14 @@ function createMockDocument(){
  assert.equal(getFailure(e,'turboFailure').probability,77,'Probability settings must be preserved')
  assert.equal(store.getItem(storageKeyFor(false)),savedSnapshotRaw,'Stored ordinary save must remain untouched')
 
- // Verify automatic random scheduling remains disabled even with 100% probabilities
+ // Verify automatic scheduling remains disabled during diagnostic mode even with 100% probabilities
  assert.equal(setTruckFailureProbability(v,'fuelLeak',100),true)
  assert.equal(setTruckFailureProbability(v,'turboFailure',100),true)
+ v.diagnosticMode=true
  v.ignition='running';v.gear=5;v.speed=16
- stepPhysics(v,{gas:0.6,brake:0,steer:0},5.0)
- assert.deepEqual(getActiveFailures(v),[],'Automatic random failure scheduling must remain disabled in Phase 4')
+ stepPhysics(v,{gas:0.6,brake:0,steer:0},60.0)
+ assert.deepEqual(getActiveFailures(v),[],'Automatic failure scheduling must remain disabled during diagnostic mode')
+ v.diagnosticMode=false
 
  // Reload check from untouched storage confirms zero contamination
  const reloaded=model(false)

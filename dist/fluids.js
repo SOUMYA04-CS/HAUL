@@ -6,6 +6,7 @@
 import {T,pi,mat,group,canvas} from './parts.js'
 import {getSpec} from './specs.js'
 import {isFailureActive,getFailureSeverity} from './failures.js'
+import {bridge,locate} from './course.js'
 
 const {abs,min,max,sin,cos,tan,atan,hypot,exp,sqrt}=Math
 const clamp=(x,lo,hi)=>min(hi,max(lo,x))
@@ -16,12 +17,20 @@ const AMBIENT=32
 export const COOLANT_COLOR=0xdc727d
 export const COOLANT_DRIED_COLOR=0xf3d8df
 export const FUEL_COLOR=0x2a231b
+export const OIL_COLOR=0x100d0a
 
 // Bounded pre-allocated pools (zero per-frame mesh/geometry allocations)
 export const MAX_PARTICLES_PER_FLUID=48
 export const MAX_PARTICLES=MAX_PARTICLES_PER_FLUID*2
 export const MAX_DECALS=84
 export const MAX_GROUND_TRAILS=192
+export const MAX_SEIZE_SMOKE=56
+export const MAX_SEIZE_OIL_DROPS=28
+export const MAX_SEIZE_OIL_FLOW=110
+export const MAX_SEIZE_OIL_TRAIL=160
+// Seizure smoke envelope: 45 s high-density billowing smoke, then 25 s smooth taper down to zero (0..70 s).
+export const SEIZE_SMOKE_HIGH_SEC=45
+export const SEIZE_SMOKE_FADE_SEC=25
 const FLOW_SEGMENTS=12, FLOW_STREAMS=3
 
 // Inner cavity half-extents of the transparent coolant expansion bottle (strictly inside shell walls)
@@ -221,6 +230,86 @@ function createDecalPoolData(){
  return list
 }
 
+export function getSeizureSmokeDensity(ageSec){
+ if(!(ageSec>=0))return 0
+ if(ageSec<=SEIZE_SMOKE_HIGH_SEC)return 1
+ const u=(ageSec-SEIZE_SMOKE_HIGH_SEC)/SEIZE_SMOKE_FADE_SEC
+ if(u>=1)return 0
+ return 1-u*u*(3-2*u)
+}
+
+function createSeizeSmokePoolData(){
+ return Array.from({length:MAX_SEIZE_SMOKE},()=>({
+  active:false,x:0,y:-20,z:0,vx:0,vy:0,vz:0,
+  life:0,maxLife:2.4,baseScale:.16,maxScale:.92,shade:.18,phase:0,density:1,
+  mesh:null,mat:null
+ }))
+}
+
+function createSeizeOilDropPoolData(){
+ return Array.from({length:MAX_SEIZE_OIL_DROPS},()=>({
+  active:false,x:0,y:-20,z:0,vx:0,vy:0,vz:0,
+  life:0,maxLife:1.2,radius:.024,mesh:null
+ }))
+}
+
+function createSeizeOilFlowPoolData(){
+ return Array.from({length:MAX_SEIZE_OIL_FLOW},()=>({
+  active:false,x:0,y:-20,z:0,vx:0,vz:0,
+  width:.26,len:.32,yaw:0,nx:0,ny:1,nz:0,
+  age:0,maxAge:55,flowing:false,opacity:0,
+  mesh:null,mat:null,core:null
+ }))
+}
+
+function createSeizeOilTrailPoolData(){
+ const list=[]
+ for(let i=0;i<MAX_SEIZE_OIL_TRAIL;i++){
+  list.push({
+   id:i,active:false,serial:0,
+   wx:0,wy:-20,wz:0,dx:0,dz:1,
+   pitch:0,yaw:0,width:.34,length:.30,
+   opacity:0,age:0,
+   mesh:null,mat:null,core:null
+  })
+ }
+ return list
+}
+
+// Compute exact 3D ground height, slope gradient (dhdx, dhdz), downhill flow unit vector
+// and unit surface normal at world (wx, wz) so spilled engine oil flows & tilts strictly
+// according to the angle of the road / ramp surface.
+export function sampleSurfaceSlope(t,wx,wz,mode){
+ const m=mode||t?._surfaceMode||'town'
+ const yaw=t?.yaw||0,tx=t?.x||0,tz=t?.z||0,baseY=t?.root?.position?.y||0
+ let y=0,dhdx=0,dhdz=0
+ const eps=.35
+ const roadH=(x,z)=>{
+  if(t?.ride?.link&&t.ride.heightAt)return t.ride.heightAt(x,z)
+  if(m==='town'&&abs(locate(x,z).offset)<10)return bridge(-z,x)
+  return 0
+ }
+ const h0=roadH(wx,wz)
+ const hxP=roadH(wx+eps,wz),hxM=roadH(wx-eps,wz)
+ const hzP=roadH(wx,wz+eps),hzM=roadH(wx,wz-eps)
+ const gdx=(hxP-hxM)/(2*eps),gdz=(hzP-hzM)/(2*eps)
+ if(hypot(gdx,gdz)>.002||h0>.001){
+  y=h0;dhdx=gdx;dhdz=gdz
+ }else if(abs(t?.grade||0)>.001){
+  const gr=t.grade
+  dhdx=-sin(yaw)*gr
+  dhdz=-cos(yaw)*gr
+  y=baseY+(-(wx-tx)*sin(yaw)-(wz-tz)*cos(yaw))*gr
+ }else{
+  y=t?.ride?.heightAt?t.ride.heightAt(wx,wz):baseY
+ }
+ const slopeMag=hypot(dhdx,dhdz)
+ const downX=slopeMag>1e-5?-dhdx/slopeMag:0
+ const downZ=slopeMag>1e-5?-dhdz/slopeMag:0
+ const invN=1/sqrt(dhdx*dhdx+1+dhdz*dhdz)
+ return {y,dhdx,dhdz,slopeMag,downX,downZ,nx:-dhdx*invN,ny:invN,nz:-dhdz*invN}
+}
+
 function createGroundTrailPoolData(){
  const list=[]
  for(let i=0;i<MAX_GROUND_TRAILS;i++){
@@ -279,6 +368,29 @@ export function initFluidState(v){
    particles:createParticlePoolData(),
    decals:createDecalPoolData(),
    groundTrails:createGroundTrailPoolData(),
+   seizeSmoke:createSeizeSmokePoolData(),
+   seizeOilDrops:createSeizeOilDropPoolData(),
+   seizeOilFlow:createSeizeOilFlowPoolData(),
+   seizeOilTrail:createSeizeOilTrailPoolData(),
+   seizeOilPool:{amount:0,radius:0,wx:0,wy:0,wz:0,nx:0,ny:1,nz:0,flowYaw:0,stretch:1,active:false},
+   seizeOriginPool:{amount:0,radius:0,wx:0,wy:0,wz:0,nx:0,ny:1,nz:0,flowYaw:0,stretch:1,active:false},
+   lastTrailOil:{x:1e9,z:1e9,open:null,serial:0},
+   seizeSmokeAccum:0,
+   seizeOilDropAccum:0,
+   seizeOilFlowAccum:0,
+   seizeSmokeCursor:0,
+   seizeOilDropCursor:0,
+   seizeOilFlowCursor:0,
+   seizeOilTrailCursor:0,
+   seizeSmokeAge:0,
+   seizeSmokeDensity:0,
+   seizeSmokeMuted:false,
+   seizeSmokeEmitted:0,
+   seizeOilEmitted:0,
+   activeSeizeSmoke:0,
+   activeSeizeOilDrops:0,
+   activeSeizeOilFlow:0,
+   activeSeizeOilTrail:0,
    puddle:{coolant:0,fuel:0,coolantRadius:0,fuelRadius:0,coolantX:0,coolantZ:0,fuelX:0,fuelZ:0,coolantWorld:null,fuelWorld:null},
    coolantEmitAccum:0,
    coolantSplashAccum:0,
@@ -321,6 +433,62 @@ export function initFluidState(v){
  }
 }
 
+// Re-attach pre-allocated Three.js scene meshes after resetVehicle() replaces t.fluidState.
+// Without this, Object.assign(t, reset(...)) leaves .mesh/.mat null on all pool arrays!
+function rebindFluidVisuals(t){
+ const vis=t?._fluidVisuals,fs=t?.fluidState
+ if(!vis||!fs)return
+ if(vis.particleMeshes&&fs.particles&&fs.particles[0]?.mesh!==vis.particleMeshes[0]){
+  for(let i=0;i<MAX_PARTICLES;i++){
+   const p=fs.particles[i],m=vis.particleMeshes[i]
+   if(p&&m){p.mesh=m;if(!p.active)m.visible=false}
+  }
+  vis.pool=fs.particles
+ }
+ if(vis.decalMeshes&&fs.decals&&fs.decals[0]?.mesh!==vis.decalMeshes[0]?.mesh){
+  for(let i=0;i<MAX_DECALS;i++){
+   const d=fs.decals[i],h=vis.decalMeshes[i]
+   if(d&&h){d.mesh=h.mesh;d.mat=h.mat;if(!d.active)h.mesh.visible=false}
+  }
+  vis.decals=fs.decals
+ }
+ if(vis.groundTrailMeshes&&fs.groundTrails&&fs.groundTrails[0]?.mesh!==vis.groundTrailMeshes[0]?.mesh){
+  for(let i=0;i<MAX_GROUND_TRAILS;i++){
+   const tr=fs.groundTrails[i],h=vis.groundTrailMeshes[i]
+   if(tr&&h){tr.mesh=h.mesh;tr.mat=h.mat;tr.core=h.core;if(!tr.active){h.mesh.visible=false;h.core.visible=false}}
+  }
+  vis.groundTrails=fs.groundTrails
+ }
+ if(vis.seizeSmokeMeshes&&fs.seizeSmoke&&fs.seizeSmoke[0]?.mesh!==vis.seizeSmokeMeshes[0]?.mesh){
+  for(let i=0;i<MAX_SEIZE_SMOKE;i++){
+   const p=fs.seizeSmoke[i],h=vis.seizeSmokeMeshes[i]
+   if(p&&h){p.mesh=h.mesh;p.mat=h.mat;if(!p.active)h.mesh.visible=false}
+  }
+  vis.seizeSmoke=fs.seizeSmoke
+ }
+ if(vis.seizeOilDropMeshes&&fs.seizeOilDrops&&fs.seizeOilDrops[0]?.mesh!==vis.seizeOilDropMeshes[0]){
+  for(let i=0;i<MAX_SEIZE_OIL_DROPS;i++){
+   const d=fs.seizeOilDrops[i],m=vis.seizeOilDropMeshes[i]
+   if(d&&m){d.mesh=m;if(!d.active)m.visible=false}
+  }
+  vis.seizeOilDrops=fs.seizeOilDrops
+ }
+ if(vis.seizeOilFlowMeshes&&fs.seizeOilFlow&&fs.seizeOilFlow[0]?.mesh!==vis.seizeOilFlowMeshes[0]?.mesh){
+  for(let i=0;i<MAX_SEIZE_OIL_FLOW;i++){
+   const o=fs.seizeOilFlow[i],h=vis.seizeOilFlowMeshes[i]
+   if(o&&h){o.mesh=h.mesh;o.mat=h.mat;o.core=h.core;if(!o.active){h.mesh.visible=false;h.core.visible=false}}
+  }
+  vis.seizeOilFlow=fs.seizeOilFlow
+ }
+ if(vis.seizeOilTrailMeshes&&fs.seizeOilTrail&&fs.seizeOilTrail[0]?.mesh!==vis.seizeOilTrailMeshes[0]?.mesh){
+  for(let i=0;i<MAX_SEIZE_OIL_TRAIL;i++){
+   const tr=fs.seizeOilTrail[i],h=vis.seizeOilTrailMeshes[i]
+   if(tr&&h){tr.mesh=h.mesh;tr.mat=h.mat;tr.core=h.core;if(!tr.active){h.mesh.visible=false;h.core.visible=false}}
+  }
+  vis.seizeOilTrail=fs.seizeOilTrail
+ }
+}
+
 function ensureFluidState(t){
  if(!t.coolantReservoir||!t.fluidState){
   const init=initFluidState(!!t.v)
@@ -332,6 +500,14 @@ function ensureFluidState(t){
  if(!Array.isArray(fs.decals))fs.decals=createDecalPoolData()
  if(!Array.isArray(fs.groundTrails))fs.groundTrails=createGroundTrailPoolData()
  if(!fs.lastTrailFuel)fs.lastTrailFuel={x:1e9,z:1e9}
+ if(!Array.isArray(fs.seizeSmoke))fs.seizeSmoke=createSeizeSmokePoolData()
+ if(!Array.isArray(fs.seizeOilDrops))fs.seizeOilDrops=createSeizeOilDropPoolData()
+ if(!Array.isArray(fs.seizeOilFlow))fs.seizeOilFlow=createSeizeOilFlowPoolData()
+ if(!Array.isArray(fs.seizeOilTrail))fs.seizeOilTrail=createSeizeOilTrailPoolData()
+ if(!fs.seizeOilPool)fs.seizeOilPool={amount:0,radius:0,wx:0,wy:0,wz:0,nx:0,ny:1,nz:0,flowYaw:0,stretch:1,active:false}
+ if(!fs.seizeOriginPool)fs.seizeOriginPool={amount:0,radius:0,wx:0,wy:0,wz:0,nx:0,ny:1,nz:0,flowYaw:0,stretch:1,active:false}
+ if(!fs.lastTrailOil)fs.lastTrailOil={x:1e9,z:1e9,open:null,serial:0}
+ rebindFluidVisuals(t)
  for(const name of CONTAMINATION_ZONES){
   if(!fs.zones[name]){
    fs.zones[name]={coolant:0,coolantResidue:0,coolantDryWait:0,fuel:0,fuelDirt:0}
@@ -461,16 +637,40 @@ export function clearFluidParticles(t){
   if(tr.mesh)tr.mesh.visible=false
   if(tr.core)tr.core.visible=false
  }
+ fs.seizeSmokeAccum=0;fs.seizeOilDropAccum=0;fs.seizeOilFlowAccum=0
+ fs.activeSeizeSmoke=0;fs.activeSeizeOilDrops=0;fs.activeSeizeOilFlow=0;fs.activeSeizeOilTrail=0
+ if(fs.seizeOilPool){fs.seizeOilPool.amount=0;fs.seizeOilPool.radius=0;fs.seizeOilPool.active=false}
+ if(fs.seizeOriginPool){fs.seizeOriginPool.amount=0;fs.seizeOriginPool.radius=0;fs.seizeOriginPool.active=false}
+ if(fs.lastTrailOil){fs.lastTrailOil.x=1e9;fs.lastTrailOil.z=1e9;fs.lastTrailOil.open=null}
+ if(fs.seizeSmoke)for(const p of fs.seizeSmoke){p.active=false;if(p.mesh)p.mesh.visible=false}
+ if(fs.seizeOilDrops)for(const d of fs.seizeOilDrops){d.active=false;if(d.mesh)d.mesh.visible=false}
+ if(fs.seizeOilFlow)for(const o of fs.seizeOilFlow){o.active=false;o.opacity=0;o.flowing=false;if(o.mesh)o.mesh.visible=false;if(o.core)o.core.visible=false}
+ if(fs.seizeOilTrail)for(const tr of fs.seizeOilTrail){tr.active=false;tr.opacity=0;if(tr.mesh)tr.mesh.visible=false;if(tr.core)tr.core.visible=false}
  const vis=t._fluidVisuals
  if(!vis)return
  if(vis.coolantPuddle)vis.coolantPuddle.visible=false
  if(vis.fuelPuddle)vis.fuelPuddle.visible=false
+ if(vis.seizeOilPoolMesh)vis.seizeOilPoolMesh.visible=false
+ if(vis.seizeOriginPoolMesh)vis.seizeOriginPoolMesh.visible=false
  if(vis.coolLeakSpot)vis.coolLeakSpot.visible=false
  if(vis.fuelLeakSpot)vis.fuelLeakSpot.visible=false
  if(vis.flows)for(const paths of Object.values(vis.flows)){
   for(const path of paths)for(const m of path)m.visible=false
   for(const m of paths.drops)m.visible=false
  }
+}
+
+// Suppress active engine-seizure smoke immediately (called when pressing R / resetting a seized truck)
+// so no smoke renders after reset until a fresh seizure occurs after repair/service.
+export function suppressSeizureSmoke(t){
+ if(!t)return
+ ensureFluidState(t)
+ const fs=t.fluidState
+ fs.seizeSmokeMuted=true
+ fs.seizeSmokeDensity=0
+ fs.seizeSmokeAccum=0
+ fs.activeSeizeSmoke=0
+ if(fs.seizeSmoke)for(const p of fs.seizeSmoke){p.active=false;if(p.mesh)p.mesh.visible=false}
 }
 
 // Start gradual wash cycle (removes wet stains, dried coolant deposits, diesel grime & road dirt smoothly).
@@ -550,6 +750,10 @@ export function resetFluidSystems(t){
  fs.coolCursor=0
  fs.fuelCursor=0
  fs.trailCursor=0
+ fs.seizeSmokeCursor=0;fs.seizeOilDropCursor=0;fs.seizeOilFlowCursor=0;fs.seizeOilTrailCursor=0
+ fs.seizeSmokeAge=0;fs.seizeSmokeDensity=0;fs.seizeSmokeMuted=false
+ fs.seizeSmokeEmitted=0;fs.seizeOilEmitted=0
+ clearFluidParticles(t)
  fs.washRemaining=0
  fs.washTotal=0
  fs.sprayDistanceM=0
@@ -726,15 +930,25 @@ function depositDecal(t,type,surfaceId,lx,ly,lz,phi,wetAdd,baseW,baseH,isStreak,
 // vehicle-relative spots. Camera LOD must never interrupt the road trace.
 function trackDieselTrail(t,rate){
  const fs=t.fluidState
+ rebindFluidVisuals(t)
  const ev=fs.fuelEvent,last=fs.lastTrailFuel
  if(rate<=0||!ev?.streams?.[0]){
   last.x=last.z=1e9;last.open=null
   return
  }
+ const mode=t._surfaceMode||'town'
  const st=ev.streams[0],yaw=t.yaw||0
- const lx=st.lx-.115,lz=st.lz-(t.rear||0)
+ // Anchor diesel road marking directly beneath the leaking fuel tank's outer bottom edge (x ≈ -1.125)
+ const lx=st.lx+.045,lz=st.lz-(t.rear||0)
  const wx=(t.x||0)+lx*cos(yaw)+lz*sin(yaw)
  const wz=(t.z||0)-lx*sin(yaw)+lz*cos(yaw)
+ // Ensure an immediate low-width initial road mark right under the fuel tank as soon as diesel leaks (parked or moving!)
+ if(!fs.puddle.fuelWorld){
+  const s0=sampleSurfaceSlope(t,wx,wz,mode)
+  fs.puddle.fuel=max(fs.puddle.fuel,.42)
+  fs.puddle.fuelRadius=max(fs.puddle.fuelRadius,.16)
+  fs.puddle.fuelWorld={x:wx,y:s0.y+.024,z:wz,yaw,nx:s0.nx,ny:s0.ny,nz:s0.nz}
+ }
  const dx=wx-last.x,dz=wz-last.z,dist=hypot(dx,dz)
  // Teleport/reset or start of a new run: never draw a line across the map.
  if(dist>6){last.x=wx;last.z=wz;last.open=null;return}
@@ -743,7 +957,7 @@ function trackDieselTrail(t,rate){
  let tip=fs.groundTrails[last.open]
  if(tip&&tip.active&&tip.type==='fuel'&&tip.serial===last.serial){
   const ax=wx-last.endX,az=wz-last.endZ
-  if(ax*tip.dx+az*tip.dz<0||abs(ax*tip.dz-az*tip.dx)>.018){
+  if(ax*tip.dx+az*tip.dz<0||abs(ax*tip.dz-az*tip.dx)>.016){
    last.x=last.endX;last.z=last.endZ;last.open=null
    return trackDieselTrail(t,rate)
   }
@@ -762,16 +976,15 @@ function trackDieselTrail(t,rate){
  last.endX=wx;last.endZ=wz
  tr.active=true;tr.type='fuel'
  tr.wx=cx;tr.wz=cz
- const height=t.ride?.heightAt
- const flatY=t.rolled?0:(t.root?.position?.y||0)
- const y0=height?height(last.x,last.z):flatY
- const y1=height?height(wx,wz):flatY
- tr.wy=(y0+y1)*.5+.027
+ const y0=t.rolled?0:sampleSurfaceSlope(t,last.x,last.z,mode).y
+ const y1=t.rolled?0:sampleSurfaceSlope(t,wx,wz,mode).y
+ tr.wy=(y0+y1)*.5+.026
  tr.pitch=-Math.atan2(y1-y0,dist)
  tr.yaw=Math.atan2(dx,dz)
- tr.length=hypot(dist,y1-y0)+.012
- tr.width=.225*(1+.045*sin(idx*2.37))
- tr.opacity=.91
+ tr.length=hypot(dist,y1-y0)+.016
+ // Sleek, low-width dark diesel trail (nearly half the width of the seized engine-oil trail, crisp on any road)
+ tr.width=.138*(1+.045*sin(idx*2.37))
+ tr.opacity=.96
  tr.age=0
  if(dist>=.45){last.x=wx;last.z=wz;last.open=null}
 }
@@ -1368,6 +1581,266 @@ function stepContamination(t,h,spec,coolRate,fuelRate){
 
 // Frame-rate-independent simulation of coolant reservoir level, damped sloshing,
 // surface runoff, airborne droplets, directional splashes, and independent drying.
+const _seizePt=new T.Vector3()
+function isDescendantOf(obj,root){
+ for(let cur=obj;cur;cur=cur.parent)if(cur===root)return true
+ return false
+}
+function bodyToWorld(t,lx,ly,lz,out){
+ const vis=t._fluidVisuals
+ if(vis?.body&&t.root&&isDescendantOf(vis.body,t.root)){
+  t.root.position.x=t.x||0;t.root.position.z=t.z||0
+  t.root.rotation.y=t.yaw||0
+  t.root.updateMatrix()
+  vis.body.updateWorldMatrix(true,false)
+  return out.set(lx,ly,lz).applyMatrix4(vis.body.matrixWorld)
+ }
+ const yaw=t.yaw||0,c=cos(yaw),s=sin(yaw),rz=lz-(t.rear||8.46)
+ return out.set((t.x||0)+lx*c+rz*s,(t.root?.position?.y||0)+ly,(t.z||0)-lx*s+rz*c)
+}
+
+function spawnOilFlowNode(t,fs,wx,wz,mode){
+ const surf=sampleSurfaceSlope(t,wx,wz,mode)
+ const o=fs.seizeOilFlow[fs.seizeOilFlowCursor++%MAX_SEIZE_OIL_FLOW]
+ o.active=true
+ o.x=wx;o.y=surf.y+.020;o.z=wz
+ const spd=surf.slopeMag>=.008?min(2.4,.28+6.8*surf.slopeMag):0
+ o.vx=surf.downX*spd+(nextRand(fs)-.5)*.08
+ o.vz=surf.downZ*spd+(nextRand(fs)-.5)*.08
+ o.width=.20+nextRand(fs)*.10
+ o.len=surf.slopeMag>=.008?.36+nextRand(fs)*.16:.24+nextRand(fs)*.08
+ o.yaw=surf.slopeMag>=.008?Math.atan2(surf.downX,surf.downZ):nextRand(fs)*pi*2
+ o.nx=surf.nx;o.ny=surf.ny;o.nz=surf.nz
+ o.age=0;o.maxAge=55
+ o.flowing=surf.slopeMag>=.008
+ o.opacity=.88
+ fs.seizeOilEmitted++
+ return o
+}
+
+// Continuously mark the road with glossy black engine oil starting from the EXACT position
+// where the engine seized and tracing the truck's path as it coasts or rolls back!
+function trackSeizeOilTrail(t){
+ const fs=t.fluidState
+ const seized=!!(t.engineSeized||isFailureActive(t,'engineBreakdown'))
+ const hasOil=(t.oil??24)>.05
+ const last=fs.lastTrailOil
+ if(!seized||!hasOil){
+  if(last){last.x=last.z=1e9;last.open=null}
+  return
+ }
+ const mode=t._surfaceMode||'town'
+ // Sample engine oil sump position directly from live world pose (identical to trackDieselTrail)
+ const yaw=t.yaw||0,rz=1.38-(t.rear||8.46)
+ const wx=(t.x||0)+rz*sin(yaw),wz=(t.z||0)+rz*cos(yaw)
+ // Stamp a permanent initial oil splat right at the exact world position where the engine seized!
+ const orig=fs.seizeOriginPool
+ if(!orig.active){
+  const s0=sampleSurfaceSlope(t,wx,wz,mode)
+  orig.active=true;orig.amount=1;orig.radius=.46
+  orig.wx=wx;orig.wy=s0.y+.024;orig.wz=wz
+  orig.nx=s0.nx;orig.ny=s0.ny;orig.nz=s0.nz
+  orig.flowYaw=t.yaw||0
+  orig.stretch=1.08
+ }
+ const dx=wx-last.x,dz=wz-last.z,dist=hypot(dx,dz)
+ if(dist>8){last.x=wx;last.z=wz;last.open=null;return}
+ let tip=last.open!=null?fs.seizeOilTrail[last.open]:null
+ if(tip&&tip.active&&tip.serial===last.serial){
+  const ax=wx-last.endX,az=wz-last.endZ
+  if(ax*tip.dx+az*tip.dz<0||abs(ax*tip.dz-az*tip.dx)>.016){
+   last.x=last.endX;last.z=last.endZ;last.open=null
+   return trackSeizeOilTrail(t)
+  }
+ }else tip=null
+ if(dist<.008)return
+ const cx=(wx+last.x)*.5,cz=(wz+last.z)*.5
+ if(!tip){
+  tip=fs.seizeOilTrail[fs.seizeOilTrailCursor]
+  fs.seizeOilTrailCursor=(fs.seizeOilTrailCursor+1)%MAX_SEIZE_OIL_TRAIL
+  if(!tip.active)fs.activeSeizeOilTrail++
+  tip.serial=(tip.serial||0)+1
+  last.open=tip.id;last.serial=tip.serial
+ }
+ const tr=tip,idx=tr.id
+ tr.dx=dx/dist;tr.dz=dz/dist
+ last.endX=wx;last.endZ=wz
+ tr.active=true
+ tr.wx=cx;tr.wz=cz
+ const s0=sampleSurfaceSlope(t,last.x,last.z,mode)
+ const s1=sampleSurfaceSlope(t,wx,wz,mode)
+ tr.wy=(s0.y+s1.y)*.5+.025
+ tr.pitch=-Math.atan2(s1.y-s0.y,dist)
+ tr.yaw=Math.atan2(dx,dz)
+ tr.length=hypot(dist,s1.y-s0.y)+.020
+ tr.width=.28*(1+.06*sin(idx*2.17))
+ tr.opacity=.96
+ tr.age=0
+ if(dist>=.32){last.x=wx;last.z=wz;last.open=null}
+}
+
+// Push any smoke puff cleanly outside the closed cabin interior volume so smoke ONLY vents from the
+// engine bay (front grille, wheel arches & rear cab gap) and NEVER clips through the steering wheel or cockpit!
+function keepSmokeOutsideCab(t,p,pad){
+ if((t.cabTilt||0)>=.12)return
+ const yaw=t.yaw||0,cY=cos(yaw),sY=sin(yaw),rear=t.rear||8.46,baseY=t.root?.position?.y||0
+ const dx=p.x-(t.x||0),dz=p.z-(t.z||0)
+ let lx=dx*cY-dz*sY
+ let lz=dx*sY+dz*cY+rear
+ let ly=p.y-baseY
+ const xLim=1.24+pad,yBot=1.30-pad*.4,yTop=3.18+pad*.5,zFront=-.06-pad,zBack=2.50+pad
+ if(abs(lx)<xLim&&ly>yBot&&ly<yTop&&lz>zFront&&lz<zBack){
+  // Push out across whichever exterior cab face is closest
+  const dFront=lz-zFront,dBack=zBack-lz,dLeft=lx+xLim,dRight=xLim-lx,dTop=yTop-ly
+  const m=min(dFront,dBack,dLeft,dRight,dTop)
+  let lvX=p.vx*cY-p.vz*sY,lvZ=p.vx*sY+p.vz*cY
+  if(m===dFront){lz=zFront;if(lvZ>-.25)lvZ=-.55}
+  else if(m===dBack){lz=zBack;if(lvZ<.25)lvZ=.55}
+  else if(m===dLeft){lx=-xLim;if(lvX>-.25)lvX=-.55}
+  else if(m===dRight){lx=xLim;if(lvX<.25)lvX=.55}
+  else{ly=yTop;if(p.vy<.4)p.vy=.75}
+  const rz=lz-rear
+  p.x=(t.x||0)+lx*cY+rz*sY
+  p.z=(t.z||0)-lx*sY+rz*cY
+  p.y=baseY+ly
+  p.vx=lvX*cY+lvZ*sY
+  p.vz=-lvX*sY+lvZ*cY
+ }
+}
+
+function stepSeizureEffects(t,h){
+ const fs=t.fluidState
+ rebindFluidVisuals(t)
+ const seized=!!(t.engineSeized||isFailureActive(t,'engineBreakdown'))
+ const mode=t._surfaceMode||'town'
+ const yaw=t.yaw||0,cY=cos(yaw),sY=sin(yaw),vxTruck=-sY*(t.speed||0),vzTruck=-cY*(t.speed||0)
+ const cabOpen=(t.cabTilt||0)>=.12
+
+ let smokeDensity=0
+ if(!seized){
+  fs.seizeSmokeAge=0
+  fs.seizeSmokeDensity=0
+  fs.seizeSmokeMuted=false
+  fs.seizeSmokeAccum=0
+ }else{
+  // 1. Engine-only smoke vents with 45 s high-density plateau -> 25 s smooth taper to zero (silent when muted by R reset)
+  if(!fs.seizeSmokeMuted){
+   fs.seizeSmokeAge=(fs.seizeSmokeAge||0)+h
+   smokeDensity=getSeizureSmokeDensity(fs.seizeSmokeAge)
+  }
+  fs.seizeSmokeDensity=smokeDensity
+  if(smokeDensity>.005){
+   const smokeRate=(cabOpen?44:36)*smokeDensity
+   fs.seizeSmokeAccum+=smokeRate*h
+   const scScale=.55+.45*smokeDensity
+   const vents=cabOpen
+    ?[[0,1.28,1.20,0,1.25,-.10],[.28,1.18,1.45,.25,1.20,.05],[-.22,1.22,1.35,-.20,1.15,.05],[0,1.32,1.62,0,1.30,.15]]
+    :(t.v
+     ?[[0,1.36,-.16,0,.42,-1.55],[-.38,1.38,-.15,-.28,.44,-1.45],[.38,1.38,-.15,.28,.44,-1.45],[-.22,1.16,-.18,-.15,.32,-1.65],[.22,1.16,-.18,.15,.32,-1.65],[-1.28,.84,1.18,-1.55,.48,-.12],[1.28,.84,1.18,1.55,.48,-.12],[-.32,1.02,2.52,-.25,1.00,.72],[.32,1.02,2.52,.25,1.00,.72]]
+     :[[0,1.38,-.16,0,.42,-1.55],[-.36,1.40,-.15,-.28,.44,-1.45],[.36,1.40,-.15,.28,.44,-1.45],[-.22,1.18,-.18,-.15,.32,-1.65],[.22,1.18,-.18,.15,.32,-1.65],[-1.26,.84,1.18,-1.55,.48,-.12],[1.26,.84,1.18,1.55,.48,-.12],[-.34,1.02,2.58,-.25,1.00,.72],[.34,1.02,2.58,.25,1.00,.72]])
+   while(fs.seizeSmokeAccum>=1){
+    fs.seizeSmokeAccum-=1
+    const vt=vents[Math.floor(nextRand(fs)*vents.length)]
+    const p=fs.seizeSmoke[fs.seizeSmokeCursor++%MAX_SEIZE_SMOKE]
+    bodyToWorld(t,vt[0]+(nextRand(fs)-.5)*.14,vt[1]+(nextRand(fs)-.5)*.10,vt[2]+(nextRand(fs)-.5)*.10,_seizePt)
+    const ox=vt[3]*cY+vt[5]*sY,oz=-vt[3]*sY+vt[5]*cY
+    p.active=true
+    p.x=_seizePt.x;p.y=_seizePt.y;p.z=_seizePt.z
+    p.vx=vxTruck*.20+ox*(.60+nextRand(fs)*.45)+(nextRand(fs)-.5)*.18
+    p.vy=.85+vt[4]+nextRand(fs)*.65
+    p.vz=vzTruck*.20+oz*(.60+nextRand(fs)*.45)+(nextRand(fs)-.5)*.18
+    p.life=0;p.maxLife=1.8+nextRand(fs)*1.3
+    p.baseScale=(.26+nextRand(fs)*.12)*scScale
+    p.maxScale=(.96+nextRand(fs)*.44)*scScale
+    p.shade=.08+nextRand(fs)*.16
+    p.phase=nextRand(fs)*pi*2
+    p.density=smokeDensity
+    keepSmokeOutsideCab(t,p,p.baseScale*.38)
+    fs.seizeSmokeEmitted++
+   }
+  }else{
+   fs.seizeSmokeAccum=0
+  }
+
+  // 2. Cracked-sump black engine oil: persistent road markings from seizure spot + stationary under-engine pool & droplets
+  // (fluid rollback slabs removed so road markings stay crisp and clean!)
+  const hasOil=(t.oil??24)>.05
+  if(hasOil){
+   if(t.engineSeized&&typeof t.oil==='number')t.oil=max(0,t.oil-.18*h)
+   trackSeizeOilTrail(t)
+   fs.seizeOilDropAccum+=16*h
+   while(fs.seizeOilDropAccum>=1){
+    fs.seizeOilDropAccum-=1
+    const d=fs.seizeOilDrops[fs.seizeOilDropCursor++%MAX_SEIZE_OIL_DROPS]
+    bodyToWorld(t,(nextRand(fs)-.5)*.24,.45+nextRand(fs)*.05,1.38+(nextRand(fs)-.5)*.26,_seizePt)
+    d.active=true
+    d.x=_seizePt.x;d.y=_seizePt.y;d.z=_seizePt.z
+    d.vx=vxTruck*.45+(nextRand(fs)-.5)*.14
+    d.vy=-.55-nextRand(fs)*.50
+    d.vz=vzTruck*.45+(nextRand(fs)-.5)*.14
+    d.life=0;d.maxLife=1.0
+    d.radius=.022+nextRand(fs)*.010
+    fs.seizeOilEmitted++
+   }
+   const rzSump=1.38-(t.rear||8.46)
+   const sx=(t.x||0)+rzSump*sY,sz=(t.z||0)+rzSump*cY
+   const s2=sampleSurfaceSlope(t,sx,sz,mode)
+   const pl=fs.seizeOilPool
+   pl.active=true
+   pl.amount=min(1,pl.amount+.24*h)
+   pl.radius=min(.64,.22+pl.amount*.42)
+   pl.wx=sx;pl.wz=sz
+   pl.wy=s2.y+.022;pl.nx=s2.nx;pl.ny=s2.ny;pl.nz=s2.nz
+   pl.flowYaw=yaw
+   pl.stretch=1.08
+  }
+ }
+
+ let smokeCnt=0
+ for(let i=0;i<MAX_SEIZE_SMOKE;i++){
+  const p=fs.seizeSmoke[i]
+  if(!p.active)continue
+  p.life+=h
+  if(p.life>=p.maxLife){p.active=false;continue}
+  const f=p.life/p.maxLife
+  p.vy+=.30*h*(1-f*.5)
+  const curl=sin(p.life*3.2+p.phase)*.18
+  p.vx+=(curl-p.vx*.72)*h
+  p.vz+=(cos(p.life*2.7+p.phase)*.18-p.vz*.72)*h
+  p.x+=p.vx*h;p.y+=p.vy*h;p.z+=p.vz*h
+  const curSc=p.baseScale+(p.maxScale-p.baseScale)*Math.pow(f,.62)
+  keepSmokeOutsideCab(t,p,curSc*.38)
+  smokeCnt++
+ }
+ fs.activeSeizeSmoke=smokeCnt
+
+ let dropCnt=0
+ for(let i=0;i<MAX_SEIZE_OIL_DROPS;i++){
+  const d=fs.seizeOilDrops[i]
+  if(!d.active)continue
+  d.life+=h
+  d.vy-=9.81*h
+  d.x+=d.vx*h;d.y+=d.vy*h;d.z+=d.vz*h
+  const surf=sampleSurfaceSlope(t,d.x,d.z,mode)
+  if(d.y<=surf.y+.02||d.life>=d.maxLife){
+   d.active=false
+   continue
+  }
+  dropCnt++
+ }
+ fs.activeSeizeOilDrops=dropCnt
+
+ // Clear any legacy fluid rollback flow segments so no jagged flaps appear along the oil trail
+ if(fs.seizeOilFlow){
+  for(let i=0;i<MAX_SEIZE_OIL_FLOW;i++){
+   const o=fs.seizeOilFlow[i]
+   if(o.active){o.active=false;o.opacity=0;o.flowing=false}
+  }
+ }
+ fs.activeSeizeOilFlow=0
+ return (seized&&(smokeDensity>.005||(t.oil??24)>.05))||smokeCnt>0||dropCnt>0
+}
+
 export function updateFluidSimulation(t,dt,camDistArg){
  if(!t||!(dt>0))return
  ensureFluidState(t)
@@ -1477,12 +1950,13 @@ export function updateFluidSimulation(t,dt,camDistArg){
   if(needsParticles)stepParticles(t,h,coolRate,fuelRate,camDist)
   if(stepContamination(t,h,spec,coolRate,fuelRate))anyDrying=true
  }
+ const seizeActive=stepSeizureEffects(t,dt)
  cr.surfaceY0=solveLiquidPlaneY0(cr.displayFill,cr.slopeX,cr.slopeZ)
  cr.volumeFrac=measureLiquidVolumeFrac(cr.surfaceY0,cr.slopeX,cr.slopeZ)
  if(wasWashing&&t._fluidVisuals){syncStainMeshes(t);syncDecalMeshes(t);syncGroundTrailMeshes(t)}
 
  const sloshing=abs(cr.velX)+abs(cr.velZ)>.015||abs(cr.targetFill-cr.displayFill)>.002
- fs.activeVisuals=coolRate>0||fuelRate>0||fs.activeDropCount>0||anyDrying||fs.washRemaining>0||sloshing
+ fs.activeVisuals=coolRate>0||fuelRate>0||fs.activeDropCount>0||anyDrying||fs.washRemaining>0||sloshing||seizeActive
 }
 
 // ============================================================================
@@ -1491,9 +1965,9 @@ export function updateFluidSimulation(t,dt,camDistArg){
 
 let sharedFlowGeo=null,sharedCoolFlowMat=null,sharedFuelFlowMat=null
 let sharedDropGeo=null,sharedPuddleGeo=null,sharedStainGeo=null,sharedTrailGeo=null
-let sharedCoolDropMat=null,sharedFuelDropMat=null
+let sharedCoolDropMat=null,sharedFuelDropMat=null,sharedSmokeGeo=null,sharedOilDropMat=null
 let coolWetTexs=null,coolDryTexs=null,fuelWetTexs=null,fuelDirtyTexs=null
-let coolPuddleTex=null,fuelPuddleTex=null,fuelTrailTex=null
+let coolPuddleTex=null,fuelPuddleTex=null,fuelTrailTex=null,oilSlickTex=null,smokeCloudTex=null
 
 // Fine streaks with a broken, feathered edge. Stains follow gravity instead of
 // looking like a cloud of circular paint splats. Keep the same seed for a stain's
@@ -1535,7 +2009,7 @@ function makeOrganicTexture(seed,kind){
 // to zero at each segment end (which made the line appear as disconnected dots).
 function makeTrailTexture(){
  return canvas(64,64,(c,w,h)=>{
-  const rgb='29,22,16'
+  const rgb='20,16,12'
   const g=c.createLinearGradient(0,0,w,0)
   g.addColorStop(0,'rgba('+rgb+',0)')
   g.addColorStop(.22,'rgba('+rgb+',0.19)')
@@ -1579,6 +2053,28 @@ function getSharedAssets(){
    c.fillStyle=g;c.fillRect(0,0,w,h)
   })
   fuelTrailTex=makeTrailTexture()
+  sharedSmokeGeo=new T.PlaneGeometry(1,1)
+  smokeCloudTex=canvas(128,128,(c,w,h)=>{
+   // Soft multi-lobe organic engine smoke puff (feathered alpha — zero hard polygon edges!)
+   const lobes=[[.50,.50,.44,.82],[.36,.46,.30,.58],[.64,.48,.29,.56],[.48,.35,.28,.54],[.54,.63,.27,.50]]
+   for(const [lx,ly,lr,la] of lobes){
+    const cx=w*lx,cy=h*ly,r=w*lr
+    const g=c.createRadialGradient(cx,cy,r*.08,cx,cy,r)
+    g.addColorStop(0,'rgba(255,255,255,'+la+')')
+    g.addColorStop(.52,'rgba(235,238,242,'+(la*.52)+')')
+    g.addColorStop(1,'rgba(220,224,230,0)')
+    c.fillStyle=g;c.beginPath();c.arc(cx,cy,r,0,2*pi);c.fill()
+   }
+  })
+  sharedOilDropMat=mat(OIL_COLOR,.06,.24,{transparent:true,opacity:.92,depthWrite:false})
+  oilSlickTex=canvas(96,96,(c,w,h)=>{
+   const g=c.createRadialGradient(w*.5,h*.5,3,w*.5,h*.5,w*.48)
+   g.addColorStop(0,'rgba(12,10,8,0.96)')
+   g.addColorStop(.52,'rgba(18,15,12,0.88)')
+   g.addColorStop(.82,'rgba(26,22,18,0.42)')
+   g.addColorStop(1,'rgba(26,22,18,0)')
+   c.fillStyle=g;c.fillRect(0,0,w,h)
+  })
  }
 }
 
@@ -1850,7 +2346,8 @@ export function buildFluidVisuals(t,body,scene){
  const origins=getLeakOrigins(v)
  const span=getTankZSpan(t)
 
- // 1. Attach pre-allocated droplet meshes to the bounded particle pool
+ // 1. Attach pre-allocated droplet meshes to the bounded particle pool (keep immutable handles for rebinding after reset)
+ const particleMeshes=[]
  for(let i=0;i<MAX_PARTICLES;i++){
   const p=fs.particles[i]
   const m=new T.Mesh(sharedDropGeo,p.type==='coolant'?sharedCoolDropMat:sharedFuelDropMat)
@@ -1858,6 +2355,7 @@ export function buildFluidVisuals(t,body,scene){
   m.renderOrder=2
   scene.add(m)
   p.mesh=m
+  particleMeshes.push(m)
  }
 
  // 2. Ground puddles beneath stationary leak origins
@@ -1878,7 +2376,7 @@ export function buildFluidVisuals(t,body,scene){
 
  // A dark, untextured centre remains legible at grazing angles even when
  // the soft edge texture is reduced to a few pixels by the GPU.
- const coreMat=new T.MeshBasicMaterial({color:0x392c21,side:T.DoubleSide,
+ const coreMat=new T.MeshBasicMaterial({color:0x1b1510,side:T.DoubleSide,
   polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2})
  // Keep a dark contact mark inside the parked puddle even on bright concrete.
  // Its parent supplies the world anchor, size, wash fade and Service visibility.
@@ -1890,6 +2388,7 @@ export function buildFluidVisuals(t,body,scene){
  const coreGeo=new T.PlaneGeometry(1,1)
  coreGeo.rotateX(-pi/2)
  // 3. Bounded world-space ground trail pool for moving leaked-fluid line (Initial -> Current)
+ const groundTrailMeshes=[]
  for(let i=0;i<MAX_GROUND_TRAILS;i++){
   const tr=fs.groundTrails[i]
   const tMat=new T.MeshBasicMaterial({
@@ -1903,6 +2402,7 @@ export function buildFluidVisuals(t,body,scene){
   const core=tr.core=new T.Mesh(coreGeo,coreMat)
   core.visible=false;core.userData.floor=true;core.name='Diesel ground line'
   scene.add(core)
+  groundTrailMeshes.push({mesh:m,mat:tMat,core})
  }
 
  // 4. Subtle organic surface contamination zones anchored strictly to real components (no floating rail bars)
@@ -1972,6 +2472,7 @@ export function buildFluidVisuals(t,body,scene){
  stainGrp.add(fuelLeakSpot)
 
  // 6. Bounded pre-allocated dynamic runoff & impact decal pool (84 reusable meshes)
+ const decalMeshes=[]
  for(let i=0;i<MAX_DECALS;i++){
   const d=fs.decals[i]
   const mMat=new T.MeshStandardMaterial({
@@ -1985,6 +2486,79 @@ export function buildFluidVisuals(t,body,scene){
   stainGrp.add(mesh)
   d.mesh=mesh
   d.mat=mMat
+  decalMeshes.push({mesh,mat:mMat})
+ }
+
+ // 7. Engine seizure visual pools: heavy volumetric smoke, falling black oil drops, under-engine & origin pools,
+ // persistent road-marking engine oil trail from seizure spot, and slope-flowing oil rivulets (all rebound across resets!)
+ const seizeSmokeMeshes=[],seizeOilDropMeshes=[],seizeOilFlowMeshes=[],seizeOilTrailMeshes=[]
+ const oilCoreMat=new T.MeshBasicMaterial({color:0x110e0b,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2})
+ for(let i=0;i<MAX_SEIZE_SMOKE;i++){
+  const sp=fs.seizeSmoke[i]
+  const sm=new T.MeshBasicMaterial({map:smokeCloudTex.map,color:0x282d33,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide})
+  const m=new T.Mesh(sharedSmokeGeo,sm)
+  m.visible=false;m.renderOrder=6;m.userData.floor=true
+  scene.add(m)
+  sp.mesh=m;sp.mat=sm
+  seizeSmokeMeshes.push({mesh:m,mat:sm})
+ }
+ for(let i=0;i<MAX_SEIZE_OIL_DROPS;i++){
+  const dp=fs.seizeOilDrops[i]
+  const m=new T.Mesh(sharedDropGeo,sharedOilDropMat)
+  m.visible=false;m.renderOrder=3;m.userData.floor=true
+  scene.add(m)
+  dp.mesh=m
+  seizeOilDropMeshes.push(m)
+ }
+ const seizeOilPoolMat=new T.MeshStandardMaterial({
+  map:oilSlickTex.map,color:0xffffff,roughness:.06,metalness:.26,
+  transparent:true,opacity:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2
+ })
+ const seizeOilPoolMesh=new T.Mesh(sharedPuddleGeo,seizeOilPoolMat)
+ seizeOilPoolMesh.visible=false;seizeOilPoolMesh.renderOrder=4;seizeOilPoolMesh.userData.floor=true
+ seizeOilPoolMesh.name='Seized engine oil pool'
+ const poolCore=new T.Mesh(sharedPuddleGeo,oilCoreMat);poolCore.position.y=.001;poolCore.scale.set(.56,1,.68);poolCore.userData.floor=true
+ seizeOilPoolMesh.add(poolCore)
+ scene.add(seizeOilPoolMesh)
+ const seizeOriginPoolMat=new T.MeshStandardMaterial({
+  map:oilSlickTex.map,color:0xffffff,roughness:.06,metalness:.26,
+  transparent:true,opacity:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2
+ })
+ const seizeOriginPoolMesh=new T.Mesh(sharedPuddleGeo,seizeOriginPoolMat)
+ seizeOriginPoolMesh.visible=false;seizeOriginPoolMesh.renderOrder=4;seizeOriginPoolMesh.userData.floor=true
+ seizeOriginPoolMesh.name='Seizure origin oil mark'
+ const origCore=new T.Mesh(sharedPuddleGeo,oilCoreMat);origCore.position.y=.001;origCore.scale.set(.62,1,.74);origCore.userData.floor=true
+ seizeOriginPoolMesh.add(origCore)
+ scene.add(seizeOriginPoolMesh)
+ for(let i=0;i<MAX_SEIZE_OIL_FLOW;i++){
+  const o=fs.seizeOilFlow[i]
+  const om=new T.MeshStandardMaterial({
+   map:oilSlickTex.map,color:0xffffff,roughness:.06,metalness:.26,
+   transparent:true,opacity:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2
+  })
+  const m=new T.Mesh(sharedTrailGeo,om)
+  m.visible=false;m.renderOrder=4;m.userData.floor=true
+  scene.add(m)
+  const oc=new T.Mesh(coreGeo,oilCoreMat)
+  oc.visible=false;oc.renderOrder=4;oc.userData.floor=true
+  scene.add(oc)
+  o.mesh=m;o.mat=om;o.core=oc
+  seizeOilFlowMeshes.push({mesh:m,mat:om,core:oc})
+ }
+ for(let i=0;i<MAX_SEIZE_OIL_TRAIL;i++){
+  const tr=fs.seizeOilTrail[i]
+  const tm=new T.MeshBasicMaterial({
+   map:fuelTrailTex.map,color:0x1a1511,
+   transparent:true,opacity:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2
+  })
+  const m=new T.Mesh(sharedTrailGeo,tm)
+  m.visible=false;m.renderOrder=4;m.userData.floor=true
+  scene.add(m)
+  const tc=new T.Mesh(coreGeo,oilCoreMat)
+  tc.visible=false;tc.renderOrder=4;tc.userData.floor=true;tc.name='Engine oil road line'
+  scene.add(tc)
+  tr.mesh=m;tr.mat=tm;tr.core=tc
+  seizeOilTrailMeshes.push({mesh:m,mat:tm,core:tc})
  }
 
  t._fluidVisuals={
@@ -1992,6 +2566,14 @@ export function buildFluidVisuals(t,body,scene){
   pool:fs.particles,
   decals:fs.decals,
   groundTrails:fs.groundTrails,
+  particleMeshes,decalMeshes,groundTrailMeshes,
+  seizeSmoke:fs.seizeSmoke,
+  seizeOilDrops:fs.seizeOilDrops,
+  seizeOilFlow:fs.seizeOilFlow,
+  seizeOilTrail:fs.seizeOilTrail,
+  seizeSmokeMeshes,seizeOilDropMeshes,seizeOilFlowMeshes,seizeOilTrailMeshes,
+  seizeOilPoolMesh,seizeOilPoolMat,
+  seizeOriginPoolMesh,seizeOriginPoolMat,
   coolantPuddle,fuelPuddle,coolPudMat,fuelPudMat,stains,
   coolLeakSpot,fuelLeakSpot,
   coolDropMat:sharedCoolDropMat,
@@ -2096,6 +2678,7 @@ function syncDecalMeshes(t){
 }
 
 function syncGroundTrailMeshes(t){
+ rebindFluidVisuals(t)
  const vis=t._fluidVisuals
  if(!vis)return
  const trails=t.fluidState.groundTrails
@@ -2117,9 +2700,9 @@ function syncGroundTrailMeshes(t){
   const core=tr.core
   if(core){
    core.position.copy(tr.mesh.position)
-   core.position.y-=.002
+   core.position.y-=.001
    core.quaternion.copy(tr.mesh.quaternion)
-   core.scale.set(tr.width*.57,1,tr.length)
+   core.scale.set(tr.width*.60,1,tr.length)
    core.visible=true
   }
  }
@@ -2127,8 +2710,131 @@ function syncGroundTrailMeshes(t){
 
 const _originW=new T.Vector3(),_dropDir=new T.Vector3()
 
-export function updateFluidVisuals(t,dt,mode='town',camDist=0){
+const _surfUp=new T.Vector3(0,1,0),_surfNorm=new T.Vector3(),_surfQuat=new T.Quaternion(),_yawQuat=new T.Quaternion()
+function alignToSurface(mesh,nx,ny,nz,yawAngle){
+ _surfNorm.set(nx,ny,nz).normalize()
+ _surfQuat.setFromUnitVectors(_surfUp,_surfNorm)
+ _yawQuat.setFromAxisAngle(_surfUp,yawAngle)
+ mesh.quaternion.copy(_surfQuat).multiply(_yawQuat)
+}
+
+const _smokeAxisZ=new T.Vector3(0,0,1),_smokeRollQ=new T.Quaternion()
+function syncSeizureVisuals(t,cam=null){
+ rebindFluidVisuals(t)
+ const fs=t.fluidState,vis=t._fluidVisuals
+ if(!fs||!vis)return
+ // 1. Soft billowing dark engine smoke oriented cleanly toward the camera (zero polygon facets or cab clipping!)
+ if(fs.seizeSmoke){
+  for(let i=0;i<MAX_SEIZE_SMOKE;i++){
+   const p=fs.seizeSmoke[i]
+   if(!p.mesh)continue
+   if(!p.active){if(p.mesh.visible)p.mesh.visible=false;continue}
+   const f=clamp(p.life/max(.05,p.maxLife),0,1)
+   const sc=p.baseScale+(p.maxScale-p.baseScale)*Math.pow(f,.62)
+   const dMul=.16+.68*(p.density??1)
+   const op=(f<.14?f/.14:Math.pow(1-(f-.14)/.86,1.18))*dMul
+   p.mesh.position.set(p.x,p.y,p.z)
+   p.mesh.scale.set(sc,sc,1)
+   if(cam?.quaternion){
+    _smokeRollQ.setFromAxisAngle(_smokeAxisZ,p.phase+f*1.2)
+    p.mesh.quaternion.copy(cam.quaternion).multiply(_smokeRollQ)
+   }else{
+    p.mesh.rotation.set(0,t.yaw||0,p.phase+f*1.2)
+   }
+   const cVal=p.shade+f*.28
+   p.mat.color.setRGB(cVal,cVal*1.02,cVal*1.05)
+   p.mat.opacity=op
+   p.mesh.visible=op>.02
+  }
+ }
+ // 2. Falling black engine-oil droplets
+ if(fs.seizeOilDrops){
+  for(let i=0;i<MAX_SEIZE_OIL_DROPS;i++){
+   const d=fs.seizeOilDrops[i]
+   if(!d.mesh)continue
+   if(!d.active){if(d.mesh.visible)d.mesh.visible=false;continue}
+   d.mesh.position.set(d.x,d.y,d.z)
+   d.mesh.scale.set(d.radius,d.radius*(1.4+min(2.6,abs(d.vy)*.32)),d.radius)
+   d.mesh.visible=true
+  }
+ }
+ // 3. Permanent oil mark stamped at the exact road spot where the engine seized
+ const op0=fs.seizeOriginPool
+ if(vis.seizeOriginPoolMesh){
+  if(op0?.active&&op0.radius>0){
+   vis.seizeOriginPoolMesh.position.set(op0.wx,op0.wy,op0.wz)
+   vis.seizeOriginPoolMesh.scale.set(op0.radius,1,op0.radius*(op0.stretch||1))
+   alignToSurface(vis.seizeOriginPoolMesh,op0.nx,op0.ny,op0.nz,op0.flowYaw||0)
+   vis.seizeOriginPoolMat.opacity=.94
+   vis.seizeOriginPoolMesh.visible=true
+  }else{
+   vis.seizeOriginPoolMesh.visible=false
+  }
+ }
+ // 4. Current under-engine glossy oil pool
+ const pl=fs.seizeOilPool
+ if(vis.seizeOilPoolMesh){
+  if(pl?.active&&pl.amount>.01&&pl.radius>0){
+   vis.seizeOilPoolMesh.position.set(pl.wx,pl.wy,pl.wz)
+   vis.seizeOilPoolMesh.scale.set(pl.radius,1,pl.radius*(pl.stretch||1))
+   alignToSurface(vis.seizeOilPoolMesh,pl.nx,pl.ny,pl.nz,pl.flowYaw||0)
+   vis.seizeOilPoolMat.opacity=min(.96,.56+pl.amount*.42)
+   vis.seizeOilPoolMesh.visible=true
+  }else{
+   vis.seizeOilPoolMesh.visible=false
+  }
+ }
+ // 5. Continuous road-marking engine oil trail from exact seizure spot along truck's path
+ if(fs.seizeOilTrail){
+  for(let i=0;i<MAX_SEIZE_OIL_TRAIL;i++){
+   const tr=fs.seizeOilTrail[i]
+   if(!tr.mesh||!tr.mat)continue
+   if(!tr.active||tr.opacity<=.01){
+    if(tr.mesh.visible)tr.mesh.visible=false
+    if(tr.core&&tr.core.visible)tr.core.visible=false
+    continue
+   }
+   tr.mat.opacity=tr.opacity
+   tr.mesh.position.set(tr.wx,tr.wy,tr.wz)
+   tr.mesh.rotation.set(tr.pitch||0,tr.yaw,0,'YXZ')
+   tr.mesh.scale.set(tr.width,1,tr.length)
+   tr.mesh.visible=true
+   if(tr.core){
+    tr.core.position.set(tr.wx,tr.wy-.001,tr.wz)
+    tr.core.quaternion.copy(tr.mesh.quaternion)
+    tr.core.scale.set(tr.width*.62,1,tr.length)
+    tr.core.visible=true
+   }
+  }
+ }
+ // 6. Slope-flowing downhill engine-oil rivulets with crisp opaque dark inner core
+ if(fs.seizeOilFlow){
+  for(let i=0;i<MAX_SEIZE_OIL_FLOW;i++){
+   const o=fs.seizeOilFlow[i]
+   if(!o.mesh)continue
+   if(!o.active||o.opacity<=.01){
+    if(o.mesh.visible)o.mesh.visible=false
+    if(o.core&&o.core.visible)o.core.visible=false
+    continue
+   }
+   o.mesh.position.set(o.x,o.y,o.z)
+   o.mesh.scale.set(o.width,1,o.len)
+   alignToSurface(o.mesh,o.nx,o.ny,o.nz,o.yaw)
+   o.mat.opacity=o.opacity
+   o.mesh.visible=true
+   if(o.core){
+    o.core.position.set(o.x,o.y+.001,o.z)
+    o.core.quaternion.copy(o.mesh.quaternion)
+    o.core.scale.set(o.width*.52,1,o.len*.68)
+    o.core.visible=true
+   }
+  }
+ }
+}
+
+export function updateFluidVisuals(t,dt,mode='town',camDist=0,cam=null){
  if(!t)return
+ t._surfaceMode=mode
  ensureFluidState(t)
  const fs=t.fluidState
  fs.camDist=camDist||0
@@ -2146,6 +2852,7 @@ export function updateFluidVisuals(t,dt,mode='town',camDist=0){
  const fuelActive=isFailureActive(t,'fuelLeak')&&(t.fuel??0)>0
  // Sample the final rendered pose too, after guided travel and collision correction.
  if(fuelActive&&dt>0)trackDieselTrail(t,t.fuelLeakRateLps)
+ if((t.engineSeized||isFailureActive(t,'engineBreakdown'))&&dt>0)trackSeizeOilTrail(t)
  if(vis.coolLeakSpot){
   if(coolActive&&fs.coolEvent?.streams?.[0]){
    const st=fs.coolEvent.streams[0]
@@ -2213,18 +2920,20 @@ export function updateFluidVisuals(t,dt,mode='town',camDist=0){
   vis.coolantPuddle.visible=false
  }
  if(fs.puddle.fuel>.01&&fs.puddle.fuelRadius>0){
-  // Start the line with a short wet footprint directly under the actual
-  // randomized leak. Keep it on the road when the truck pulls away.
+  // Start the low-width diesel trail with a compact dark wet mark directly under the fuel tank leak.
   const outlet=fs.fuelEvent?.streams?.[0]
-  const px=outlet?outlet.lx-.115:fs.puddle.fuelX||origins.fuel[0]
+  const px=outlet?outlet.lx+.045:fs.puddle.fuelX||origins.fuel[0]
   const pz=outlet?.lz??(fs.puddle.fuelZ||origins.fuel[2])
   _originW.set(px,origins.fuel[1],pz).applyMatrix4(invBody)
-  if(!fs.puddle.fuelWorld)fs.puddle.fuelWorld={x:_originW.x,y:(t.ride?.heightAt?.(_originW.x,_originW.z)??groundY)+.024,z:_originW.z,yaw:t.yaw||0}
+  if(!fs.puddle.fuelWorld){
+   const s0=sampleSurfaceSlope(t,_originW.x,_originW.z,mode)
+   fs.puddle.fuelWorld={x:_originW.x,y:s0.y+.024,z:_originW.z,yaw:t.yaw||0,nx:s0.nx,ny:s0.ny,nz:s0.nz}
+  }
   const pw=fs.puddle.fuelWorld
   vis.fuelPuddle.position.set(pw.x,pw.y,pw.z)
-  vis.fuelPuddle.rotation.y=pw.yaw||0
-  vis.fuelPuddle.scale.set(.09+fs.puddle.fuelRadius*.45,1,.16+fs.puddle.fuelRadius)
-  vis.fuelPudMat.opacity=min(.95,.68+fs.puddle.fuel*.45)
+  alignToSurface(vis.fuelPuddle,pw.nx||0,pw.ny??1,pw.nz||0,pw.yaw||0)
+  vis.fuelPuddle.scale.set(.075+fs.puddle.fuelRadius*.26,1,.13+fs.puddle.fuelRadius*.68)
+  vis.fuelPudMat.opacity=min(.96,.72+fs.puddle.fuel*.36)
   vis.fuelPuddle.visible=true
  }else{
   vis.fuelPuddle.visible=false
@@ -2233,4 +2942,5 @@ export function updateFluidVisuals(t,dt,mode='town',camDist=0){
  syncStainMeshes(t)
  syncDecalMeshes(t)
  syncGroundTrailMeshes(t)
+ syncSeizureVisuals(t,cam)
 }

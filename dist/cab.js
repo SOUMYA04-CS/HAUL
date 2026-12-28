@@ -80,10 +80,13 @@ box(p,t.flash[s],x+s*.036,1.473,.397,.047,.055,.128,.008)
 // Exterior mirrors and support tubes
 let u=s*(W+.248)
 path(p,black,[[s*(W-.015),3.107,.435],[u,3.056,.42],[u,2.138,.364],[s*(W+.012),2.004,.377]],.023)
+if(!t.mirrorMounts)t.mirrorMounts=[]
 for(let [y,h] of [[2.734,.454],[2.341,.259]]){
 let g=group(p,u,y,.464);g.rotation.y=-s*.22
 box(g,black,0,0,0,.261,h,.177,.045);box(g,foil,0,0,.093,.226,h-.043,.018,.008)
 addMirror(t,g,s,h>.3?'rear':'wide',.222,h-.047,.106)
+const m=t.mirrors[t.mirrors.length-1]
+t.mirrorMounts.push({key:(s<0?'l':'r')+(h>.3?'r':'w'),mount:g,baseRx:0,baseRy:-s*.22,zOff:.106,mirror:m,baseTarget:m.target.clone()})
 }
 box(p,black,x,2.055,.38,.087,.179,.199,.032)
 box(p,black,x,3.098,.459,.1,.087,.179,.016)

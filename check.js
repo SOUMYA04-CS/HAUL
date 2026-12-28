@@ -25,7 +25,7 @@ assert.equal(shiftGear(t,-1),'')
 assert.equal(displayGear(t),'N')
 const coast=t.speed;run(1,1,0,0);assert(t.speed<coast)
 run(5,0,1,0);assert(!t.speed)
-shiftGear(t,1);assert.equal(displayGear(t),'M1')
+shiftGear(t,1);assert.equal(displayGear(t),'1')
 let elapsed=0,sprint=0
 for(let i=0;i<120*125;i++){
  if(t.rev>=.93&&t.gear<gears(v).length)assert.equal(shiftGear(t,1),'')
@@ -37,7 +37,10 @@ for(let i=0;i<120*125;i++){
 }
 assert(sprint>0&&sprint<18&&t.speed*3.6>(v?130:120))
 console.log(v?'Volvo':'Eicher','terminal km/h',(t.speed*3.6).toFixed(1),'to 60 s',sprint.toFixed(1))
-assert(shiftGear(t,-1).includes('Too fast'))
+assert.equal(shiftGear(t,-1),'')
+assert.equal(t.gear,gears(v).length-1)
+assert.ok(t.downshiftJerk>0&&t.overRevDownshiftTimer>0)
+assert.equal(shiftGear(t,1),'')
 assert.equal(t.gear,gears(v).length)
 // Dedicated neutral gear works while rolling and auto-matches speed on re-engagement.
 assert.equal(neutralGear(t),'')

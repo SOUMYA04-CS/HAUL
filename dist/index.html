@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>HAUL — Burdwan Drive</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 32'%3E%3Cpath fill='%23f25821' d='M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z'/%3E%3C/svg%3E"><link rel="stylesheet" href="pad.css?v=14"><link rel="preload" href="./fmx-full.glb.gz?v=3" as="fetch" crossorigin></head>
+<title>HAUL — Burdwan Drive</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 32'%3E%3Cpath fill='%23f25821' d='M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z'/%3E%3C/svg%3E"><link rel="stylesheet" href="pad.css?v=42"><link rel="preload" href="./fmx-full.glb.gz?v=3" as="fetch" crossorigin></head>
 <body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol viewBox="0 0 24 24" id="cam"><path d="M4 6.5h3L9 4h6l2 2.5h3q2 0 2 2V18q0 2-2 2H4q-2 0-2-2V8.5q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
@@ -19,11 +19,13 @@
 <symbol id="detail" viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M3 16v5h5m8 0h5v-5M6 10l2-3h8l2 3v6H6zm0 0h12M8 16v1.5m8-1.5v1.5M8 13h1m6 0h1" stroke-width="1.6"/></symbol>
 <symbol id="tipper" viewBox="0 0 24 24"><path d="M3 18h18M4 15l12-6 3 6M8 15v-3.5M18 18a2 2 0 1 1 0-4"/></symbol>
 <symbol id="axle" viewBox="0 0 24 24"><circle cx="12" cy="14" r="5"/><circle cx="12" cy="14" r="1.8"/><path d="M12 3v5M9.5 5.5 12 3l2.5 2.5M4 19h16"/></symbol>
+<symbol id="gearIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></symbol>
 </defs></svg>
 <canvas id="floor"></canvas><canvas id="road" aria-label="3D Burdwan truck simulator. Drag to rotate and scroll to zoom."></canvas>
 <header><div class="brand"><svg viewBox="0 0 46 32"><path fill="currentColor" stroke="none" d="M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z"/></svg>HAUL</div>
 <section class="lightbar" aria-label="Lighting and vehicle controls">
-<button id="lamps" title="Headlights (L)" aria-label="Headlights"><svg><use href="#beam"/></svg></button>
+<button id="lamps" title="Headlights: OFF / LOW / HIGH (L)" aria-label="Headlights"><svg><use href="#beam"/></svg><span id="lampModeTag">OFF</span></button>
+<button id="flashBtn" title="Hold for momentary high-beam flash (Right CTRL)" aria-label="Momentary high-beam flash">PASS</button>
 <button id="left" title="Left indicator (Z)" aria-label="Left indicator"><svg><use href="#indicator"/></svg></button>
 <button id="hazard" title="Hazard lights (X)" aria-label="Hazard lights"><svg><use href="#emergency"/></svg></button>
 <button id="right" title="Right indicator (V)" aria-label="Right indicator"><svg><use href="#indicator"/></svg></button>
@@ -32,9 +34,11 @@
 </section>
 <nav>
 <button id="hideUI" aria-label="Hide interface" aria-pressed="false" title="Hide interface (H)"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.3"/><path class="slash" d="M3 3L21 21"/></svg></button>
+<button id="diagMenuBtn" class="dark" aria-label="Test mechanical failures" title="Manual mechanical failure diagnostics (F8)"><span>Test Failures</span><kbd>F8</kbd></button>
 <button id="camera" title="Change camera (C)"><svg><use href="#cam"/></svg><span id="view">Orbit</span><kbd>C</kbd></button>
 <button id="restart" aria-label="Reset trucks" title="Reset trucks (R)"><svg><use href="#reset"/></svg></button>
-<button id="sound" aria-label="Toggle engine sound" title="Engine sound (M)"><svg><use href="#mute"/></svg></button>
+<button id="vehSettingsBtn" aria-label="Vehicle settings (seat, mirrors, exterior)" aria-pressed="false" title="Vehicle settings: seat, steering column, mirrors &amp; exterior"><svg><use href="#gearIcon"/></svg></button>
+<button id="sound" aria-label="Toggle engine sound" aria-pressed="true" title="Engine sound (M)"><svg><use href="#speaker"/></svg></button>
 <button id="full" aria-label="Fullscreen" title="Fullscreen"><svg><use href="#expand"/></svg></button>
 <button id="info" aria-label="Controls and settings" title="Controls (?)"><svg><use href="#help"/></svg></button>
 </nav></header>
@@ -43,14 +47,19 @@
 <div class="progressLine"><i id="fill"></i></div>
 <div id="motion"><div><b id="travel">0</b> mm<small>Peak travel</small></div><div><b id="bounce">0</b> mm<small>Cab motion</small></div><div><b id="lean">0</b>°<small>Cab roll</small></div></div>
 <svg id="trace" viewBox="0 0 240 34" preserveAspectRatio="none" aria-label="Vertical cab movement"><path d="M0 17H240" stroke="#bdc5d0" stroke-dasharray="4 4" stroke-width="1"/><path id="plot" stroke="#e95118" stroke-width="2"/></svg>
-<div id="trip"><select id="destination" aria-label="Jump to location"><option value="garage" selected>Garage</option><option value="45">GT Market</option><option value="185">Curzon Gate</option><option value="station">Rail station</option><option value="490">Rail flyover</option><option value="1085">Saktigarh</option><option value="1495">Palsit Toll</option><option value="1690">Palsit Village</option></select><button id="tour" class="dark" title="Start engine (E)">Start engine</button></div>
+<div id="trip"><select id="destination" aria-label="Jump to location"><option value="garage" selected>Garage</option><option value="45">GT Market</option><option value="185">Curzon Gate</option><option value="station">Rail station</option><option value="490">Rail flyover</option><option value="1085">Saktigarh</option><option value="1495">Palsit Toll</option><option value="1690">Palsit Village</option></select><button id="tour" class="dark" title="Start engine (` / ~)">Start engine</button></div>
 </section>
 <section id="instruments">
-<div id="tach"><svg id="ticks" viewBox="0 0 218 168"></svg>
-<div class="digits"><div id="gear">P</div><div id="speed">0</div><div class="km">KM/H</div></div></div>
+<div id="tach">
+<button id="gearDown" class="tachShift tachMinus" type="button" aria-label="Downshift (Q)" title="Downshift (Q)">−<kbd>Q</kbd></button>
+<button id="gearUp" class="tachShift tachPlus" type="button" aria-label="Upshift (E)" title="Upshift (E)">+<kbd>E</kbd></button>
+<svg id="ticks" viewBox="0 0 218 168"></svg>
+<div class="digits"><div id="gearRow"><div id="gear">P</div><button id="gearNeutral" type="button" aria-label="Neutral gear (N)" aria-pressed="false" title="Neutral gear (N)">N</button></div><div id="speed">0</div><div class="km">KM/H</div></div>
+</div>
 <button id="telemetryBtn" title="Truck instruments (I)" aria-label="Enlarge truck instruments" aria-controls="telemetry" aria-expanded="false">
-<span>FUEL <b id="fuelVal">30 / 350 L</b></span><i><b id="fuelBar"></b></i>
-<span>ENGINE <b id="tempVal">32 °C</b> MIN TYRE <b id="tyreVal">bar</b></span>
+<span class="extOnly">FUEL <b id="fuelVal">30 / 350 L</b></span><i class="extOnly"><b id="fuelBar"></b></i>
+<span class="extOnly">ENGINE <b id="tempVal">32 °C</b> MIN TYRE <b id="tyreVal">bar</b></span>
+<span class="cabOnly">INSTRUMENTS (I) <b id="cabInstHint">Open</b></span>
 </button>
 </section>
 <div id="overload" role="alert" hidden>
@@ -59,19 +68,22 @@
 </div>
 <section id="telemetry" aria-label="Live truck instruments" hidden>
 <div class="statusHead"><strong id="truckName"></strong><button id="closeTelemetry" aria-label="Close instruments"><svg><use href="#cross"/></svg></button></div>
-<div class="statusData"><div>Diesel<b id="diesel"></b></div><div>Coolant<b id="coolant"></b></div><div>Brake air<b id="brakeAir"></b></div></div>
+<div class="statusData"><div>Diesel<b id="diesel"></b></div><div>Engine T<b id="engTempVal">32 °C</b></div><div>Coolant T<b id="coolant"></b></div></div>
+<div class="statusData" style="margin-top:4px"><div>Brake air<b id="brakeAir"></b></div><div>Clock<b id="clockVal">14:35</b></div><div>Headlights<b id="headlightVal">OFF</b></div></div>
 <div class="fuelTrack"><i id="fuelFill"></i></div>
-<div class="statusData" style="margin-top:8px"><div>Exide 24V<b id="batVal">25.2 V</b></div><div>Oil press<b id="oilVal">0.0 bar</b></div><div>Wear T/B<b id="wearVal">100/100%</b></div></div>
-<div class="statusData" style="margin-top:4px"><div>Pack SoC<b id="socVal">100%</b></div><div>Alternator<b id="altVal">0 A</b></div><div>Starter<b id="starterVal">32 °C</b></div></div>
-<div class="statusData" style="margin-top:4px"><div>Coolant lvl<b id="coolLvlVal">100%</b></div><div>Oil lvl / T<b id="oilLvlVal">100% · 32°</b></div><div>Service<b id="maintVal">OK</b></div></div>
+<div class="statusData" style="margin-top:8px"><div>Voltex 24V<b id="batVal">25.2 V</b></div><div>Pack SoC<b id="socVal">100%</b></div><div>Bat current<b id="batCurVal">0.0 A</b></div></div>
+<div class="statusData" style="margin-top:4px"><div>Alt output<b id="altVal">0 A</b></div><div>Alt cap<b id="altCapVal">80 A · OFF</b></div><div>Elec demand<b id="elecLoadVal">0.0 A</b></div></div>
+<div class="statusData" style="margin-top:4px"><div>Oil press<b id="oilVal">0.0 bar</b></div><div>Starter<b id="starterVal">32 °C</b></div><div>Wear T/B<b id="wearVal">100/100%</b></div></div>
+<div class="statusData" style="margin-top:4px"><div>Coolant lvl<b id="coolLvlVal">100%</b></div><div>Oil lvl / T<b id="oilLvlVal">100% · 32°</b></div><div>Service / Faults<b id="maintVal">OK</b></div></div>
 <div class="cabGrid" style="margin:8px 0">
 <button id="refuelBtn">Refuel +50L</button><button id="refuelFullBtn">Fill tank</button>
 <button id="chargeBatBtn">Charge bat</button><button id="refillCoolBtn">Refill cool</button>
 <button id="changeOilBtn">Change oil</button><button id="serviceBtn">Service</button>
 <button id="exhBrakeBtn" title="Exhaust brake (\)">Exh Brk: OFF</button><button id="diffLockBtn" title="Differential lock (;)">Diff Lock: OFF</button>
 <button id="manClutchBtn" title="Manual clutch (', hold Shift)">Clutch: AUTO</button><button id="punctureBtn" title="Simulate flat tyre">Puncture</button>
-<button id="airLeakBtn" title="Simulate brake air-line leak">Brake air leak: OFF</button><button id="suspLeakBtn" title="Simulate Eicher lift-axle suspension air leak">Suspension leak: OFF</button>
+<button id="airLeakBtn" title="Simulate brake air-line leak">Brake air leak: OFF</button><button id="suspLeakBtn" title="Simulate Vajra lift-axle suspension air leak">Suspension leak: OFF</button>
 <button id="coolLeakBtn" title="Simulate coolant leak">Coolant leak: OFF</button><button id="fuelLeakBtn" title="Simulate diesel fuel tank leak">Fuel leak: OFF</button>
+<button id="teleDiagBtn" style="grid-column:span 2" title="Open manual failure diagnostics (F8)">Test Failures Panel (F8)</button>
 </div>
 <div class="statusData" style="margin-bottom:4px"><div>Boost<b id="boostVal">0.0 bar</b></div><div>Brake<b id="brkTempVal">32 °C</b></div><div>Clutch T<b id="cltTempVal">32 °C</b></div></div>
 <div class="statusData" style="margin-bottom:6px"><div>Air comp<b id="compVal">OK</b></div><div>Roll risk<b id="rollVal">0%</b></div><div>Clutch<b id="clutchVal">0%</b></div></div>
@@ -85,58 +97,58 @@
 <div class="tyreHint">Front to rear · Twin tyres shown in road order</div>
 </section>
 <section class="fleet">
-<button id="eicher" class="truck selected"><img id="p0" alt=""><div><strong>Eicher</strong><span>Pro 6048 XP</span></div><i><svg><use href="#ok"/></svg></i></button>
+<button id="eicher" class="truck selected"><img id="p0" alt=""><div><strong>Vajra</strong><span>Pro 6480 XP</span></div><i><svg><use href="#ok"/></svg></i></button>
 <button id="volvo" class="truck"><img id="p1" alt=""><div><strong>Volvo</strong><span>FMX D11</span></div><i><svg><use href="#ok"/></svg></i></button>
 </section>
-<button id="mini" title="Toggle route overview (G)" aria-label="Toggle route overview" aria-pressed="false"><canvas width="400" height="400" id="atlas"></canvas></button>
-<section id="shifter" aria-label="Manual transmission">
-<button id="lower" aria-label="Shift down" title="Shift down (J)">−<kbd>J</kbd></button>
-<button id="neutral" aria-label="Neutral gear" aria-pressed="false" title="Neutral gear (N)">N<kbd>N</kbd></button>
-<div id="readout"><strong id="manualGear">P</strong><div id="smallSpeed"><b id="velocity">0</b> km/h</div><div id="revs"><i></i></div></div>
-<button id="higher" aria-label="Shift up" title="Shift up (K)">+<kbd>K</kbd></button>
-</section>
+<button id="mini" title="Toggle route overview (G)" aria-label="Toggle route overview" aria-pressed="false"><canvas width="1024" height="1024" id="atlas"></canvas></button>
 <div id="slide" hidden></div>
-<section id="touch"><div id="steerWrap"><div id="steerPad" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span class="steerArrow">◀</span><i id="steerThumb"></i><span class="steerArrow">▶</span></div></div><div><div id="clutchPad" role="slider" tabindex="0" aria-label="Clutch pedal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" title="Drag up to press clutch"><span>CL</span><i id="clutchThumb"></i></div><button id="direction">R</button><button data-code="KeyS" class="br">Brake</button><button data-code="KeyW" class="go">Drive</button></div></section>
+<section id="touch"><div id="steerWrap"><div id="steerPad" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span class="steerArrow">◀</span><i id="steerThumb"></i><span class="steerArrow">▶</span></div></div><div><div id="clutchPad" role="slider" tabindex="0" aria-label="Clutch pedal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" title="Drag up to press clutch"><span>CL</span><i id="clutchThumb"></i></div><button id="touchIgn" type="button" title="Engine ignition (` / ~)">IGN</button><button data-code="KeyS" class="br">Brake</button><button data-code="KeyW" class="go">Drive</button></div></section>
 <div id="turn" hidden><b id="radius"></b> radius <i></i><b id="sideG"></b> lateral</div>
-<button id="cabBtn" class="dark" hidden title="Adjust seat, steering column, mirrors &amp; cab switches">Seat · Mirrors</button>
-<aside id="cabPanel" hidden>
-<div class="heading">Eicher interior<button class="close" aria-label="Close interior controls"><svg><use href="#cross"/></svg></button></div>
-<div class="cabGrid">
-<button id="cabIgn">Key: OFF</button><button id="cabBrake">Park: OFF</button>
-<button id="cabWiper">Wiper: OFF</button><button id="cabWash">Washer</button>
-<button id="cabFan">Fan: OFF</button><button id="cabDome">Light: OFF</button>
-</div>
-<div class="cabSec">Driver seat &amp; steering column</div>
-<label class="cabRange"><span>Seat height</span><input id="seatY" type="range" min="-0.05" max="0.06" step="0.005" value="0"></label>
-<label class="cabRange"><span>Seat fore/aft</span><input id="seatZ" type="range" min="-0.1" max="0.1" step="0.005" value="0"></label>
-<label class="cabRange"><span>Column tilt</span><input id="colTilt" type="range" min="-0.14" max="0.14" step="0.01" value="0"></label>
-<label class="cabRange"><span>Column reach</span><input id="colReach" type="range" min="-0.045" max="0.045" step="0.005" value="0"></label>
-<div class="cabSec">Individual mirrors <button id="mirReset" class="cabMini">Reset</button></div>
-<div class="cabTabs"><button data-mir="lr" class="active">L Main</button><button data-mir="lw">L Wide</button><button data-mir="rr">R Main</button><button data-mir="rw">R Wide</button></div>
+<aside id="vehPanel" hidden aria-label="Vehicle settings: seat, steering column, mirrors and exterior">
+<div class="heading"><span id="vehPanelTitle">Vehicle settings</span><button class="close" aria-label="Close vehicle settings"><svg><use href="#cross"/></svg></button></div>
+<div class="cabSec">Driver seat &amp; steering column <button id="seatReset" class="cabMini" type="button">Reset default</button></div>
+<label class="cabRange"><span>Seat height <small id="seatYVal"></small></span><input id="seatY" type="range" min="-0.05" max="0.06" step="0.005" value="-0.03"></label>
+<label class="cabRange"><span>Seat fore/aft <small id="seatZVal"></small></span><input id="seatZ" type="range" min="-0.28" max="0.1" step="0.005" value="-0.23"></label>
+<label class="cabRange"><span>Column tilt <small id="colTiltVal"></small></span><input id="colTilt" type="range" min="-0.14" max="0.14" step="0.01" value="-0.12"></label>
+<label class="cabRange"><span>Column reach <small id="colReachVal"></small></span><input id="colReach" type="range" min="-0.045" max="0.045" step="0.005" value="-0.03"></label>
+<div class="cabSec">Individual mirrors <button id="mirReset" class="cabMini" type="button">Reset</button></div>
+<div class="cabTabs"><button data-mir="lr" class="active" type="button">L Main</button><button data-mir="lw" type="button">L Wide</button><button data-mir="rr" type="button">R Main</button><button data-mir="rw" type="button">R Wide</button></div>
 <label class="cabRange"><span>Mirror yaw</span><input id="mirYaw" type="range" min="-0.25" max="0.25" step="0.01" value="0"></label>
 <label class="cabRange"><span>Mirror pitch</span><input id="mirPitch" type="range" min="-0.2" max="0.2" step="0.01" value="0"></label>
-</aside>
-<button id="extBtn" class="dark" hidden title="Cab tilt, doors, windows, cargo panels &amp; wash">Exterior</button>
-<aside id="extPanel" hidden>
-<div class="heading">Eicher exterior<button class="close" aria-label="Close exterior controls"><svg><use href="#cross"/></svg></button></div>
+<div id="eicherCabSec">
+<div class="cabSec">Interior switches</div>
 <div class="cabGrid">
-<button id="extTilt">Cab: CLOSED</button><button id="extWash">Wash: 0%</button>
-<button id="extDoorL">Door L: CLOSED</button><button id="extDoorR">Door R: CLOSED</button>
-<button id="extCargoL">Side L: UP</button><button id="extCargoR">Side R: UP</button>
-<button id="extRear" style="grid-column:span 2">Rear doors: CLOSED</button>
+<button id="cabIgn" type="button">Key: OFF</button><button id="cabBrake" type="button">Park: OFF</button>
+<button id="cabWiper" type="button">Wiper: OFF</button><button id="cabWash" type="button">Washer</button>
+<button id="cabFan" type="button">Fan: OFF</button><button id="cabDome" type="button">Light: OFF</button>
+<button id="cabVisor" type="button">Visor: UP</button><button id="cabCurtains" type="button">Curtains: OPEN</button>
+<button id="cabRearWin" type="button">Rear win: CLOSED</button><button id="cabAux" type="button">Aux LED: OFF</button>
 </div>
+</div>
+<div id="vehExtSec">
+<div class="cabSec">Exterior &amp; wash</div>
+<div class="cabGrid">
+<button id="extTilt" type="button">Cab: CLOSED</button><button id="extWash" type="button">Wash: 0%</button>
+<button id="extDoorL" type="button">Door L: CLOSED</button><button id="extDoorR" type="button">Door R: CLOSED</button>
+<button id="extRear" type="button" style="grid-column:span 2">Rear doors: CLOSED</button>
+</div>
+<div id="vehWinSec">
 <div class="cabSec">Side windows</div>
 <label class="cabRange"><span>Left window</span><input id="extWinL" type="range" min="0" max="1" step="0.02" value="0"></label>
 <label class="cabRange"><span>Right window</span><input id="extWinR" type="range" min="0" max="1" step="0.02" value="0"></label>
+</div>
+</div>
 </aside>
-<div id="diagBar" hidden><span>Diagnostic mode · saves protected</span><button id="diagOpenBtn" type="button">Test Failures</button><button id="diagExitBtn" type="button">Exit Diagnostic</button></div>
+<div id="diagBar" hidden><span id="diagBarText">Diagnostic mode · saves protected</span><button id="diagOpenBtn" type="button">Test Failures</button><button id="diagExitBtn" type="button">Exit Diagnostic</button></div>
+<div id="failAlerts" role="alert" aria-live="assertive"></div>
+<aside id="autoFailPanel" hidden aria-label="Developer accelerated failure testing"></aside>
 <div id="message"></div>
 <dialog id="guide">
 <div class="heading">Controls &amp; settings<button class="close" aria-label="Close controls and settings"><svg><use href="#cross"/></svg></button></div>
 <div class="modes guideTabs" role="tablist" aria-label="Controls and settings sections"><button id="tabControls" type="button" role="tab" aria-selected="true" class="active">Controls</button><button id="tabFailures" type="button" role="tab" aria-selected="false">Mechanical failures</button></div>
 <div id="guideControls">
-<dl><dt>Instruments / Eicher cargo</dt><dd>I</dd><dt>Start engine</dt><dd>E</dd><dt>Demo / stop</dt><dd>P</dd><dt>Hide / show interface</dt><dd>H</dd><dt>Map overview</dt><dd>G</dd><dt>Shift down / up</dt><dd>J / K</dd><dt>Neutral gear</dt><dd>N</dd><dt>Tipper (Volvo) / Lift axle (Eicher)</dt><dd>U</dd><dt>Accelerate</dt><dd>W / ↑</dd><dt>Service brake</dt><dd>S / ↓ / Space</dd><dt>Steer</dt><dd>A D / ← →</dd><dt>Reverse / drive at rest</dt><dd>Q</dd><dt>Switch truck</dt><dd>1 / 2</dd><dt>Change camera</dt><dd>C</dd><dt>Look around / zoom</dt><dd>Drag / scroll</dd><dt>Reset both trucks</dt><dd>R</dd><dt>Headlights</dt><dd>L</dd><dt>Left / right indicator</dt><dd>Z / V</dd><dt>Hazard lights</dt><dd>X</dd><dt>Eicher ignition key</dt><dd>]</dd><dt>Eicher handbrake</dt><dd>Y</dd><dt>Eicher wipers / washer</dt><dd>, / .</dd><dt>Eicher cabin fan / light</dt><dd>[ / O</dd><dt>Engine sound</dt><dd>M</dd></dl>
-<p>Burdwan starts at the garage outside town. Follow the rough link road (potholes, boulders, washboard and humps) to the market on GT Road. Press Start engine, then hold Drive or W to pull out. Steer through the bends yourself. Use − and + to shift, or press N for neutral (coasting). Shifting up from neutral while rolling matches your speed automatically. The orange rev bar means you are near the top of the gear. Stop before selecting reverse. Reset returns to the garage. Stay on the left. Choose a location to jump there. The separate demo follows the loop or approaches the station from its forecourt. Steering or pressing a pedal takes over.</p>
+<dl><dt>Engine ignition (start / stop)</dt><dd>~ / `</dd><dt>Upshift</dt><dd>E</dd><dt>Downshift / Reverse from N</dt><dd>Q</dd><dt>Select neutral directly</dt><dd>N</dd><dt>Headlights (OFF / LOW / HIGH)</dt><dd>L</dd><dt>Momentary high-beam flash</dt><dd>Right CTRL</dd><dt>Instruments / Vajra cargo</dt><dd>I</dd><dt>Demo / stop</dt><dd>P</dd><dt>Hide / show interface</dt><dd>H</dd><dt>Map overview</dt><dd>G</dd><dt>Tipper (Volvo) / Lift axle (Vajra)</dt><dd>U</dd><dt>Accelerate</dt><dd>W / ↑</dd><dt>Service brake</dt><dd>S / ↓ / Space</dd><dt>Steer</dt><dd>A D / ← →</dd><dt>Switch truck</dt><dd>1 / 2</dd><dt>Change camera</dt><dd>C</dd><dt>Look around / zoom</dt><dd>Drag / scroll</dd><dt>Reset both trucks</dt><dd>R</dd><dt>Left / right indicator</dt><dd>Z / V</dd><dt>Hazard lights</dt><dd>X</dd><dt>Vajra ignition key</dt><dd>]</dd><dt>Handbrake (parking brake)</dt><dd>Y</dd><dt>Vajra wipers / washer</dt><dd>, / .</dd><dt>Vajra cabin fan / light</dt><dd>[ / O</dd><dt>Test failures (diagnostics)</dt><dd>F8</dd><dt>Auto failure test (dev)</dt><dd>F9</dd><dt>Engine sound</dt><dd>M</dd></dl>
+<p>Burdwan starts at the garage outside town. Press ~ / ` (Backquote) to start or stop the engine, then hold Drive or W to pull out. Use E to upshift, Q to downshift, and N to jump directly to neutral from any gear (sequence: R ↔ N ↔ 1 ↔ 2 …). Press L to cycle white LED headlights (OFF → LOW → HIGH) and hold Right CTRL for a momentary high-beam flash. Click the top-right gear icon to adjust your driver seat, steering column, mirrors and exterior without leaving cockpit mode.</p>
 <p>With a standard gamepad, start with D-pad right, steer with the left stick, accelerate with RT, brake with LT and use Y to change camera. Use X to shift down, A to shift up, B for reverse, Back to switch trucks and D-pad left to hide the interface. Use LB / RB for indicators and D-pad up / down for headlights and hazards. On touchscreens, drag the bottom-left steering slider smoothly (it centers on release) and pinch to zoom. Follow the glowing 3D beacon and minimap marker during delivery jobs.</p>
 <p>Orbit follows the active truck. Drag in the cockpit to look around. In Burdwan, the map moves onto the dashboard tablet. Tap the tablet or press G to switch between nearby roads and the full route.</p>
 <p>Understeer means the front is sliding wide. Oversteer means the rear is swinging out. Brake before turning and use smaller steering inputs at high speed. Both trucks have manual gears with an automatic clutch.</p>
@@ -146,5 +158,5 @@
 </dialog>
 <div id="loading">Preparing trucks…</div>
 <script>function fail(msg){let el=document.getElementById('loading');el.hidden=false;el.textContent='Unable to load HAUL. '+msg}window.onerror=(msg,url,n)=>fail(msg+' ('+n+')');window.onunhandledrejection=e=>fail(e.reason?.message||'Reload to try again.')</script>
-<script type="importmap">{"imports":{"./fluids.js":"./fluids.js?v=diesel48","./drive.js":"./drive.js?v=town-only1"}}</script>
-<script type="module" src="./main.js?v=27"></script></body></html>
+<script type="importmap">{"imports":{"./diesel.js":"./diesel.js?v=p5b12","./fluids.js":"./fluids.js?v=p5b6","./drive.js":"./drive.js?v=p5b6","./drivetrain.js":"./drivetrain.js?v=p5b8","./failure-risk.js":"./failure-risk.js?v=p5b3","./failures.js":"./failures.js?v=p5b5","./failure-settings.js":"./failure-settings.js?v=p5b2","./electrical.js":"./electrical.js?v=p5b2","./storage.js":"./storage.js?v=p5b3","./telemetry.js":"./telemetry.js?v=p5b3","./physics.js":"./physics.js?v=p5b14","./interior.js":"./interior.js?v=p5b11","./eicherInterior.js":"./eicherInterior.js?v=p5b16","./lights.js":"./lights.js?v=p5b2","./minimap.js":"./minimap.js?v=p5b8","./lever.js":"./lever.js?v=p5b3","./fmx.js":"./fmx.js?v=p5b2","./cab.js":"./cab.js?v=p5b2","./parts.js":"./parts.js?v=p5b2","./specs.js":"./specs.js?v=p5b3","./eicher.js":"./eicher.js?v=p5b10","./mirrors.js":"./mirrors.js?v=p5b10","./eicherExterior.js":"./eicherExterior.js?v=p5b7","./chassis.js":"./chassis.js?v=p5b9"}}</script>
+<script type="module" src="./main.js?v=45"></script></body></html>

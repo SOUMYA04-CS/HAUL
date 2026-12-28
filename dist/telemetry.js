@@ -1,7 +1,8 @@
 import {initBrakes} from './brakes.js'
 import {initElectrical,updateElectrical,chargeBatteriesState,coolStarterState,serviceElectricalState,setBatteryTimeScale} from './electrical.js'
 import {getSpec,computeLiftAxleState} from './specs.js'
-import {initFailures,isFailureActive,getFailureSeverity,getActiveFailures,repairAllFailures} from './failures.js'
+import {initFailures,isFailureActive,getFailureSeverity,getActiveFailures,repairAllFailures,updateFailureScheduling} from './failures.js'
+import {resetComponentRisk} from './failure-risk.js'
 import {initFluidState,resetFluidSystems} from './fluids.js'
 
 // Gameplay estimates, not tyre inflation guidance. Rows run front to back.
@@ -18,7 +19,8 @@ export function instruments(v){
  return {fuel:30,fuelCap:v?315:350,kmpl:v?2.75:4,idleBurn:(v?3.5:2.5)/3600,
   // Cooling system (gameplay-estimated capacities & thermostat/fan curves)
   coolant:spec.coolantCap,coolantCap:spec.coolantCap,coolantLow:false,
-  temp:ambient,thermostatOpen:0,coolingFan:0,overheating:false,criticalOverheat:false,thermalDerate:1,
+  temp:ambient,engineTemp:ambient,thermostatOpen:0,coolingFan:0,overheating:false,criticalOverheat:false,thermalDerate:1,
+  worldTimeMin:14*60+35,
   ...initBrakes(v),tyres,sensorTime:0,
   // Dual 12 V Exide batteries in series (24 V system), alternator & starter motor
   ...initElectrical(v),
@@ -57,7 +59,7 @@ export function fuelRate(t,speed,acceleration){
  return Math.max(idle,rate)
 }
 
-export function updateInstruments(t,dt,speed,ax){
+export function updateInstruments(t,dt,speed,ax,opts={}){
  const spec=getSpec(t.v)
  const running=t.ignition==='running'&&t.fuel>0
  const burn=fuelRate(t,speed,ax)*dt
@@ -143,6 +145,17 @@ export function updateInstruments(t,dt,speed,ax){
  const radFlow=.42+ramAir*.65+t.coolingFan*1.25*.85
  const radCool=(tempNow-ambient)*thermo*circEff*radFlow*.058
  t.temp=clamp(tempNow+((heatIn-blockCool-radCool)/thermalMass)*dt,ambient,spec.maxCoolantTemp)
+ // Independent engine-block thermal state coupled to coolant jacket & airflow (no duplicate thermal wear penalties)
+ const engNow=typeof t.engineTemp==='number'&&Number.isFinite(t.engineTemp)?t.engineTemp:tempNow
+ const blockHeatIn=running?(1.35+engLoad*(2.35+1.15*rpmFrac)+Math.max(0,load-1)*.80*(.3+.7*engLoad)+(t.lugging||0)*1.15+(t.engineWear||0)*.95+lubeDeficit*2.1):0
+ const jacketK=.055+.165*circEff*(running?.55+.45*rpmFrac:.25)
+ const toCoolant=(engNow-t.temp)*jacketK
+ const toAmbient=(engNow-ambient)*(.0075+.00045*absSpeed)
+ t.engineTemp=clamp(engNow+((blockHeatIn-toCoolant-toAmbient)/1.55)*dt,ambient,142)
+ // Lightweight simulated game-world clock (1 game min per 10 real sec; paused when opts.paused)
+ if(!opts?.paused&&!t.paused&&dt>0){
+  t.worldTimeMin=((typeof t.worldTimeMin==='number'&&Number.isFinite(t.worldTimeMin)?t.worldTimeMin:14*60+35)+dt*.1)%1440
+ }
  t.coolantLow=coolantFrac<spec.coolantLowFrac
  t.overheating=t.temp>=spec.overheatTemp
  t.criticalOverheat=t.temp>=spec.criticalOverheatTemp
@@ -175,6 +188,14 @@ export function updateInstruments(t,dt,speed,ax){
  }
  // Dual 12 V Exide battery bank (24 V series), alternator & starter motor (dist/electrical.js)
  updateElectrical(t,dt)
+ // Phase 5A: frame-rate-independent automatic mechanical failure scheduling
+ if(!opts?.skipFailureSchedule){
+  const autoTriggered=updateFailureScheduling(t,dt,{speed:absSpeed,paused:!!opts?.paused})
+  if(autoTriggered.length){
+   if(!Array.isArray(t._autoFailureEvents))t._autoFailureEvents=[]
+   t._autoFailureEvents.push(...autoTriggered)
+  }
+ }
  t.maintenanceStatus=getMaintenanceStatus(t).status
  // Gradual tyre wear (% life remaining; brake pad wear is handled in dist/brakes.js)
  if(speed>.2){
@@ -218,7 +239,9 @@ export function repairTyres(t){
  if(t.failures?.tyrePuncture){
   t.failures.tyrePuncture.active=false;t.failures.tyrePuncture.severity=0
   t.failures.tyrePuncture.diagnostic=false;t.failures.tyrePuncture.targets=[]
+  t.failures.tyrePuncture.exposure=0;t.failures.tyrePuncture.hazard=0;t.failures.tyrePuncture.scheduleRoll=null
  }
+ resetComponentRisk(t,'tyrePuncture')
  t.maintenanceStatus=getMaintenanceStatus(t).status
 }
 export function refuelTruck(t,liters){
@@ -296,7 +319,8 @@ export function getMaintenanceStatus(t){
  if(isFailureActive(t,'fuelLeak'))warnings.push('Fuel leak')
  if(isFailureActive(t,'radiatorFanFailure'))warnings.push('Radiator fan failure')
  if(isFailureActive(t,'engineDeterioration'))warnings.push('Engine deterioration')
- if(isFailureActive(t,'engineBreakdown'))warnings.push('Engine breakdown')
+ if(t.engineSeized)warnings.push('Engine seized')
+ else if(isFailureActive(t,'engineBreakdown'))warnings.push('Engine breakdown')
  if(isFailureActive(t,'turboFailure'))warnings.push('Turbo failure')
  if(isFailureActive(t,'clutchSlip'))warnings.push('Clutch slip')
  if(isFailureActive(t,'gearboxFailure'))warnings.push('Gearbox failure')
@@ -329,14 +353,16 @@ export {setBatteryTimeScale}
 export function serviceTruck(t){
  t.tyreWear=100;t.brakeWear=100;t.brakeTemp=ambient;t.brakeFade=1;t.brakeFailure=false
  t.clutchWear=0;t.clutchTemp=ambient;t.gearboxWear=0;t.engineWear=0;t.airLeak=0
+ t.engineSeized=false;t.overRevDownshiftTimer=0;t.downshiftJerk=0;t.downshiftJerkStrength=0
  t.airPrimary=t.airSecondary=t.air=t.v?8.4:8.2;t.airLow=t.lowAirWarning=false
  t.airPrimaryLow=t.airSecondaryLow=t.emergencySpringBrake=false
  if(!t.v){t.liftAir=8.5;t.liftAirLow=false;t.liftDropActive=false;t.liftPassiveLowering=false;t.liftAutoRaiseBlocked=false}
  refillCoolant(t)
- t.temp=Math.min(t.temp,86);t.overheating=false;t.criticalOverheat=false;t.thermalDerate=1
+ t.temp=Math.min(t.temp,86);t.engineTemp=Math.min(t.engineTemp??ambient,92);t.overheating=false;t.criticalOverheat=false;t.thermalDerate=1
  replaceEngineOil(t)
  t.kmSinceService=0;t.hoursSinceService=0
  repairAllFailures(t)
+ if(Array.isArray(t._autoFailureEvents))t._autoFailureEvents.length=0
  repairTyres(t)
  serviceElectricalState(t)
  resetFluidSystems(t)
@@ -346,3 +372,10 @@ export function serviceTruck(t){
 
 export const fuelText=t=>t.fuel===0?'0':t.fuel<.005?'<0.01':String(+t.fuel.toFixed(2))
 export const temperature=t=>Math.round(t.temp)+' °C'
+export const engineTemperature=t=>Math.round(typeof t?.engineTemp==='number'&&Number.isFinite(t.engineTemp)?t.engineTemp:(t?.temp??ambient))+' °C'
+export function formatWorldTime(minutes){
+ const m=((Math.floor(typeof minutes==='number'&&Number.isFinite(minutes)?minutes:14*60+35))%1440+1440)%1440
+ const hh=String(Math.floor(m/60)).padStart(2,'0')
+ const mm=String(m%60).padStart(2,'0')
+ return hh+':'+mm
+}

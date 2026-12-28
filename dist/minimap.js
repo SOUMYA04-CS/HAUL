@@ -1,6 +1,10 @@
 import {T,group,box,cyl,line,decal,black,steel,deep,iron,bake} from './parts.js'
 import {total,highwayStart,pathAt,places,signals,signalPhase} from './course.js'
 import {exitLength,exitPose} from './garage.js'
+import {displayGear} from './drivetrain.js'
+import {fuelText,engineTemperature,formatWorldTime} from './telemetry.js'
+import {EICHER_COCKPIT_DZ} from './physics.js'
+export const COCKPIT_GPS_SPEC=Object.freeze({shellW:.244,shellH:.134,shellD:.026,screenW:.224,screenH:.116,posX:.078,posY:2.442,posZ:.942})
 const points=(d,fn)=>Array.from({length:Math.ceil(d/8)+1},(_,i)=>fn(i*d/Math.ceil(d/8)))
 const route=points(total,s=>pathAt(s)),link=points(exitLength,exitPose)
 const branch=[{x:0,z:-292},{x:41,z:-292},{x:41,z:-328}]
@@ -42,29 +46,28 @@ export function navigatorMap(button,canvas){
  atlas.colorSpace=T.SRGBColorSpace
  atlas.anisotropy=4
  const live=new T.MeshBasicMaterial({map:atlas,toneMapped:false})
- let overview=false,last=-Infinity,active=null
+ let overview=false,last=-Infinity,active=null,lastHb=false,lastHbWarn=false
  function mount(t,cab){
   const unit=group(cab)
   unit.name='Navigation tablet'
   unit.visible=false
   const body=group(unit)
-  box(body,black,.061,2.37,.817,.132,.033,.111,.012)
-  line(body,iron,[.061,2.369,.825],[.051,2.467,.913],.021)
-  cyl(body,steel,.051,2.467,.913,.032,.078,'x',20)
-  const shell=group(body,.075,2.518,.939)
-  shell.rotation.set(-.195,.48,-.095,'YXZ')
-  box(shell,black,0,0,0,.292,.293,.042,.017)
-  box(shell,t.v?steel:iron,0,0,.017,.286,.287,.017,.008)
-  box(shell,deep,0,0,.024,.28,.281,.011,.005)
-  box(shell,steel,0,-.133,.03,.044,.002,.001)
-  for(const y of [.064,.021])box(shell,iron,-.147,y,0,.004,.029,.012,.002)
-  const screen=decal(unit,live,0,0,0,.255,.255)
+  const sp=COCKPIT_GPS_SPEC,dz=t.v?0:EICHER_COCKPIT_DZ
+  box(body,black,.064,2.355,.835+dz,.104,.024,.092,.009)
+  line(body,iron,[.064,2.358,.845+dz],[.072,2.416,.924+dz],.016)
+  cyl(body,steel,.072,2.416,.924+dz,.022,.058,'x',18)
+  const shell=group(body,sp.posX,sp.posY,sp.posZ+dz)
+  shell.rotation.set(-.18,.46,-.085,'YXZ')
+  box(shell,black,0,0,0,sp.shellW,sp.shellH,sp.shellD,.011)
+  box(shell,t.v?steel:iron,0,0,.010,sp.shellW-.006,sp.shellH-.006,.011,.006)
+  box(shell,deep,0,0,.014,sp.shellW-.012,sp.shellH-.012,.006,.004)
+  const screen=decal(unit,live,0,0,0,sp.screenW,sp.screenH)
   screen.visible=false
   screen.quaternion.copy(shell.quaternion)
   screen.position.copy(shell.position)
-  screen.translateZ(.031)
+  screen.translateZ(.018)
   bake(body)
-  t.navigation={unit,screen}
+  t.navigation={unit,screen,spec:sp}
  }
  function tap(t,camera,pointer){
   const {screen,unit}=t.navigation
@@ -81,6 +84,17 @@ export function navigatorMap(button,canvas){
   button.classList.toggle('overview',overview)
  }
  button.onclick=toggle
+ function syncReverse(t,mode,cockpit){
+  const next=mode==='town'?t.navigation:null
+  if(active!==next){
+   if(active)active.unit.visible=active.screen.visible=false
+   active=next
+   if(active)active.unit.visible=true
+  }
+  if(active)active.screen.visible=!!cockpit
+  last=-Infinity
+  atlas.needsUpdate=true
+ }
  function update(t,mode,city,target,cockpit,now=performance.now()){
   const next=mode==='town'?t.navigation:null
   if(active!==next){
@@ -94,13 +108,64 @@ export function navigatorMap(button,canvas){
    active.screen.visible=cockpit
    last=-Infinity
   }
+  const hbOn=!!t.handbrake,hbWarn=hbOn&&(t.handbrakeWarn||0)>0
+  if(hbOn!==lastHb||hbWarn!==lastHbWarn){lastHb=hbOn;lastHbWarn=hbWarn;last=-Infinity}
   if(now-last<80)return
   last=now
-  const size=200,scale=overview?.132:.72
-  ctx.setTransform(canvas.width/size,0,0,canvas.height/size,0,0)
-  const cx=overview?585:t.x,cz=overview?-280:t.z
-  const X=x=>100+scale*(x-cx),Z=z=>100+scale*(z-cz)
-  ctx.fillStyle='#142731';ctx.fillRect(0,0,200,200)
+  const W=cockpit?520:200,H=cockpit?270:200
+  const mapX=cockpit?12:0,mapY=cockpit?46:0,mapW=cockpit?284:200,mapH=cockpit?212:200
+  const scale=overview?(cockpit?.195:.132):(cockpit?.96:.72)
+  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
+  ctx.textBaseline='alphabetic'
+  ctx.fillStyle='#09141c';ctx.fillRect(0,0,W,H)
+  if(cockpit){
+   ctx.fillStyle='#10222f';ctx.fillRect(0,0,W,40)
+   ctx.fillStyle='#2d4a5d';ctx.fillRect(0,39,W,1.5)
+   ctx.fillStyle='#f4faff';ctx.textAlign='left';ctx.font='bold 18px Arial';ctx.fillText('HAUL Navigation',14,26)
+   if(hbOn){
+    ctx.fillStyle=hbWarn?'#ef4444':'#b91c1c'
+    ctx.fillRect(334,8,92,24)
+    ctx.strokeStyle='#fca5a5';ctx.lineWidth=1.5;ctx.strokeRect(334,8,92,24)
+    ctx.fillStyle='#ffffff';ctx.textAlign='center';ctx.font='bold 13px Arial';ctx.fillText('(P) PARK',380,25)
+   }
+   ctx.fillStyle='#ffffff';ctx.textAlign='right';ctx.font='bold 20px Arial';ctx.fillText(formatWorldTime(t.worldTimeMin),W-14,26)
+   const rx=306,rw=W-rx-12
+   ctx.fillStyle='#10212d';ctx.fillRect(rx-6,46,rw+10,212)
+   ctx.strokeStyle='#2a4557';ctx.lineWidth=1.5;ctx.strokeRect(rx-6,46,rw+10,212)
+   const gearStr=displayGear(t)
+   const engC=Math.round(typeof t.engineTemp==='number'&&Number.isFinite(t.engineTemp)?t.engineTemp:(t.temp??32))
+   const engCol=engC>=118?'#ff5b45':engC>=106?'#fbbf24':'#4ef2c9'
+   const fVal=fuelText(t)+' / '+(t.fuelCap||350)+' L'
+   const fFrac=Math.max(0,Math.min(1,(t.fuel||0)/Math.max(1,t.fuelCap||350)))
+   const fCol=(t.fuel||0)<10?'#ff5b45':(t.fuel||0)<45?'#f59e0b':'#34d399'
+   ctx.textAlign='left'
+   ctx.fillStyle='#a7c6da';ctx.font='bold 13px Arial';ctx.fillText('GEAR',rx+4,63)
+   ctx.fillStyle='#ffffff';ctx.font='bold 38px Arial';ctx.fillText(gearStr,rx+4,99)
+   ctx.fillStyle='#284254';ctx.fillRect(rx+2,113,rw-4,1.5)
+   ctx.fillStyle='#a7c6da';ctx.font='bold 13px Arial';ctx.fillText('ENGINE TEMP',rx+4,132)
+   ctx.fillStyle=engCol;ctx.font='bold 32px Arial';ctx.fillText(engineTemperature(t),rx+4,166)
+   ctx.fillStyle='#284254';ctx.fillRect(rx+2,181,rw-4,1.5)
+   ctx.fillStyle='#a7c6da';ctx.font='bold 13px Arial';ctx.fillText('DIESEL',rx+4,199)
+   ctx.fillStyle='#ffffff';ctx.font='bold 22px Arial';ctx.fillText(fVal,rx+4,226)
+   ctx.fillStyle='#243b4a';ctx.fillRect(rx+4,239,rw-8,9)
+   ctx.fillStyle=fCol;ctx.fillRect(rx+4,239,(rw-8)*fFrac,9)
+  }
+  // Strictly clip all map geometry, roads and markers inside the map viewport
+  ctx.save()
+  if(ctx.rect&&ctx.clip){ctx.beginPath();ctx.rect(mapX,mapY,mapW,mapH);ctx.clip()}
+  const cx=overview?(cockpit?575:585):t.x,cz=overview?(cockpit?-268:-280):t.z
+  const midX=mapX+mapW*.5,midY=mapY+mapH*.5
+  const X=x=>midX+scale*(x-cx),Z=z=>midY+scale*(z-cz)
+  ctx.fillStyle='#142731';ctx.fillRect(mapX,mapY,mapW,mapH)
+  // Subtle world-aligned navigation grid
+  if(cockpit){
+   const gStep=overview?200:50
+   ctx.strokeStyle='#1d3542';ctx.lineWidth=1
+   const gx0=Math.floor((cx-mapW/(2*scale))/gStep)*gStep,gx1=cx+mapW/(2*scale)
+   for(let gx=gx0;gx<=gx1;gx+=gStep){const sx=X(gx);ctx.beginPath();ctx.moveTo(sx,mapY);ctx.lineTo(sx,mapY+mapH);ctx.stroke()}
+   const gz0=Math.floor((cz-mapH/(2*scale))/gStep)*gStep,gz1=cz+mapH/(2*scale)
+   for(let gz=gz0;gz<=gz1;gz+=gStep){const sz=Z(gz);ctx.beginPath();ctx.moveTo(mapX,sz);ctx.lineTo(mapX+mapW,sz);ctx.stroke()}
+  }
   ctx.lineJoin=ctx.lineCap='round'
   function path(pts,width,color){
    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath()
@@ -148,13 +213,13 @@ export function navigatorMap(button,canvas){
   // Landmark dots & non-overlapping labels
   for(const loc of locations){
    const px=X(loc.x),pz=Z(loc.z)
-   if(px<6||px>194||pz<10||pz>188)continue
+   if(px<mapX+6||px>mapX+mapW-6||pz<mapY+10||pz>mapY+mapH-10)continue
    if(!signals.some(sig=>{const p=pathAt(sig.s);return Math.hypot(p.x-loc.x,p.z-loc.z)<1})){
     ctx.fillStyle='#f8e1a1';ctx.beginPath();ctx.arc(px,pz,overview?2.4:3,0,Math.PI*2);ctx.fill()
    }
    ctx.font=cockpit?(overview?'bold 10px Arial':'bold 15px Arial'):(overview?'bold 9.5px Arial':'bold 11.5px Arial')
    ctx.textAlign=loc.align
-   const rightEdge=overview&&px<72&&loc.align==='right'
+   const rightEdge=overview&&px<mapX+72&&loc.align==='right'
    if(rightEdge)ctx.textAlign='left'
    const tx=px+(rightEdge?10:loc.dx),ty=pz+loc.dy
    ctx.lineWidth=3;ctx.strokeStyle='#13252f';ctx.strokeText(loc.label,tx,ty);ctx.fillStyle='#fff';ctx.fillText(loc.label,tx,ty)
@@ -163,7 +228,7 @@ export function navigatorMap(button,canvas){
   const clock=now*.001
   for(const [i,sig] of signals.entries()){
    const sp=pathAt(sig.s),sx=X(sp.x),sz=Z(sp.z)
-   if(sx<2||sx>198||sz<2||sz>198)continue
+   if(sx<mapX+2||sx>mapX+mapW-2||sz<mapY+2||sz>mapY+mapH-2)continue
    const ph=city?.signals?.[i]?.phase||signalPhase(sig,clock)
    const dotCol=ph==='red'?'#ff3b30':ph==='green'?'#22c55e':ph==='amber'?'#ffb020':'#526068'
    ctx.fillStyle='#0c1821';ctx.beginPath();ctx.arc(sx,sz,overview?2.6:3.6,0,Math.PI*2);ctx.fill()
@@ -180,7 +245,7 @@ export function navigatorMap(button,canvas){
   if(!overview)for(let car of city.cars){
    const p=car.g.position
    const px=X(p.x),pz=Z(p.z)
-   if(px<0||px>200||pz<0||pz>200)continue
+   if(px<mapX||px>mapX+mapW||pz<mapY||pz>mapY+mapH)continue
    ctx.fillStyle='#99dee5';ctx.beginPath();ctx.arc(px,pz,cockpit?3.1:2.2,0,Math.PI*2);ctx.fill()
   }
   // Active mission pickup/drop marker or edge pointer
@@ -188,12 +253,12 @@ export function navigatorMap(button,canvas){
    const tp=pathAt(target.s,-2.38),tx=X(tp.x),tz=Z(tp.z)
    const col=target.hold>0?'#22c55e':target.stage==='pickup'?'#ffb020':'#38bdf8'
    const pulse=6.5+2.5*Math.sin(now*.008)
-   const onMap=tx>=10&&tx<=190&&tz>=10&&tz<=190
+   const onMap=tx>=mapX+10&&tx<=mapX+mapW-10&&tz>=mapY+10&&tz<=mapY+mapH-10
    if(onMap){
     ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(tx,tz,pulse,0,Math.PI*2);ctx.stroke()
     ctx.fillStyle=col;ctx.beginPath();ctx.arc(tx,tz,4,0,Math.PI*2);ctx.fill()
    }else{
-    const ang=Math.atan2(tz-100,tx-100),ex=100+Math.cos(ang)*84,ey=100+Math.sin(ang)*84
+    const ang=Math.atan2(tz-midY,tx-midX),rad=Math.min(mapW,mapH)*.42,ex=midX+Math.cos(ang)*rad,ey=midY+Math.sin(ang)*rad
     ctx.save();ctx.translate(ex,ey);ctx.rotate(ang)
     ctx.fillStyle=col;ctx.strokeStyle='#0c1821';ctx.lineWidth=2
     ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(-6,-6);ctx.lineTo(-3,0);ctx.lineTo(-6,6);ctx.closePath();ctx.fill();ctx.stroke()
@@ -208,12 +273,49 @@ export function navigatorMap(button,canvas){
   ctx.fillStyle='#ff561e';ctx.strokeStyle='#fff';ctx.lineWidth=2.5
   ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,6);ctx.lineTo(-9,10);ctx.closePath();ctx.fill();ctx.stroke()
   ctx.restore()
-  // Compass & scale bar
-  ctx.fillStyle='#0c1821';ctx.beginPath();ctx.arc(18,18,13,0,Math.PI*2);ctx.fill()
-  ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 13px Arial';ctx.fillText('N',18,23)
-  ctx.fillStyle='#fff';ctx.fillRect(142,185,scale*(overview?400:50),2)
-  ctx.font=cockpit?'bold 12px Arial':'bold 11px Arial';ctx.fillText(overview?'400 m':'50 m',165,180)
+  // Compass badge & scale bar with subtle dark backdrop so roads never obscure labels
+  ctx.fillStyle='#0c1821dd';ctx.beginPath();ctx.arc(mapX+20,mapY+20,13,0,Math.PI*2);ctx.fill()
+  ctx.strokeStyle='#2f4d5e';ctx.lineWidth=1.2;ctx.stroke()
+  ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 12px Arial';ctx.fillText('N',mapX+20,mapY+24)
+  const barLen=Math.min(82,scale*(overview?400:50))
+  const bx=mapX+mapW-barLen-12,by=mapY+mapH-11
+  ctx.fillStyle='#0c1821cc';ctx.fillRect(bx-6,by-19,barLen+12,24)
+  ctx.fillStyle='#fff';ctx.fillRect(bx,by,barLen,2.5)
+  ctx.font='bold 11px Arial';ctx.fillText(overview?'400 m':'50 m',bx+barLen*.5,by-5)
+  ctx.restore()
+  // Crisp map viewport border drawn outside clip so roads never bleed over frame
+  if(cockpit){ctx.strokeStyle='#2a4557';ctx.lineWidth=1.5;ctx.strokeRect(mapX,mapY,mapW,mapH)}
+  // Prominent pulsing handbrake warning overlay on the tablet display when accelerating with handbrake engaged
+  if(hbWarn){
+   const blink=Math.sin(now*.014)>=0
+   const rimCol=blink?'#ff3b30':'#fbbf24'
+   ctx.save()
+   ctx.strokeStyle=rimCol;ctx.lineWidth=cockpit?4:3;ctx.strokeRect(2,2,W-4,H-4)
+   if(cockpit){
+    const bx=36,by=80,bw=448,bh=110
+    ctx.fillStyle='rgba(44,8,10,0.94)';ctx.fillRect(bx,by,bw,bh)
+    ctx.strokeStyle=rimCol;ctx.lineWidth=3.5;ctx.strokeRect(bx,by,bw,bh)
+    // Glowing red (P) parking brake circle icon
+    const cx=bx+50,cy=by+bh*.5
+    ctx.fillStyle=blink?'#ef4444':'#991b1b';ctx.beginPath();ctx.arc(cx,cy,26,0,Math.PI*2);ctx.fill()
+    ctx.strokeStyle='#fde047';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(cx,cy,30,0,Math.PI*2);ctx.stroke()
+    ctx.fillStyle='#ffffff';ctx.textAlign='center';ctx.textBaseline='middle'
+    ctx.font='bold 24px Arial';ctx.fillText('P',cx,cy+1)
+    // Clear action prompt to disable handbrake
+    ctx.textAlign='left'
+    ctx.fillStyle='#ffffff';ctx.font='bold 24px Arial';ctx.fillText('DISABLE HANDBRAKE',bx+94,by+42)
+    ctx.fillStyle='#fde047';ctx.font='bold 15px Arial';ctx.fillText('Handbrake is engaged · Press Y or Park lever',bx+94,by+76)
+   }else{
+    const bx=8,by=58,bw=184,bh=84
+    ctx.fillStyle='rgba(44,8,10,0.94)';ctx.fillRect(bx,by,bw,bh)
+    ctx.strokeStyle=rimCol;ctx.lineWidth=2.5;ctx.strokeRect(bx,by,bw,bh)
+    ctx.textAlign='center';ctx.textBaseline='middle'
+    ctx.fillStyle='#ffffff';ctx.font='bold 15px Arial';ctx.fillText('(P) HANDBRAKE ON',W*.5,by+28)
+    ctx.fillStyle='#fde047';ctx.font='bold 13px Arial';ctx.fillText('DISABLE: PRESS Y',W*.5,by+58)
+   }
+   ctx.restore()
+  }
   if(cockpit)atlas.needsUpdate=true
  }
- return {mount,update,tap,toggle}
+ return {mount,update,tap,toggle,syncReverse}
 }

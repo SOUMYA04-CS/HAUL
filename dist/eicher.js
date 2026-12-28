@@ -1,6 +1,6 @@
 // Eicher Pro 6048 XP. Original parametric model based on the two supplied
 // reference photos. Dimensions in metres, +Y up, -Z towards the road ahead.
-import {T,pi,both,mat,decal,group,mesh,box,cyl,tor,line,path,side,label,canvas,black,rubber,iron,deep,chrome,steel,orange,white,diskLogo} from './parts.js'
+import {T,pi,both,mat,decal,group,mesh,box,cyl,tor,line,path,side,label,bake,canvas,black,rubber,iron,deep,chrome,steel,orange,white,diskLogo} from './parts.js'
 import {halos} from './lights.js'
 import {addMirror,auxiliaryMirrors} from './mirrors.js'
 
@@ -189,7 +189,7 @@ export function eicherBumper(t,p){
  bumper.sheet(p,bright,pair([[.751,.917],[.693,.864]]),-.009,.011,.009,.002)
  for(let i=-4;i<=4;i++)cyl(p,steel,i*.151,.891,-.102,.0035,.004,'z',10)
  box(p,black,0,.702,-.098,.379,.112,.024,.009)
- label(p,'WB 23 K 6048',0,.702,-.112,.36,.097,pi,'#151718','#ffc12b','bold 82px Arial')
+ label(p,'WB 23 K 6480',0,.702,-.112,.36,.097,pi,'#151718','#ffc12b','bold 82px Arial')
  for(const s of both){
   box(p,black,s*.85,1.258,.29,.487,.15,.284,.031)
   box(p,iron,s*.392,1.25,.06,.042,.146,.055)
@@ -246,42 +246,155 @@ function shell(p,t){
   box(p,black,s*1.12,1.72,.30,.12,.72,.04,.008)
   box(p,black,s*1.12,1.72,1.72,.12,.72,.04,.008)
  }
- // Closed dark cab floor riser & recessed doorway stepwells sealing the engine bay when cab is down.
- // Riser meets the interior floor mat (y=1.83) and drops straight down to the door sill (y=1.35) so nothing from the engine peeks out.
- box(p,graphite,0,1.59,1.273,1.86,.48,2.24,.03)
+ // Closed cab floor riser & textured underside (oxide-red stamped floor wings, molded charcoal engine-tunnel insulation,
+ // silver retention washers, crinkled foil heat shield, bolted steel rails & brake/hydraulic lines matching real tilted Eicher Pro).
+ const oxideRed=mat(0x8a3a2f,.72,.14)
+ const undersideGrp=group(p);undersideGrp.name='Eicher cab underside'
+ box(undersideGrp,oxideRed,0,1.59,1.273,1.86,.48,2.24,.03)
+ // High-resolution procedural underside sheet-metal & acoustic insulation texture mapped onto the bottom face (y=1.346, facing -Y)
+ {
+  const undTex=canvas(512,512,(c,W,H)=>{
+   // Base oxide-red primer-painted cab underbody sheet metal
+   c.fillStyle='#8c3d32';c.fillRect(0,0,W,H)
+   // Subtle soot/grime shading along outer edges and panel creases
+   let seed=1337
+   const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+   for(let i=0;i<600;i++){
+    const px=rnd()*W,py=rnd()*H,sz=2+rnd()*6
+    c.fillStyle=rnd()>.5?'rgba(42,20,16,0.12)':'rgba(168,86,68,0.08)'
+    c.fillRect(px,py,sz,sz)
+   }
+   // Left & right stamped oxide-red structural floor pan ribs (outer wings)
+   for(const ox of [18,386]){
+    c.fillStyle='#722e26';c.fillRect(ox,24,108,464)
+    c.strokeStyle='#b4604f';c.lineWidth=3;c.strokeRect(ox+4,28,100,456)
+    for(let r=0;r<6;r++){
+     const ry=46+r*70
+     c.fillStyle='#63251e';c.fillRect(ox+14,ry,80,46)
+     c.strokeStyle='#a85748';c.lineWidth=2;c.strokeRect(ox+14,ry,80,46)
+     // Small stamped circular drain plug / weld dimple
+     c.fillStyle='#3d1c17';c.beginPath();c.arc(ox+54,ry+23,6,0,pi*2);c.fill()
+    }
+   }
+   // Rear cross-member stamped red pockets (bottom edge near rear lock brackets)
+   for(let k=0;k<4;k++){
+    const px=138+k*62
+    c.fillStyle='#6b2b23';c.fillRect(px,434,48,54)
+    c.strokeStyle='#a55849';c.lineWidth=2;c.strokeRect(px,434,48,54)
+   }
+   // Dark matte charcoal thermal/acoustic engine tunnel insulation pad (center bay)
+   c.fillStyle='#1f2328';c.fillRect(130,18,252,404)
+   // Pebble/foam grain texture across the tunnel insulation mat
+   for(let i=0;i<1400;i++){
+    const px=132+rnd()*248,py=20+rnd()*400
+    c.fillStyle=rnd()>.5?'rgba(62,68,76,0.22)':'rgba(12,14,17,0.28)'
+    c.fillRect(px,py,2.5,2.5)
+   }
+   // Molded recessed structural pockets inside the thermal insulation pad
+   c.strokeStyle='#394049';c.lineWidth=3;c.strokeRect(148,46,216,192);c.strokeRect(148,258,216,144)
+   c.fillStyle='#15181c';c.fillRect(162,68,188,136);c.fillRect(162,276,188,92)
+   c.strokeStyle='#48505a';c.lineWidth=2;c.strokeRect(162,68,188,136);c.strokeRect(162,276,188,92)
+   // Rear edge silver aluminum insulation retention washers (3 prominent discs)
+   for(const wx of [192,256,320]){
+    c.fillStyle='#cbd3dc';c.beginPath();c.arc(wx,386,10,0,pi*2);c.fill()
+    c.fillStyle='#4f5862';c.beginPath();c.arc(wx,386,3.5,0,pi*2);c.fill()
+   }
+   // Right-front corner crinkled metallic silver foil heat-shield patch above turbo/exhaust
+   const fg=c.createLinearGradient(304,34,380,152)
+   fg.addColorStop(0,'#e8edf2');fg.addColorStop(.35,'#9ea8b2');fg.addColorStop(.68,'#eef2f6');fg.addColorStop(1,'#87919c')
+   c.fillStyle=fg;c.fillRect(304,34,74,118)
+   c.strokeStyle='rgba(70,78,86,0.45)';c.lineWidth=1.5
+   for(let i=0;i<18;i++){
+    c.beginPath();c.moveTo(306+rnd()*70,36+rnd()*114);c.lineTo(306+rnd()*70,36+rnd()*114);c.stroke()
+   }
+   // Twin longitudinal black chassis-rail seating shadows & flange seams
+   for(const rx of [118,376]){
+    c.fillStyle='#14171b';c.fillRect(rx,12,18,488)
+    for(let b=0;b<7;b++){
+     c.fillStyle='#bfc8d2';c.beginPath();c.arc(rx+9,42+b*68,4,0,pi*2);c.fill()
+    }
+   }
+  })
+  const undMat=new T.MeshStandardMaterial({map:undTex.map,roughness:.76,metalness:.14})
+  const undFace=mesh(undersideGrp,new T.PlaneGeometry(1.80,2.16),undMat,0,1.346,1.273)
+  undFace.rotation.x=pi/2
+  undFace.name='Eicher cab underside panel'
+  // Subtle stamped oxide-red panel texture along left & right outer vertical sides of the floor riser
+  const sideRibMat=new T.MeshStandardMaterial({map:undTex.map,roughness:.74,metalness:.14})
+  for(const s of both){
+   const sFace=mesh(undersideGrp,new T.PlaneGeometry(2.14,.42),sideRibMat,s*.933,1.59,1.273)
+   sFace.rotation.y=s*pi/2
+  }
+ }
+ // 3D longitudinal black cab-reinforcement rails with bright flange bolts flanking the engine tunnel (clear of engine mounts/turbo!)
  for(const s of both){
+  box(undersideGrp,black,s*.46,1.339,1.26,.056,.022,2.06,.005)
+  for(const bz of [.44,.82,1.20,1.58,1.96])cyl(undersideGrp,chrome,s*.46,1.326,bz,.010,.008,'y',6)
   // Low stepwell landing inside each doorway connecting door sill to cab floor riser
   box(p,black,s*1.04,1.38,1.01,.28,.06,1.40,.012)
   // Vertical sill skirt closing any gap below the floor edge
-  box(p,graphite,s*.93,1.59,1.01,.06,.48,1.42,.01)
+  box(p,oxideRed,s*.93,1.59,1.01,.06,.48,1.42,.01)
  }
- box(p,paint,0,2.26,2.397,2.351,1.751,.19,.085)
+ // 3D silver aluminum retention washers & crinkled turbo heat-shield plate on underside
+ for(const wx of [-.20,0,.20])cyl(undersideGrp,chrome,wx,1.341,1.94,.024,.008,'y',14)
+ box(undersideGrp,chrome,.31,1.342,.62,.20,.008,.36,.003)
+ // Twin thin hydraulic tilt/brake lines & heater pipe stubs routed neatly along rear tunnel underside
+ path(undersideGrp,black,[[-.49,1.332,.60],[-.52,1.332,1.26],[-.49,1.332,2.08]],.010)
+ path(undersideGrp,steel,[[.49,1.332,.68],[.52,1.332,1.36],[.49,1.332,2.14]],.007)
+ for(const px of [-.08,.08])cyl(undersideGrp,chrome,px,1.334,2.12,.012,.045,'z',10)
+ // Seamless extruded red rear cab wall with rounded rear sliding window cutout (x=-0.56..+0.56, y=2.46..2.94)
+ {
+  const rwOuter=outline([[-1.15,1.41],[1.15,1.41],[1.15,3.11],[-1.15,3.11]],.06)
+  rwOuter.holes.push(outline([[-.585,2.435],[.585,2.435],[.585,2.965],[-.585,2.965]],.055))
+  const rwGeo=new T.ExtrudeGeometry(rwOuter,{depth:.14,bevelEnabled:true,bevelSegments:2,bevelSize:.025,bevelThickness:.025,curveSegments:5})
+  rwGeo.translate(0,0,-.07)
+  const rwMesh=mesh(p,rwGeo,paint,0,0,2.397)
+  rwMesh.name='Eicher rear cab wall'
+  // Stamped horizontal panel creases & rear cab tilt lock brackets (matching Eicher Pro 6048 XP rear face)
+  for(const ry of [2.04,2.24])box(p,paint,0,ry,2.492,1.62,.028,.018,.006)
+  for(const lx of [-.56,.32]){
+   box(p,black,lx,1.94,2.505,.11,.19,.055,.010)
+   cyl(p,steel,lx,1.87,2.525,.018,.12,'x',10)
+  }
+ }
+ // Matte-black rubber perimeter surround & fixed right glass pane for rear sliding window
+ {
+  const gask=outline([[-.595,2.425],[.595,2.425],[.595,2.975],[-.595,2.975]],.06)
+  gask.holes.push(outline([[-.545,2.475],[.545,2.475],[.545,2.925],[-.545,2.925]],.04))
+  const gGeo=new T.ExtrudeGeometry(gask,{depth:.235,bevelEnabled:false,curveSegments:5})
+  gGeo.translate(0,0,-.1175)
+  mesh(p,gGeo,black,0,0,2.382)
+  // Upper & lower sliding aluminum track rails + central vertical divider bar
+  box(p,graphite,0,2.922,2.380,1.09,.016,.055,.003)
+  box(p,graphite,0,2.478,2.380,1.09,.016,.055,.003)
+  box(p,black,0,2.700,2.382,.024,.450,.048,.004)
+  // Fixed right-side rear window glass pane
+  box(p,glass,.272,2.700,2.396,.548,.446,.008)
+ }
  box(p,paint,0,1.916,.171,2.166,.316,.186,.032)
  const wind=pair([[1.074,3.097],[1.133,2.137],[.78,2.121]])
  const frontPanes=[[wind,.066]]
  t.doorWinSpecs={}
- const uDoorStart=sideU(.775,2.08),uDoorEnd=sideU(1.662,2.08)
- const uDoorTopStart=sideU(.781,3.09),uDoorTopEnd=sideU(1.54,3.09)
+ const uDoorStart=sideU(.306,2.08),uDoorEnd=sideU(1.662,2.08)
+ const uDoorTopStart=sideU(.530,3.09),uDoorTopEnd=sideU(1.54,3.09)
  const uBackTop=sideU(2.397,3.16),uBackBot=sideU(2.397,2.08)
  for(const s of both){
-  const quarter=[[.306,2.134],[.53,3.088],[.743,3.088],[.737,2.157],[.63,2.127]]
-  const main=[[.775,2.182],[.781,3.088],[1.54,3.088],[1.662,3.015],[1.662,2.186]]
+  // Full-width single-piece door window (front quarter triangle & divider removed)
+  const main=[[.312,2.182],[.518,3.088],[1.54,3.088],[1.662,3.015],[1.662,2.186]]
   const berth=[[1.796,2.169],[1.796,3.045],[2.201,3.045],[2.289,2.932],[2.289,2.225],[2.202,2.154]]
   t.doorWinSpecs[s<0?'L':'R']={pts:flip(s,windowCoords(main)),r:.05}
-  const qCoords=flip(s,windowCoords(quarter))
   const bCoords=flip(s,windowCoords(berth))
-  frontPanes.push([qCoords,.05])
   // Rear side wall + berth window (aft of door window opening)
   top.sheet(p,paint,flip(s,[[uDoorTopEnd,3.16],[uBackTop,3.16],[uBackBot,2.08],[uDoorEnd,2.08]]),0,.066,.019,.005,[[bCoords,.05]])
-  // Upper roof header rail bridging above the door window opening (no bottom strip across doorway)
+  // Upper roof header rail bridging above the full-width door window opening
   top.sheet(p,paint,flip(s,[[uDoorTopStart,3.16],[uDoorTopEnd,3.16],[uDoorTopEnd,3.088],[uDoorTopStart,3.088]]),0,.066,.008,.004)
-  for(const [pts,r] of [[qCoords,.05],[bCoords,.05]]){
-   const outer=scale(pts,1.029),inner=scale(pts,.959)
-   top.sheet(p,black,outer,-.004,.051,r,.002,[[inner,r]])
-   top.cover(p,glass,pts,.004,r)
+  {
+   const outer=scale(bCoords,1.029),inner=scale(bCoords,.959)
+   top.sheet(p,black,outer,-.004,.051,.05,.002,[[inner,.05]])
+   top.cover(p,glass,bCoords,.004,.05)
   }
  }
- // Front windshield + A-pillars + quarter windows (stopping cleanly at the door front edge)
+ // Front windshield + A-pillars (ending cleanly at the full-width door opening seam)
  top.sheet(p,paint,pair([[uDoorTopStart,3.16],[uDoorStart,2.08]]),0,.066,.019,.005,frontPanes)
  {
   const outer=scale(wind,1.029),inner=scale(wind,.959)
@@ -359,14 +472,15 @@ function roof(p,paint){
 }
 // Raised block lettering and the recessed grille below the service panel.
 function lettering(p){
- const E=[[0,0],[0,10],[7,10],[7,8],[2,8],[2,6],[6,6],[6,4],[2,4],[2,2],[7,2],[7,0]]
- const I=[[2.4,0],[2.4,10],[4.6,10],[4.6,0]]
- const C=[[1,0],[0,1],[0,9],[1,10],[6,10],[7,9],[7,7],[5,7],[5,8],[2,8],[2,2],[5,2],[5,3],[7,3],[7,1],[6,0]]
- const H=[[0,0],[0,10],[2,10],[2,6],[5,6],[5,10],[7,10],[7,0],[5,0],[5,4],[2,4],[2,0]]
+ // 3D extruded chrome front grille wordmark: V A J R A
+ const V=[[0,10],[2.1,10],[3.5,3.0],[4.9,10],[7,10],[4.7,0],[2.3,0]]
+ const A=[[0,0],[2.3,10],[4.7,10],[7,0],[4.9,0],[4.4,2.4],[2.6,2.4],[2.1,0]]
+ const Ah=[[2.95,4.2],[4.05,4.2],[3.5,7.4]]
+ const J=[[0,3],[2,3],[2,2],[4.7,2],[4.7,10],[6.8,10],[6.8,1],[5.8,0],[1,0],[0,1]]
  const R=[[0,0],[0,10],[6,10],[7,9],[7,5],[5,4],[7,0],[4.6,0],[3,4],[2,4],[2,0]]
- ;[E,I,C,H,E,R].forEach((glyph,i)=>{
-  const coords=pts=>pts.map(([x,y])=>[(2.5-i)*.14-(x-3.5)*.0095,1.508+y*.0095])
-  lower.sheet(p,bright,coords(glyph),-.11,.015,.003,.0015,i===5?[[coords(rect(3.5,7,3,2)),.002]]:[])
+ ;[[V,null],[A,Ah],[J,null],[R,rect(3.5,7,3,2)],[A,Ah]].forEach(([glyph,hole],i)=>{
+  const coords=pts=>pts.map(([x,y])=>[(2-i)*.165-(x-3.5)*.010,1.508+y*.0095])
+  lower.sheet(p,bright,coords(glyph),-.11,.015,.003,.0015,hole?[[coords(hole),.002]]:[])
  })
 }
 function face(p,t){
@@ -390,8 +504,8 @@ function face(p,t){
  cyl(p,black,0,1.731,-.067,.093,.043,'z',48).scale.x*=1.31
  tor(p,nickel,0,1.731,-.092,.086,.006,'z',54).scale.x=1.32
  diskLogo(p,false,0,1.731,-.089,.113)
- label(p,'Pro 6048 XP',-.804,1.941,-.001,.361,.086,pi,'#f5eeee','','italic bold 86px Arial')
- label(p,'NON STOP',.826,1.941,-.001,.275,.076,pi)
+ label(p,'Pro 6480 XP',-.804,1.941,-.001,.361,.086,pi,'#f5eeee','','italic bold 86px Arial')
+ label(p,'V-TECH 6',.826,1.941,-.001,.285,.076,pi,'#f5eeee','','italic bold 84px Arial')
  const mHost=p.parent||p
  t.eicherWipers=[]
  const nrm=new T.Vector3(0,.228,-1).normalize()
@@ -448,86 +562,183 @@ function doors(p,t){
   // Articulated hinged door assembly (pivots outward at front seam x=s*1.182, z=0.281)
   const dPiv=t.doorPivots[key]=group(mHost,x,1.95,.281)
   const dBody=group(dPiv,-x,-1.95,-.281)
+  const dStatic=group(dBody)
   // Full-height solid lower door shell from hinge line (z=0.285) to rear latch edge (z=1.725)
   const shellPts=[[.285,2.14],[1.725,2.14],[1.725,1.672],[1.13,1.369],[.335,1.362],[.285,1.425]]
-  side(dBody,t.paint,shellPts,x-s*.018,.048,.006)
+  side(dStatic,t.paint,shellPts,x-s*.018,.048,.006)
   // Solid hinge straps joining front door edge directly to the A-pillar hinge barrels
-  for(const hy of [1.56,1.98])box(dBody,iron,x-s*.002,hy,.308,.042,.048,.075,.006)
+  for(const hy of [1.56,1.98])box(dStatic,iron,x-s*.002,hy,.308,.042,.048,.075,.006)
   // Continuous window beltline sill uniting lower door panel and upper window frame
-  box(dBody,t.paint,x-s*.012,2.145,1.005,.058,.082,1.445,.012)
-  box(dBody,black,x-s*.012,2.185,1.005,.052,.028,1.43,.006)
-  // Raised exterior door stamping, orange accent stripe, flush handle & EICHER lettering
+  box(dStatic,t.paint,x-s*.012,2.145,1.005,.058,.082,1.445,.012)
+  box(dStatic,black,x-s*.012,2.185,1.005,.052,.028,1.43,.006)
+  // Raised exterior door stamping, orange accent stripe, flush handle & Vajra lettering
   const stamp=[[.366,1.607],[.366,1.904],[.423,1.967],[1.529,1.967],[1.647,1.859],[1.626,1.724],[1.082,1.507],[.459,1.507]]
-  side(dBody,reveal,stamp,x+s*.006,.008,.006)
-  side(dBody,t.paint,scale(stamp,.966),x+s*.009,.011,.008)
-  side(dBody,orange,[[.588,1.47],[1.129,1.47],[1.056,1.418],[.588,1.418]],x+s*.008,.011,.003)
-  box(dBody,black,x+s*.02,1.826,1.566,.032,.089,.257,.02)
-  box(dBody,graphite,x+s*.042,1.84,1.564,.032,.041,.242,.011)
-  cyl(dBody,chrome,x+s*.024,1.748,1.655,.019,.024,'x')
-  cyl(dBody,black,x+s*.036,1.748,1.655,.009,.009,'x')
-  label(dBody,'E I C H E R',x+s*.022,1.888,1.166,.361,.089,s*pi/2)
-  // Interior door trim panel, armrest & window switch recess flush against inside face
-  const cardPts=[[.31,2.10],[1.70,2.10],[1.70,1.69],[1.12,1.40],[.35,1.39],[.31,1.45]]
-  side(dBody,graphite,cardPts,x-s*.048,.026,.006)
-  box(dBody,black,x-s*.078,1.88,1.08,.056,.056,.46,.014)
-  box(dBody,steel,x-s*.064,1.84,.68,.018,.045,.075,.006)
-  // Sliding main side window pane + solid upper sash frame connected down into the beltline
+  side(dStatic,reveal,stamp,x+s*.006,.008,.006)
+  side(dStatic,t.paint,scale(stamp,.966),x+s*.009,.011,.008)
+  side(dStatic,orange,[[.588,1.47],[1.129,1.47],[1.056,1.418],[.588,1.418]],x+s*.008,.011,.003)
+  box(dStatic,black,x+s*.02,1.826,1.566,.032,.089,.257,.02)
+  box(dStatic,graphite,x+s*.042,1.84,1.564,.032,.041,.242,.011)
+  cyl(dStatic,chrome,x+s*.024,1.748,1.655,.019,.024,'x')
+  cyl(dStatic,black,x+s*.036,1.748,1.655,.009,.009,'x')
+  // Crisp metallic exterior door badges mounted cleanly OUTSIDE raised stamping (+0.0255 > +0.0225) & shell (+0.0155 > +0.012)
+  {
+   const brandMat=canvas(512,112,(c,W,H)=>{
+    // Brushed-chrome VAJRA winged-V oval emblem on left
+    c.save();c.translate(70,H/2)
+    c.fillStyle='rgba(12,14,18,0.55)';c.beginPath();c.ellipse(2,3,52,33,0,0,pi*2);c.fill()
+    const g=c.createLinearGradient(0,-32,0,32);g.addColorStop(0,'#ffffff');g.addColorStop(.5,'#cdd4dc');g.addColorStop(1,'#7d8996')
+    c.fillStyle=g;c.beginPath();c.ellipse(0,0,50,32,0,0,pi*2);c.fill()
+    c.fillStyle='#1a2027';c.beginPath();c.ellipse(0,0,42,25,0,0,pi*2);c.fill()
+    c.fillStyle=g;c.beginPath();c.moveTo(-30,-14);c.lineTo(-10,-14);c.lineTo(0,11);c.lineTo(10,-14);c.lineTo(30,-14);c.lineTo(22,-6);c.lineTo(14,-6);c.lineTo(0,20);c.lineTo(-14,-6);c.lineTo(-22,-6);c.closePath();c.fill()
+    c.fillStyle='#f25821';c.beginPath();c.moveTo(0,-20);c.lineTo(7,-6);c.lineTo(0,4);c.lineTo(-7,-6);c.closePath();c.fill()
+    c.restore()
+    // Bold silver italic VAJRA wordmark with crisp shadow
+    c.font='italic 900 72px Arial';c.textAlign='left';c.textBaseline='middle'
+    c.fillStyle='rgba(15,18,22,0.72)';c.fillText('VAJRA',140,H/2+5)
+    const tg=c.createLinearGradient(0,18,0,H-18);tg.addColorStop(0,'#ffffff');tg.addColorStop(.55,'#e2e7ed');tg.addColorStop(1,'#aeb7c2')
+    c.fillStyle=tg;c.fillText('VAJRA',136,H/2+2)
+   })
+   const bDecal=decal(dBody,brandMat,x+s*.0255,1.868,.92,.54,.112,s*pi/2)
+   bDecal.name='Vajra door brand badge'
+   // Upper slanted model trim badge ("Pro 6480 XP") directly above door handle on smooth upper door panel
+   const trimMat=canvas(384,72,(c,W,H)=>{
+    c.font='italic 900 44px Arial';c.textAlign='center';c.textBaseline='middle'
+    c.fillStyle='rgba(15,18,22,0.75)';c.fillText('Pro 6480 XP',W/2+2,H/2+3)
+    const tg=c.createLinearGradient(0,10,0,H-10);tg.addColorStop(0,'#ffffff');tg.addColorStop(.6,'#dce2e8');tg.addColorStop(1,'#9faab5')
+    c.fillStyle=tg;c.fillText('Pro 6480 XP',W/2,H/2)
+    c.fillStyle='#f25821';c.fillRect(W*.14,H-10,W*.72,4)
+   })
+   const tDecal=decal(dBody,trimMat,x+s*.0155,2.035,1.42,.31,.058,s*pi/2)
+   tDecal.name='Vajra door model badge'
+   // Lower-front bold silver "300" horsepower badge above amber side repeater & yellow reflective stripe
+   const hpMat=canvas(256,96,(c,W,H)=>{
+    c.font='italic 900 74px Arial';c.textAlign='center';c.textBaseline='middle'
+    c.fillStyle='rgba(15,18,22,0.78)';c.fillText('300',W/2+3,H/2+4)
+    const tg=c.createLinearGradient(0,12,0,H-12);tg.addColorStop(0,'#ffffff');tg.addColorStop(.5,'#e3e8ee');tg.addColorStop(1,'#98a4b0')
+    c.fillStyle=tg;c.fillText('300',W/2,H/2+1)
+   })
+   const hDecal=decal(dBody,hpMat,x+s*.0255,1.595,.62,.165,.064,s*pi/2)
+   hDecal.name='Vajra door power badge'
+  }
+  // Realistic sculpted slate-blue Vajra interior door card, contoured armrest, grab bar, recessed latch & map pocket
+  const doorBlue=mat(0x527387,.64,.05),doorWell=mat(0x28323b,.76,.04)
+  const cardPts=[[.30,2.14],[1.71,2.14],[1.71,1.68],[1.12,1.39],[.34,1.38],[.30,1.45]]
+  side(dStatic,doorBlue,cardPts,x-s*.048,.034,.008)
+  // Upper door shoulder bolster meeting the black rubber beltline cleanly
+  box(dStatic,doorBlue,x-s*.064,2.09,1.005,.046,.088,1.38,.016)
+  // Sculpted angled forearm armrest & grab pull handle
+  const armGrp=group(dStatic,x-s*.082,1.93,1.06);armGrp.rotation.x=-.08
+  box(armGrp,doorBlue,0,0,0,.058,.054,.54,.018)
+  box(armGrp,graphite,0,.014,0,.046,.024,.44,.010)
+  path(dStatic,doorBlue,[[x-s*.062,2.04,.64],[x-s*.104,2.03,.66],[x-s*.104,1.98,.86],[x-s*.062,1.99,.88]],.016)
+  // Recessed matte-black door latch bezel, chrome opener & window switch pod
+  box(dStatic,doorWell,x-s*.066,1.96,.72,.024,.092,.14,.008)
+  box(dStatic,black,x-s*.074,1.96,.72,.014,.068,.105,.005)
+  box(dStatic,steel,x-s*.080,1.96,.70,.008,.026,.048,.003)
+  box(dStatic,black,x-s*.074,1.88,.54,.024,.044,.092,.006)
+  for(const dzSw of [-.02,.02])box(dStatic,iron,x-s*.086,1.88,.54+dzSw,.008,.018,.024,.002)
+  // Lower contoured door map/bottle pocket
+  box(dStatic,doorWell,x-s*.068,1.62,1.08,.032,.17,.58,.012)
+  box(dStatic,doorBlue,x-s*.084,1.59,1.08,.018,.15,.56,.008)
+  // Full-width sliding side window pane + solid upper sash frame connected down into the beltline
   const spec=t.doorWinSpecs?.[key]
   if(spec){
-   const outerFrame=scale(spec.pts,1.032),innerFrame=scale(spec.pts,.962)
-   top.sheet(dBody,t.paint,outerFrame,-.006,.056,spec.r,.004,[[innerFrame,spec.r]])
-   top.sheet(dBody,black,scale(spec.pts,1.018),-.002,.048,spec.r,.002,[[scale(spec.pts,.972),spec.r]])
-   // Front & rear sash legs tying the window frame firmly down into the solid door beltline
-   box(dBody,t.paint,x-s*.012,2.19,.775,.054,.14,.055,.008)
-   box(dBody,t.paint,x-s*.012,2.19,1.662,.054,.14,.055,.008)
+   const outerFrame=scale(spec.pts,1.020),innerFrame=scale(spec.pts,.980)
+   top.sheet(dStatic,t.paint,outerFrame,-.006,.056,spec.r,.004,[[innerFrame,spec.r]])
+   top.sheet(dStatic,black,scale(spec.pts,1.012),-.002,.048,spec.r,.002,[[scale(spec.pts,.982),spec.r]])
+   // Front & rear sash legs tying the full-width window frame firmly down into the solid door beltline
+   box(dStatic,t.paint,x-s*.012,2.19,.318,.054,.14,.055,.008)
+   box(dStatic,t.paint,x-s*.012,2.19,1.662,.054,.14,.055,.008)
    const winGrp=t.doorWindows[key]=group(dBody)
    top.cover(winGrp,t.glass,spec.pts,.004,spec.r)
   }
+  bake(dStatic)
   box(p,black,x,1.444,.489,.063,.087,.168,.021)
   box(p,t.flash[s],x+s*.035,1.444,.489,.034,.063,.137,.018)
-  box(p,black,s*1.15,2.477,2.402,.115,.941,.129,.045)
-  for(let i=0;i<18;i++)box(p,iron,s*1.205,2.116+i*.043,2.405,.011,.021,.097,.004)
+  if(s>0){
+   // Authentic Eicher Pro 6048 XP vertical matte-black Air Intake Snorkel mounted on right rear cab corner (tilts with cab!)
+   const snk=group(p);snk.name='Eicher air intake snorkel'
+   // Upper sculpted faceted air-scoop shroud (matches real Eicher rear-right intake stack)
+   box(snk,black,.96,2.67,2.545,.34,.84,.16,.028)
+   // Angled upper cowl deflection ridge & recessed roofline intake grille slats
+   const ridge=box(snk,graphite,.96,2.88,2.615,.30,.045,.045,.008);ridge.rotation.z=.58
+   box(snk,graphite,.96,3.03,2.565,.28,.12,.11,.018)
+   for(let i=0;i<5;i++)box(snk,iron,.96,2.99+i*.022,2.625,.22,.010,.012,.002)
+   // Side mounting flanges bolting the snorkel firmly to the red rear cab corner
+   for(const my of [2.36,2.88]){
+    box(snk,iron,.78,my,2.51,.055,.075,.045,.006)
+    cyl(snk,steel,.76,my,2.535,.008,.010,'z',8)
+   }
+   // Lower tapered collector funnel & short ribbed black rubber sealing boot (separates cleanly from chassis air cleaner when cab tilts!)
+   cyl(snk,black,.94,2.18,2.52,.112,.22,'y',20,.145)
+   cyl(snk,graphite,.94,2.05,2.52,.092,.09,'y',18)
+   tor(snk,chrome,.94,2.04,2.52,.096,.007,'y',20)
+   const boot=group(snk);boot.name='Eicher snorkel boot'
+   cyl(boot,rubber,.94,1.855,2.52,.082,.37,'y',20,.076)
+   for(const [ry,rr] of [[1.98,.092],[1.91,.091],[1.84,.089],[1.77,.086],[1.70,.083]]){
+    tor(boot,black,.94,ry,2.52,rr,.014,'y',20)
+   }
+   // Flared sealing lip meeting the stationary chassis air-cleaner elbow collar when cab is lowered (disconnected on tilt)
+   cyl(boot,black,.94,1.675,2.52,.088,.024,'y',20)
+   t.cabIntakeOut=null
+  }
   decal(p,t.blinkGlow[s],s*1.24,1.444,.489,.413,.363,s*pi/2)
-  // Eicher Pro 6048 XP twin-arm mirrors fixed directly to the swinging door frame (dBody).
-  // Upper kerb & front cross-view mirrors remain fixed on the cabin roof frame (auxiliaryMirrors).
-  const u=s*1.418,w=s*1.462,post=s<0?.69:.565
-  const angle=s<0?.84:-.48
-  const topAnchorZ=.795,botAnchorZ=.72
-  box(dBody,black,x,2.135,botAnchorZ,.088,.082,.148,.02)
-  box(dBody,black,x,3.075,topAnchorZ,.072,.062,.124,.016)
-  // Upper & lower chrome tubular struts meeting dark knuckle collars on the door frame.
-  path(dBody,chrome,[[x,3.075,topAnchorZ],[s*1.345,3.10,post+.06],[u,3.085,post]],.016)
-  path(dBody,chrome,[[x,2.135,botAnchorZ],[s*1.345,2.10,post+.05],[u,2.13,post]],.016)
-  line(dBody,black,[u,3.085,post],[u,2.46,post],.019)
-  line(dBody,black,[u,2.46,post],[w,2.30,post+.05],.016)
-  line(dBody,black,[u,2.13,post],[w,2.24,post+.05],.015)
-  for(const y of [2.98,2.52,2.16])cyl(dBody,graphite,u,y,post,.026,.042,'y',14)
-  const mainM=group(dBody,u,2.755,post+.09);mainM.rotation.set(0,angle,0,'YXZ')
-  box(mainM,black,0,0,0,.272,.472,.146,.044)
-  box(mainM,t.paint,0,.028,-.068,.246,.396,.082,.038)
-  box(mainM,chrome,0,.115,-.106,.198,.016,.014,.006)
-  box(mainM,graphite,0,-.188,-.056,.228,.062,.054,.018)
-  cyl(mainM,black,0,-.03,-.108,.044,.032,'z',24)
-  box(mainM,nickel,0,0,.078,.234,.428,.018,.008)
-  addMirror(t,mainM,s,'rear',.226,.412,.091)
-  {const m=t.mirrors[t.mirrors.length-1];t.mirrorMounts.push({key:(s<0?'l':'r')+'r',mount:mainM,baseRx:0,baseRy:angle,mirror:m,baseTarget:m.target.clone()})}
-  // Separate outboard lower wide-angle convex mirror pod mounted on door bracket.
-  const wideM=group(dBody,w,2.295,post+.12);wideM.rotation.set(.08,angle,0,'YXZ')
-  box(wideM,black,0,0,0,.248,.224,.138,.052)
-  box(wideM,graphite,0,0,-.054,.214,.182,.064,.034)
-  box(wideM,t.paint,0,.068,-.072,.186,.048,.026,.012)
-  box(wideM,nickel,0,0,.074,.212,.186,.016,.008)
-  addMirror(t,wideM,s,'wide',.204,.178,.086)
-  {const m=t.mirrors[t.mirrors.length-1];t.mirrorMounts.push({key:(s<0?'l':'r')+'w',mount:wideM,baseRx:.08,baseRy:angle,mirror:m,baseTarget:m.target.clone()})}
-  // Compact curved kerb mirror attached directly to the top rail of the swinging door frame.
-  const kz=1.15
-  box(dBody,black,x,3.092,kz,.075,.046,.078,.014)
-  line(dBody,black,[x,3.095,kz],[s*1.29,3.112,kz],.012)
-  line(dBody,black,[s*1.29,3.112,kz],[s*1.29,3.065,kz],.011)
+  // Authentic Eicher Pro 6048 XP continuous matte-black tubular C-loop mirror frames & all-black rounded pods.
+  // High overhead arch sweeps cleanly above the roofline from the upper A-pillar, drops along the sloped mast behind both pods,
+  // and curves inward below the beltline (78+ mm door sweep clearance & unobstructed sightlines on both sides).
+  const u=s*(s<0?1.60:1.50),w=s*(s<0?1.61:1.51)
+  const postTop=s<0?.31:.22,postBot=s<0?.23:.14
+  const mainZ=s<0?.38:.28,wideZ=s<0?.33:.23
+  const angle=s<0?.84:-.46
+  const topA=top.point(s*1.22,3.065,0),botA=top.point(s*1.22,2.095,0)
+  const mastZ=y=>postBot+(y-2.13)/(3.08-2.13)*(postTop-postBot)
+  // Upper & lower matte-black bolted A-pillar mounting flanges
+  const topPlate=group(p,topA[0],topA[1],topA[2]);topPlate.rotation.y=-s*.32
+  box(topPlate,black,0,0,0,.056,.064,.106,.014)
+  for(const dzB of [-.028,.028])cyl(topPlate,iron,s*.029,0,dzB,.008,.010,'x',8)
+  const botPlate=group(p,botA[0],botA[1],botA[2]);botPlate.rotation.y=-s*.32
+  box(botPlate,black,0,0,0,.064,.074,.118,.016)
+  for(const dzB of [-.032,.032])cyl(botPlate,iron,s*.033,0,dzB,.008,.010,'x',8)
+  // Single continuous matte-black steel C-loop frame (high curved overhead arch + sloped vertical mast + lower return bend)
+  path(p,black,[
+   topA,
+   [s*1.32,3.165,postTop+.04],
+   [u-s*.04,3.175,postTop],
+   [u,3.08,postTop],
+   [u,2.13,postBot],
+   [u-s*.06,2.065,postBot-.01],
+   [s*1.33,2.085,botA[2]-.01],
+   botA
+  ],.014)
+  // Rear tubular clamp knuckles gripping the continuous black mast cleanly behind both mirror housings
+  for(const [cy,cz] of [[2.88,mainZ-.045],[2.63,mainZ-.045],[2.34,wideZ-.042]]){
+   const mz=mastZ(cy)
+   cyl(p,graphite,u,cy,mz,.022,.036,'y',14)
+   line(p,black,[u,cy,mz],[u,cy,cz],.013)
+  }
+  // Upper main rear mirror pod (authentic matte-black Eicher Pro molded housing)
+  const mainM=group(mHost,u,2.755,mainZ);mainM.rotation.set(0,angle,0,'YXZ')
+  box(mainM,black,0,0,0,.254,.452,.114,.036)
+  box(mainM,graphite,0,0,-.042,.222,.392,.048,.028)
+  box(mainM,graphite,0,0,.056,.232,.422,.016,.008)
+  addMirror(t,mainM,s,'rear',.222,.408,.068)
+  {const m=t.mirrors[t.mirrors.length-1];t.mirrorMounts.push({key:(s<0?'l':'r')+'r',mount:mainM,baseRx:0,baseRy:angle,zOff:.068,mirror:m,baseTarget:m.target.clone()})}
+  // Lower wide-angle convex mirror pod (compact matte-black rounded square housing directly below main pod)
+  const wideM=group(mHost,w,2.34,wideZ);wideM.rotation.set(.08,angle,0,'YXZ')
+  box(wideM,black,0,0,0,.230,.210,.108,.038)
+  box(wideM,graphite,0,0,-.038,.196,.174,.044,.026)
+  box(wideM,graphite,0,0,.052,.208,.184,.016,.008)
+  addMirror(t,wideM,s,'wide',.200,.176,.064)
+  {const m=t.mirrors[t.mirrors.length-1];t.mirrorMounts.push({key:(s<0?'l':'r')+'w',mount:wideM,baseRx:.08,baseRy:angle,zOff:.064,mirror:m,baseTarget:m.target.clone()})}
+  // Curved overhead kerb mirror on top rail of door frame
+  const kz=1.12
+  box(dBody,black,x,3.095,kz,.068,.044,.074,.014)
+  path(dBody,black,[[x,3.098,kz],[s*1.255,3.135,kz],[s*1.295,3.112,kz],[s*1.285,3.068,kz]],.011)
   const kerbM=group(dBody,s*1.28,3.048,kz)
   kerbM.rotation.set(.42,-s*(s>0?.86:1.05),0,'YXZ')
-  box(kerbM,black,0,0,0,.156,.086,.05,.024)
-  addMirror(t,kerbM,s,'kerb',.136,.066,.028)
+  box(kerbM,black,0,0,0,.172,.094,.052,.024)
+  box(kerbM,graphite,0,.008,-.018,.148,.074,.026,.016)
+  addMirror(t,kerbM,s,'kerb',.146,.070,.029)
  }
 }
 export function eicherCab(t,p){

@@ -7,6 +7,8 @@ import {gears,gearFor,clutchBite,shiftGear,neutralGear,selectDirection} from './
 import {diffBehaviour} from './dist/grip.js'
 import {getSpec,sampleTorqueCurve} from './dist/specs.js'
 import {ignite} from './dist/drive.js'
+import {isFailureActive} from './dist/failures.js'
+import {serviceTruck} from './dist/telemetry.js'
 
 const DT=1/120
 function step(t,input,seconds){
@@ -213,13 +215,30 @@ function accelRun(v,payload){
  step(on,{gas:0,brake:0,steer:0},1.5)
  assert.ok(on.speed<off.speed-0.8,`Exhaust brake must decelerate faster (${(on.speed*3.6).toFixed(1)} vs ${(off.speed*3.6).toFixed(1)} km/h)`)
 
- // Forceful downshift triggers engine braking & RPM spike
+ // Forceful high-RPM downshift: silent jerk on 1st downshift (no popup), engine seizure on rapid 2nd downshift requiring Service
  const ds=model(false)
- ds.ignition='running';ds.speed=75/3.6;ds.gear=6;ds.rpm=1900
- const msg=shiftGear(ds,-1)
- assert.match(msg,/Engine braking/i,'Forceful downshift must engage engine braking')
- assert.ok(ds.engineBrake>0,'engineBrake timer must be set on forceful downshift')
- console.log('PASS 8: Exhaust brake & forceful downshift engine braking')
+ ds.ignition='running';ds.speed=75/3.6;ds.gear=6;ds.rpm=2050
+ const msg1=shiftGear(ds,-1)
+ assert.equal(msg1,'','High-RPM downshift must NOT return a popup message')
+ assert.equal(ds.gear,5,'First forced high-RPM downshift must drop gear and jerk the truck')
+ assert.ok(ds.engineBrake>0&&ds.downshiftJerk>0&&ds.overRevDownshiftTimer>0,'First forced high-RPM downshift must set jerk & over-rev window')
+ step(ds,{gas:0,brake:0,steer:0},0.18)
+ assert.ok(Math.abs(ds.dip)>0.015,`Forced high-RPM downshift must physically jerk cab (dip=${ds.dip.toFixed(4)})`)
+ assert.equal(ds.engineSeized,false,'Single high-RPM downshift must jerk without immediately seizing engine')
+
+ // Rapid second high-RPM downshift seizes engine silently & blocks restart until serviced
+ const msg2=shiftGear(ds,-1)
+ assert.equal(msg2,'','Second rapid high-RPM downshift must seize silently without shift popup')
+ assert.equal(ds.engineSeized,true,'Rapid double high-RPM downshift must seize the engine')
+ assert.equal(ds.ignition,'off','Seized engine must shut down combustion immediately')
+ assert.equal(isFailureActive(ds,'engineBreakdown'),true,'Seized engine must activate persistent engineBreakdown failure')
+ assert.equal(ignite(ds),false,'Seized engine must block restart until serviced')
+ assert.match(ds.startBlocked,/seized|service/i,'Blocked restart must instruct user to service truck')
+ ds.speed=0;serviceTruck(ds)
+ assert.equal(ds.engineSeized,false,'serviceTruck() must clear seized engine state')
+ assert.equal(isFailureActive(ds,'engineBreakdown'),false,'serviceTruck() must repair engineBreakdown')
+ assert.equal(ignite(ds),true,'Truck must restart cleanly after servicing')
+ console.log('PASS 8: Exhaust brake, silent high-RPM downshift jerk & rapid double-downshift engine seizure + service recovery')
 }
 
 console.log('ALL PHASE 1 REGRESSION TESTS PASSED')

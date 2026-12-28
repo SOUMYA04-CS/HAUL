@@ -1,11 +1,65 @@
-// Lightweight, extensible mechanical failure manager (Phase 4, Checkpoints A & B).
-// Probability settings are configuration-only in Phase 4 (random scheduling starts in Phase 5).
+// Lightweight, extensible mechanical failure manager (Phase 4 & Phase 5 Checkpoint A).
+// Automatic probability scheduling uses a frame-rate-independent 1-hour eligible exposure model.
 import {extractVehicleCondition,applyVehicleCondition} from './storage.js'
 import {clearFluidParticles,snapCoolantReservoir} from './fluids.js'
+import {
+ COMPONENT_RISK_CONFIG,initComponentRisk,ensureComponentRisk,
+ updateComponentStressAndDeterioration,getComponentRiskEvaluation,
+ getTyreRiskState,getSuspensionCornerRiskState,getTargetRiskWeight,
+ getEffectivePermanentWear,resetComponentRisk,resetAllComponentRisk
+} from './failure-risk.js'
 
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
 const finite=(v,fallback)=>typeof v==='number'&&Number.isFinite(v)?v:fallback
 const AMBIENT=32
+export const FAILURE_EXPOSURE_WINDOW_SEC=3600
+export const FAILURE_ACCEL_SCALES=Object.freeze([1,10,60,360])
+export const FAILURE_DETERIORATION_SCALES=Object.freeze([1,10,30])
+const MIN_ROLL=1e-6,MAX_ROLL=1-1e-6
+let globalRngCounter=1
+let autoEventSeq=1
+
+function makeInitialFailureRng(v){
+ const salt=Math.floor(Math.random()*0x7fffffff)^((globalRngCounter++)*2654435761)^(v?0x5a3c9e17:0x1f83d9ab)
+ return (salt>>>0)||135792468
+}
+
+function ensureFailureRng(t){
+ if(typeof t._failureRng!=='number'||!Number.isFinite(t._failureRng)||(t._failureRng>>>0)===0){
+  t._failureRng=makeInitialFailureRng(!!t?.v)
+ }
+ return t._failureRng>>>0
+}
+
+export function setFailureScheduleSeed(t,seed){
+ if(!t)return 0
+ const s=(Number(seed)>>>0)||135792468
+ t._failureRng=s
+ return s
+}
+
+export function getFailureScheduleRng(t){
+ if(!t)return 0
+ return ensureFailureRng(t)
+}
+
+function nextFailureRand(t){
+ const next=(Math.imul(ensureFailureRng(t),1664525)+1013904223)>>>0
+ t._failureRng=next||135792468
+ return next/4294967296
+}
+
+function nextFailureRoll(t){
+ return clamp(nextFailureRand(t),MIN_ROLL,MAX_ROLL)
+}
+
+// Instantaneous Poisson hazard rate (s^-1) matching cumulative probability P over 1 hour (3600 s).
+export function computeFailureHazardRate(probabilityPct){
+ const p=clamp(finite(probabilityPct,0),0,100)/100
+ if(p<=0)return 0
+ if(p>=1)return Infinity
+ return -Math.log(1-p)/FAILURE_EXPOSURE_WINDOW_SEC
+}
 
 export const FAILURE_DEFS={
  // Phase 4A: Electrical, cooling & lubrication
@@ -160,7 +214,7 @@ export const FAILURE_DEFS={
  liftAxleAirLeak:{
   id:'liftAxleAirLeak',
   label:'Lift-axle air leak',
-  description:'Drains Eicher\'s dedicated lift-axle air tank without affecting brake reservoirs.',
+  description:'Drains Vajra\'s dedicated lift-axle air tank without affecting brake reservoirs.',
   system:'suspension',
   defaultSeverity:0.7,
   supportsSeverity:true,
@@ -189,9 +243,16 @@ export function getSupportedFailureIds(v=false){
 
 function defaultEntry(id){
  const def=FAILURE_DEFS[id]
- const base={enabled:true,probability:0,active:false,severity:0,diagnostic:false}
+ const base={enabled:true,probability:0,active:false,severity:0,diagnostic:false,exposure:0,hazard:0,scheduleRoll:null}
  if(def?.supportsTarget)base.targets=[]
  return base
+}
+
+function resetScheduleFields(f){
+ if(!f)return
+ f.exposure=0
+ f.hazard=0
+ f.scheduleRoll=null
 }
 
 export function createFailureMap(v=false){
@@ -201,7 +262,7 @@ export function createFailureMap(v=false){
 }
 
 export function initFailures(v=false){
- return {failures:createFailureMap(v)}
+ return {failures:createFailureMap(v),...initComponentRisk(v),_failureRng:makeInitialFailureRng(!!v),_autoFailureEvents:[],failureAccelScale:1,deteriorationTestScale:1,_preAccelCondition:null,_preAccelRuntime:null}
 }
 
 export function ensureFailures(t){
@@ -210,8 +271,12 @@ export function ensureFailures(t){
  for(const id of supported){
   if(!t.failures[id]||typeof t.failures[id]!=='object'){
    t.failures[id]=defaultEntry(id)
-  }else if(FAILURE_DEFS[id].supportsTarget&&!Array.isArray(t.failures[id].targets)){
-   t.failures[id].targets=[]
+  }else{
+   const f=t.failures[id]
+   if(FAILURE_DEFS[id].supportsTarget&&!Array.isArray(f.targets))f.targets=[]
+   if(typeof f.exposure!=='number'||!Number.isFinite(f.exposure)||f.exposure<0)f.exposure=0
+   if(typeof f.hazard!=='number'||!Number.isFinite(f.hazard)||f.hazard<0)f.hazard=0
+   if(f.scheduleRoll!=null&&(typeof f.scheduleRoll!=='number'||!Number.isFinite(f.scheduleRoll)||f.scheduleRoll<=0||f.scheduleRoll>=1))f.scheduleRoll=null
   }
  }
  delete t.failures.oilLeak
@@ -534,6 +599,8 @@ export function repairFailure(t,id,target=null){
    f.targets=next
   }
   recomputeTargetedSummary(id,f)
+  resetComponentRisk(t,id,nt)
+  if(!f.active)resetScheduleFields(f)
   if(removedDiagnostic&&!t.diagnosticMode&&t._preDiagnosticCondition&&!hasDiagnosticFailure(t)){
    restoreDiagnosticSnapshot(t,{restoreRuntime:true,clearMode:false})
   }
@@ -560,6 +627,8 @@ export function repairFailure(t,id,target=null){
  f.active=false
  f.severity=0
  f.diagnostic=false
+ resetScheduleFields(f)
+ resetComponentRisk(t,id)
  if(id==='batteryDeterioration'){
   t.batHealth=100
   if(typeof t.batCapacityAh==='number'&&Number.isFinite(t.batCapacityAh)){
@@ -574,7 +643,17 @@ export function repairFailure(t,id,target=null){
   if(t.starterState==='failed')t.starterState=t.starterOverheated?'overheated':'idle'
   if(typeof t.starterFailed==='string'&&/failed/i.test(t.starterFailed))t.starterFailed=''
  }else if(id==='engineBreakdown'){
-  if(typeof t.startBlocked==='string'&&/breakdown/i.test(t.startBlocked))t.startBlocked=''
+  t.engineSeized=false;t.overRevDownshiftTimer=0;t.downshiftJerk=0
+  if(t.fluidState){t.fluidState.seizeSmokeMuted=false;t.fluidState.seizeSmokeAge=0;t.fluidState.seizeSmokeDensity=0}
+  if(typeof t.startBlocked==='string'&&/breakdown|seized/i.test(t.startBlocked))t.startBlocked=''
+ }else if(id==='engineDeterioration'){
+  t.engineWear=0
+ }else if(id==='clutchSlip'){
+  t.clutchWear=0
+ }else if(id==='gearboxFailure'){
+  t.gearboxWear=0
+ }else if(id==='brakeDeterioration'){
+  t.brakeWear=100
  }
  if(wasDiagnostic&&!t.diagnosticMode&&t._preDiagnosticCondition&&!hasDiagnosticFailure(t)){
   restoreDiagnosticSnapshot(t,{restoreRuntime:true,clearMode:false})
@@ -585,6 +664,8 @@ export function repairFailure(t,id,target=null){
 export function repairAllFailures(t){
  ensureFailures(t)
  for(const id of getSupportedFailureIds(!!t.v))repairFailure(t,id)
+ resetAllComponentRisk(t)
+ if(Array.isArray(t._autoFailureEvents))t._autoFailureEvents.length=0
 }
 
 // Restore captured pre-diagnostic condition (optionally staying in diagnostic mode for the next isolated test).
@@ -644,6 +725,11 @@ export function extractFailureState(t){
  for(const id of getSupportedFailureIds(!!t.v)){
   const def=FAILURE_DEFS[id]
   const f=map[id]
+  const sched={
+   exposure:+Math.max(0,finite(f.exposure,0)).toFixed(4),
+   hazard:+Math.max(0,finite(f.hazard,0)).toFixed(6),
+   scheduleRoll:f.scheduleRoll!=null&&Number.isFinite(f.scheduleRoll)?+clamp(f.scheduleRoll,MIN_ROLL,MAX_ROLL).toFixed(6):null
+  }
   if(def.supportsTarget){
    const kept=(Array.isArray(f.targets)?f.targets:[]).filter(x=>!x.diagnostic).map(x=>
     id==='tyrePuncture'
@@ -656,7 +742,8 @@ export function extractFailureState(t){
     probability:clamp(finite(f.probability,0),0,100),
     active:persistActive,
     severity:persistActive?Math.max(...kept.map(x=>x.severity??1)):0,
-    targets:kept
+    targets:kept,
+    ...sched
    }
   }else{
    const persistActive=!!(f.active&&!f.diagnostic)
@@ -664,7 +751,8 @@ export function extractFailureState(t){
     enabled:!!f.enabled,
     probability:clamp(finite(f.probability,0),0,100),
     active:persistActive,
-    severity:persistActive?clamp(finite(f.severity,def.defaultSeverity),0,1):0
+    severity:persistActive?clamp(finite(f.severity,def.defaultSeverity),0,1):0,
+    ...sched
    }
   }
  }
@@ -692,6 +780,15 @@ export function applyFailureState(t,raw){
   if(typeof src.enabled==='boolean')f.enabled=src.enabled
   if(typeof src.probability==='number'&&Number.isFinite(src.probability)){
    f.probability=clamp(src.probability,0,100)
+  }
+  if(typeof src.exposure==='number'&&Number.isFinite(src.exposure)&&src.exposure>=0){
+   f.exposure=src.exposure
+  }
+  if(typeof src.hazard==='number'&&Number.isFinite(src.hazard)&&src.hazard>=0){
+   f.hazard=src.hazard
+  }
+  if(typeof src.scheduleRoll==='number'&&Number.isFinite(src.scheduleRoll)&&src.scheduleRoll>0&&src.scheduleRoll<1){
+   f.scheduleRoll=clamp(src.scheduleRoll,MIN_ROLL,MAX_ROLL)
   }
   if(def.supportsTarget){
    const validTargets=[]
@@ -724,4 +821,358 @@ export function applyFailureState(t,raw){
   }
  }
  return true
+}
+
+// ============================================================================
+// Phase 5, Checkpoint A: Automatic Failure Probability & Exposure Scheduling
+// ============================================================================
+
+function getEligibleTyreTargets(t){
+ const rows=t?.tyres||[]
+ const liftRaised=!t?.v&&(t?.lift||0)>.02
+ const out=[]
+ for(let ax=0;ax<rows.length;ax++){
+  if(liftRaised&&ax===2)continue // Airborne raised Eicher lift axle cannot pick up road punctures
+  const row=rows[ax]
+  if(!Array.isArray(row))continue
+  for(let wh=0;wh<row.length;wh++){
+   const ty=row[wh]
+   if(ty&&!ty.punctured)out.push({axle:ax,wheel:wh})
+  }
+ }
+ return out
+}
+
+function getEligibleSuspensionTargets(t,id){
+ const axleCount=t?.axes?.length||(t?.v?4:5)
+ const liftRaised=!t?.v&&(t?.lift||0)>.02
+ const f=t?.failures?.[id]
+ const existing=Array.isArray(f?.targets)?f.targets:[]
+ const out=[]
+ for(let ax=0;ax<axleCount;ax++){
+  if(liftRaised&&ax===2)continue // Unloaded raised lift axle is exempt from road-impact suspension faults
+  for(const side of [-1,1]){
+   const covered=existing.some(x=>(x.axle===-1||x.axle===ax)&&(x.side===0||x.side===side))
+   if(!covered)out.push({axle:ax,side})
+  }
+ }
+ return out
+}
+
+function pickWeightedTarget(t,id,list){
+ if(!list.length)return null
+ let total=0
+ const weights=list.map(item=>{
+  const w=getTargetRiskWeight(t,id,item)
+  total+=w
+  return w
+ })
+ if(!(total>0))return list[Math.floor(nextFailureRand(t)*list.length)]
+ let r=nextFailureRand(t)*total
+ for(let i=0;i<list.length;i++){
+  r-=weights[i]
+  if(r<=0)return list[i]
+ }
+ return list[list.length-1]
+}
+
+export function selectRandomFailureTarget(t,id){
+ if(id==='tyrePuncture'){
+  return pickWeightedTarget(t,id,getEligibleTyreTargets(t))
+ }
+ if(id==='shockAbsorberFailure'||id==='springFailure'){
+  return pickWeightedTarget(t,id,getEligibleSuspensionTargets(t,id))
+ }
+ return null
+}
+
+// Operating eligibility for each of the 19 Eicher / 18 Volvo failures (including engine-off leakage where applicable).
+export function isFailureEligible(t,id,ctx={}){
+ if(!t||!isFailureSupported(t,id))return false
+ const running=t.ignition==='running'&&(t.fuel??0)>0
+ const starting=t.ignition==='starting'||t.starterState==='cranking'
+ const absSpeed=Math.abs(ctx.speed??t.speed??0)
+ const moving=absSpeed>.2
+ switch(id){
+  // Engine-off & running leakage / pressure-retention failures
+  case 'fuelLeak':
+   return (t.fuel??0)>0
+  case 'coolantLeak':
+   return (t.coolant??0)>0
+  case 'primaryBrakeLeak':
+   return (t.airPrimary??t.air??0)>.2
+  case 'secondaryBrakeLeak':
+   return (t.airSecondary??t.air??0)>.2
+  case 'liftAxleAirLeak':
+   return !t.v&&(t.liftAir??0)>.2
+  // Electrical failures
+  case 'batteryDeterioration':
+   return running||starting||!!t.acc||(t.loadAmps||0)>.5
+  case 'alternatorFailure':
+   return running
+  case 'starterFailure':
+   return starting||running
+  // Cooling, engine & drivetrain failures (require running engine / active driveline)
+  case 'radiatorFanFailure':
+  case 'engineDeterioration':
+  case 'engineBreakdown':
+  case 'turboFailure':
+  case 'airCompressorFailure':
+   return running
+  case 'clutchSlip':
+   return running&&((t.gear||0)>0||moving||(t.clutchPedal||0)>.05)
+  case 'gearboxFailure':
+   return running&&((t.gear||0)>0||(t.shift||0)>0||moving)
+  // Braking, tyre & suspension failures (require motion / active braking)
+  case 'brakeDeterioration':
+   return moving||(t.brake||0)>.02||(t.brakeDemand||0)>.02
+  case 'tyrePuncture':
+   return moving&&getEligibleTyreTargets(t).length>0
+  case 'shockAbsorberFailure':
+  case 'springFailure':
+   return moving&&getEligibleSuspensionTargets(t,id).length>0
+  default:
+   return running
+ }
+}
+
+// Developer-only exposure acceleration controls (1x, 10x, 60x, 360x).
+// Affects ONLY failure exposure & hazard integration; strictly isolated from ordinary vehicle saves.
+export function getFailureAccelScale(t){
+ const raw=t?.failureAccelScale
+ return FAILURE_ACCEL_SCALES.includes(raw)?raw:1
+}
+
+export function getDeteriorationTestScale(t){
+ const raw=t?.deteriorationTestScale
+ return FAILURE_DETERIORATION_SCALES.includes(raw)?raw:1
+}
+
+export function isAcceleratedTestingActive(t){
+ return !!(t&&(getFailureAccelScale(t)>1||getDeteriorationTestScale(t)>1||t._preAccelCondition))
+}
+
+function captureAccelSnapshotIfNeeded(t){
+ if(!t._preAccelCondition&&!isDiagnosticActive(t)){
+  t._preAccelCondition=extractVehicleCondition(t)
+  const rt={}
+  for(const k of RUNTIME_SNAPSHOT_KEYS){
+   if(k in t)rt[k]=t[k]
+  }
+  t._preAccelRuntime=rt
+ }
+}
+
+export function setFailureAccelScale(t,scale){
+ if(!t)return false
+ const s=Number(scale)
+ if(!FAILURE_ACCEL_SCALES.includes(s))return false
+ if(s>1)captureAccelSnapshotIfNeeded(t)
+ t.failureAccelScale=s
+ return true
+}
+
+// Explicitly separate developer-only deterioration testing multiplier (1x/10x/30x), save-isolated.
+export function setDeteriorationTestScale(t,scale){
+ if(!t)return false
+ const s=Number(scale)
+ if(!FAILURE_DETERIORATION_SCALES.includes(s))return false
+ if(s>1)captureAccelSnapshotIfNeeded(t)
+ t.deteriorationTestScale=s
+ return true
+}
+
+export function exitAcceleratedTesting(t,{restore=true}={}){
+ if(!t)return false
+ const hadSnap=!!t._preAccelCondition
+ const cond=t._preAccelCondition
+ const rt=t._preAccelRuntime
+ t.failureAccelScale=1
+ t.deteriorationTestScale=1
+ t._preAccelCondition=null
+ t._preAccelRuntime=null
+ if(Array.isArray(t._autoFailureEvents))t._autoFailureEvents.length=0
+ if(restore&&cond){
+  if(rt){
+   for(const k of RUNTIME_SNAPSHOT_KEYS){
+    if(k in rt)t[k]=rt[k]
+   }
+  }
+  clearFluidParticles(t)
+  applyVehicleCondition(t,cond)
+  snapCoolantReservoir(t)
+  return true
+ }
+ return hadSnap
+}
+
+// Compute automatic failure severity independently from activation probability.
+// 100% probability controls activation likelihood only and never forces 100% severity.
+export function computeAutoFailureSeverity(t,def,wearHint=0){
+ if(!def||!def.supportsSeverity)return 1
+ const w=clamp(finite(wearHint,0),0,1)
+ const raw=0.25+nextFailureRand(t)*0.50+w*0.15
+ return clamp(Math.round(raw*20)/20,0.25,0.90)
+}
+
+// Progressive failure severity escalation driven strictly by real dt, operating conditions & component stress/wear.
+// Never escalates sudden failures (tyrePuncture, engineBreakdown, starterFailure) or idle/unstressed moderate faults.
+// Never accelerated by exposure failureAccelScale (only by explicit developer deteriorationTestScale).
+export function updateProgressiveFailureSeverity(t,dt,ctx={}){
+ if(!t||!(dt>0)||ctx.paused||t.paused||isDiagnosticActive(t))return
+ const map=ensureFailures(t)
+ const detScale=ctx.deteriorationScale>0?ctx.deteriorationScale:getDeteriorationTestScale(t)
+ const effDt=dt*detScale
+ for(const id of getSupportedFailureIds(!!t.v)){
+  const def=FAILURE_DEFS[id]
+  const cfg=COMPONENT_RISK_CONFIG[id]
+  const f=map[id]
+  if(!def||!cfg||!(cfg.progRate>0)||!def.supportsSeverity||!f?.active||f.diagnostic)continue
+  if(!isFailureEligible(t,id,ctx))continue
+  if(def.supportsTarget&&Array.isArray(f.targets)&&f.targets.length){
+   let changed=false
+   for(const tg of f.targets){
+    if(tg.diagnostic)continue
+    const cSt=tg.axle>=0&&tg.side!==0
+     ?getSuspensionCornerRiskState(t,id,tg.axle,tg.side)
+     :getComponentRiskEvaluation(t,id)
+    const stress=cSt.stress??0,wear=cSt.wear??cSt.permanentWear??0
+    if(stress<=0.12&&wear<=0.35)continue // Do not escalate merely because time passes
+    const drive=clamp(stress*0.85+Math.max(0,wear-0.30)*0.65,0,1.25)
+    const nextSev=clamp((tg.severity??def.defaultSeverity)+cfg.progRate*drive*effDt,0.05,cfg.maxSev)
+    if(nextSev>tg.severity){tg.severity=nextSev;changed=true}
+   }
+   if(changed)recomputeTargetedSummary(id,f)
+  }else{
+   const ev=getComponentRiskEvaluation(t,id)
+   if(ev.stress<=0.12&&ev.permanentWear<=0.35)continue // Requires active stress or advanced wear
+   const drive=clamp(ev.stress*0.85+Math.max(0,ev.permanentWear-0.30)*0.65,0,1.25)
+   const nextSev=clamp((f.severity??def.defaultSeverity)+cfg.progRate*drive*effDt,0.05,cfg.maxSev)
+   if(nextSev>f.severity){
+    f.severity=nextSev
+    syncFailureSideEffects(t,id,f)
+   }
+  }
+ }
+}
+
+// Read live scheduling & Phase 5B risk telemetry for one failure (shared by F9 developer panel & tests).
+export function getFailureScheduleTelemetry(t,id,ctx={}){
+ const def=FAILURE_DEFS[id]
+ const f=getFailure(t,id)
+ if(!def||!f)return null
+ const prob=clamp(finite(f.probability,0),0,100)
+ const eligible=isFailureEligible(t,id,ctx)
+ const exposure=Math.max(0,finite(f.exposure,0))
+ const hazard=Math.max(0,finite(f.hazard,0))
+ const roll=f.scheduleRoll!=null&&Number.isFinite(f.scheduleRoll)?clamp(f.scheduleRoll,MIN_ROLL,MAX_ROLL):null
+ const riskEv=getComponentRiskEvaluation(t,id)
+ const riskMultiplier=riskEv.riskMultiplier
+ const baseHazardRate=computeFailureHazardRate(prob)
+ const effectiveHazardRate=prob<=0?0:prob>=100?Infinity:baseHazardRate*riskMultiplier
+ const hazardThreshold=roll!=null&&prob>0&&prob<100?-Math.log(1-roll):null
+ let thresholdSec=null
+ if(roll!=null){
+  if(prob>=100)thresholdSec=roll*FAILURE_EXPOSURE_WINDOW_SEC
+  else if(effectiveHazardRate>0&&Number.isFinite(effectiveHazardRate))thresholdSec=hazardThreshold/effectiveHazardRate
+ }
+ return {
+  id,
+  label:def.label,
+  enabled:!!f.enabled,
+  probability:prob,
+  riskMultiplier,
+  baseHazardRate,
+  effectiveHazardRate,
+  conditionPct:riskEv.conditionPct,
+  tempStressPct:riskEv.tempStressPct,
+  permanentWearPct:riskEv.permanentWearPct,
+  factors:riskEv.factors,
+  eligible,
+  exposure,
+  thresholdSec,
+  hazard,
+  hazardThreshold,
+  scheduleRoll:roll,
+  active:!!f.active,
+  diagnostic:!!f.diagnostic,
+  severity:f.active?clamp(finite(f.severity,def.defaultSeverity),0,1):0,
+  supportsSeverity:!!def.supportsSeverity,
+  targets:getFailureTargets(t,id),
+  accelScale:getFailureAccelScale(t),
+  deteriorationTestScale:getDeteriorationTestScale(t)
+ }
+}
+
+// Frame-rate-independent automatic failure scheduling over elapsed eligible exposure (dt seconds).
+// - 0% probability never activates automatically.
+// - 100% probability guarantees activation within FAILURE_EXPOSURE_WINDOW_SEC (3600 s) of eligible exposure.
+// - Intermediate 1-99% integrates effectiveHazardRate = baseHazardRate * riskMultiplier (riskMultiplier === 1.0 at reference).
+// - Exposure acceleration (1x/10x/60x/360x) scales ONLY exposure/hazard, never physical stress, wear, or progression.
+export function updateFailureScheduling(t,dt,ctx={}){
+ if(!t||!(dt>0)||ctx.paused||t.paused||isDiagnosticActive(t))return []
+ const map=ensureFailures(t)
+ ensureComponentRisk(t)
+ const detScale=ctx.deteriorationScale>0?ctx.deteriorationScale:getDeteriorationTestScale(t)
+ if(!ctx.skipStressUpdate){
+  updateComponentStressAndDeterioration(t,dt,{speed:ctx.speed,paused:false,deteriorationScale:detScale})
+ }
+ if(!ctx.skipProgression){
+  updateProgressiveFailureSeverity(t,dt,{...ctx,deteriorationScale:detScale})
+ }
+ const supported=getSupportedFailureIds(!!t.v)
+ const accelScale=getFailureAccelScale(t)
+ const effDt=dt*accelScale
+ const activated=[]
+
+ for(const id of supported){
+  const def=FAILURE_DEFS[id]
+  const f=map[id]
+  if(!def||!f||!f.enabled||f.active)continue
+  const prob=clamp(finite(f.probability,0),0,100)
+  if(prob<=0)continue
+  if(!isFailureEligible(t,id,ctx))continue
+
+  if(f.scheduleRoll==null)f.scheduleRoll=nextFailureRoll(t)
+  const roll=clamp(f.scheduleRoll,MIN_ROLL,MAX_ROLL)
+  f.exposure=(finite(f.exposure,0))+effDt
+
+  let shouldTrigger=false
+  if(prob>=100){
+   // Guaranteed activation within 1 hour of eligible exposure (<= 10 s real time at 360x)
+   shouldTrigger=f.exposure>=roll*FAILURE_EXPOSURE_WINDOW_SEC
+  }else{
+   const baseLambda=computeFailureHazardRate(prob)
+   const riskMult=getComponentRiskEvaluation(t,id).riskMultiplier
+   const effLambda=baseLambda*riskMult
+   f.hazard=(finite(f.hazard,0))+effLambda*effDt
+   const threshold=-Math.log(1-roll)
+   shouldTrigger=f.hazard>=threshold
+  }
+
+  if(shouldTrigger){
+   const wearHint=getEffectivePermanentWear(t,id)
+   const autoSev=computeAutoFailureSeverity(t,def,wearHint)
+   let opts={severity:autoSev}
+   let target=null
+   if(def.supportsTarget){
+    target=selectRandomFailureTarget(t,id)
+    if(!target)continue
+    opts={...target,severity:autoSev}
+   }
+   if(activateFailure(t,id,opts)){
+    resetScheduleFields(f)
+    activated.push({
+     eventId:autoEventSeq++,
+     id,
+     label:def.label,
+     target,
+     severity:f.severity,
+     supportsSeverity:!!def.supportsSeverity,
+     automatic:true
+    })
+   }
+  }
+ }
+ return activated
 }

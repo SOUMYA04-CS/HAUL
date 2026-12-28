@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {T} from './dist/parts.js'
 import {mode,choose,spawn,ignite,demoExit,before,move,city,lane} from './dist/drive.js'
-import {model,advance,toggleLiftAxle,setLoad} from './dist/physics.js'
+import {model,advance,toggleLiftAxle,setLoad,EICHER_COCKPIT_DZ} from './dist/physics.js'
 import {shiftGear,neutralGear,gears} from './dist/drivetrain.js'
 import {exitPose,exitLength,onApron,linkHeight} from './dist/garage.js'
 import {locate,bridge,pathAt,total,wrap,CYCLE} from './dist/course.js'
@@ -107,15 +107,20 @@ for(let v of [false,true]){
    assert(!bump,bump+' at '+[t.x,t.z])
    assert(Math.abs(Math.hypot(t.x-old.x,t.z-old.z)-Math.abs(t.travel))<(auto?.0001:.001))
   }
-  assert(t.x< -20&&t.z>170&&t.ignition==='off')
+  assert(t.x< -20&&t.z>170&&t.ignition==='off'&&t.handbrake===true,'Garage spawn must start parked with handbrake engaged')
   for(let i=0;i<180;i++)step(power)
   assert.equal(t.trip,0);assert.equal(t.rpm,0)
-  assert(ignite(t));assert(!ignite(t))
+  assert(ignite(t),'Engine must be startable while handbrake is engaged');assert(!ignite(t))
   for(let i=0;i<80;i++)step(power)
   assert(t.ignition==='starting'&&t.rpm>0&&!t.trip)
   for(let i=0;i<40;i++)step()
-  assert(t.ignition==='running'&&!t.trip)
+  assert(t.ignition==='running'&&!t.trip&&t.handbrake===true,'Handbrake must stay engaged after startup until released')
   if(auto)assert(demoExit(t))
+  else{
+   for(let i=0;i<40;i++)step(power)
+   assert.ok(t.trip<.02,'Engaged handbrake must hold truck stationary when accelerating')
+   t.handbrake=false
+  }
   function drive(){
    if(auto){step();return}
    // Scripted driver follows a look-ahead target with manual shifts.
@@ -529,7 +534,7 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  assert.equal(!!t.tyreScreen,v)
  assert.equal(t.pressureMap.image.width,960)
  assert.equal(t.mirrors.length,7)
- assert(t.mirrors.find(m=>m.kind==='front').center.x>.6,'Mirror belongs on driver’s right')
+ assert(v?t.mirrors.find(m=>m.kind==='front').center.x>.6:t.mirrors.find(m=>m.kind==='front').center.x<-.5,v?'Volvo front mirror belongs on driver’s right':'Eicher front proximity mirror belongs on left A-pillar bar')
  assert.equal(new Set(t.mirrors.map(m=>m.tex.map)).size,t.mirrors.length)
  for(const s of [-1,1]){
   const pick=kind=>t.mirrors.find(m=>m.s===s&&m.kind===kind)
@@ -542,7 +547,8 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  if(!v||parts){
   t.glass.visible=false
   cab.updateWorldMatrix(true,true)
-  const eye=cab.localToWorld(new T.Vector3(.598,2.704,1.809))
+  const dz=v?0:EICHER_COCKPIT_DZ
+  const eye=cab.localToWorld(new T.Vector3(.598,2.704,1.809+dz))
   for(const screen of [t.tyreScreen,t.cluster].filter(Boolean)){
    for(const x of [-.44,.44])for(const y of [-.42,.42]){
     const target=screen.localToWorld(new T.Vector3(x,y,0))
@@ -575,7 +581,8 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
   const front=t.mirrors.find(m=>m.kind==='front')
   assert(front.target.z<0&&front.target.y===0)
   t.inside=cab
-  const eye=cab.localToWorld(new T.Vector3(.598,2.704,1.809))
+  const dz=v?0:EICHER_COCKPIT_DZ
+  const eye=cab.localToWorld(new T.Vector3(.598,2.704,1.809+dz))
   const driver=new T.PerspectiveCamera(79,1.85,.025,500)
   driver.position.copy(eye);driver.rotateX(-.358);driver.updateMatrixWorld()
   const views=[],output={width:900,height:460}
@@ -611,7 +618,8 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
   assert.equal(previousNav.screen.material.map,screen.material.map)
  }
  cab.updateWorldMatrix(true,true)
- const eye=cab.localToWorld(new T.Vector3(.598,2.704,1.809))
+ const dz=v?0:EICHER_COCKPIT_DZ
+ const eye=cab.localToWorld(new T.Vector3(.598,2.704,1.809+dz))
  const centre=screen.getWorldPosition(new T.Vector3())
  const hit=new T.Raycaster(eye,centre.clone().sub(eye).normalize()).intersectObject(cab)
  assert.equal(hit.find(h=>h.object.material!==t.glass)?.object===screen,true,'Navigation screen is obscured')
@@ -648,7 +656,8 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
  const wheel=t.steering
  // Project the upper rim from the resting eye onto the dashboard plane.
  const rim=cab.worldToLocal(wheel.localToWorld(new T.Vector3(0,.237,0)))
- const height=2.704+(rim.y-2.704)*(1.809-.906)/(1.809-rim.z)
+ const eyeZ=1.809+dz,faceZ=.906+dz
+ const height=2.704+(rim.y-2.704)*(eyeZ-faceZ)/(eyeZ-rim.z)
  assert(Math.abs(height-2.32)<.012,'Upper rim should cross mid-height of the cluster')
  for(let i=0;i<16;i++){
   wheel.rotation.z=i*Math.PI/8
@@ -659,7 +668,7 @@ for(const [v,parts] of [[false,null],[true,null],[true,fmx]]){
    const pos=o.geometry.attributes.position,transform=local.clone().multiply(o.matrixWorld)
    for(let j=0;j<pos.count;j++){
     vertex.fromBufferAttribute(pos,j).applyMatrix4(transform)
-    assert(vertex.z<1.44,'Steering wheel intrudes into seat')
+    assert(vertex.z<1.44+dz,'Steering wheel intrudes into seat')
    }
   })
  }

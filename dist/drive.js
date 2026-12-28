@@ -3,6 +3,7 @@ import {contact} from './contact.js'
 import {settleGrip} from './grip.js'
 import {gearFor,isClutchDisengaged} from './drivetrain.js'
 import {canCrankStarter} from './electrical.js'
+import {recordStarterAttempt,recordVehicleImpact} from './failure-risk.js'
 import {isFailureActive} from './failures.js'
 import {computeTruckTyreStates,applyTruckTyreDeformation} from './tyres.js'
 import {exitPose,exitLength,guide,onApron,onLinkRoad,linkHeight,inDepot} from './garage.js'
@@ -34,7 +35,8 @@ export function spawn(t,auto=false){
   let loc=$('destination').value
   t.station=loc==='station'
   if(loc==='garage'){
-   Object.assign(t,exitPose(0),{speed:0,ignition:'off',rpm:0,crank:0,guided:false,exitDistance:0,s:0,remaining:total-40})
+   Object.assign(t,exitPose(0),{speed:0,ignition:'off',rpm:0,crank:0,guided:false,exitDistance:0,s:0,remaining:total-40,handbrake:true,springBrake:true,parkAirReleased:false,handbrakeAnim:1,handbrakeWarn:0,hbPrompted:false,hbNoticeCd:0})
+   if(t.handbrakePivot)t.handbrakePivot.rotation.x=.56
    linkRide(t,linkHeight)
    return
   }
@@ -45,18 +47,19 @@ export function spawn(t,auto=false){
 }
 export function demoExit(t){
  if(axleOverloaded(t)||!inDepot(t)||t.trip>.01||t.ignition!=='running')return false
- t.handbrake=false
+ t.handbrake=false;t.handbrakeWarn=0;t.hbPrompted=false;t.hbNoticeCd=0
  t.guided=true;t.auto=36;t.dir=1;t.gear=gearFor(t.v,36);t.stop=false
  return true
 }
+let ignitionSequence=0
 export function ignite(t){
  if(t.rolled){
   t.startBlocked='Truck rolled over · Press R to reset'
   return false
  }
  if(t.ignition!=='off'&&t.ignition!=='stalled')return false
- if(isFailureActive(t,'engineBreakdown')){
-  t.startBlocked='Engine breakdown · Repair engine before restarting'
+ if(t.engineSeized||isFailureActive(t,'engineBreakdown')){
+  t.startBlocked=t.engineSeized?'Engine seized · Service truck to repair':'Engine breakdown · Repair engine before restarting'
   return false
  }
  if(t.ignition==='stalled'&&t.manualClutch&&t.gear>0&&!isClutchDisengaged(t)){
@@ -65,11 +68,14 @@ export function ignite(t){
  }
  const check=canCrankStarter(t)
  if(!check.ok){
+  if(check.state==='click'||check.state==='overheated')recordStarterAttempt(t,.65)
   t.startBlocked=check.reason
   return false
  }
+ recordStarterAttempt(t,1.0)
  t.startBlocked='';t.starterFailed='';t.starterCrankTime=0
  t.acc=true;t.stalled=false;t.ignition='starting';t.crank=0
+ t.ignitionSequence=++ignitionSequence;t.startupElapsed=0;t.startupFlareAge=null
  return true
 }
 // Slow the demo for the same lights as the AI cars. Track the cab nose,
@@ -86,8 +92,29 @@ function demoSpeed(t){
  }
  return cruise
 }
+// Track accelerate-while-handbrake-engaged warnings (popup message + dashboard tablet display).
+export function checkHandbrakeAccelerate(t,gas,dt){
+ if((t.handbrakeWarn||0)>0)t.handbrakeWarn=max(0,t.handbrakeWarn-dt)
+ if((t.hbNoticeCd||0)>0)t.hbNoticeCd=max(0,t.hbNoticeCd-dt)
+ if(!t.handbrake){t.handbrakeWarn=0;t.hbPrompted=false;t.hbNoticeCd=0;return ''}
+ const blocked=t.ignition==='running'&&!t.auto&&!t.ride?.auto
+ if(blocked&&gas>.05){
+  t.handbrakeWarn=3.2
+  if(!t.hbPrompted||t.hbNoticeCd<=0){
+   t.hbPrompted=true
+   t.hbNoticeCd=2.0
+   return 'Handbrake engaged! Disable handbrake (Press Y or Park lever)'
+  }
+ }else if(gas<=.05){
+  t.hbPrompted=false
+  t.hbNoticeCd=0
+ }
+ return ''
+}
 export function before(t,input){
- if(t.ignition==='off'&&abs(t.speed)<.01)return {gas:0,steer:0,brake:0,clutch:input.clutch||0}
+ t._surfaceMode=mode
+ t.grade=mode==='town'&&abs(locate(t.x,t.z).offset)<9?(bridge(1-t.z,t.x)-bridge(-1-t.z,t.x))*.5*cos(t.yaw):0
+ if(t.ignition==='off'&&abs(t.speed)<.01&&abs(t.grade)<.004)return {gas:0,steer:0,brake:input.brake||0,clutch:input.clutch||0}
  if(t.ignition!=='running')return {...input,gas:0}
 
  if(input.gas>.09||input.brake>.06||abs(input.steer)>.05){
@@ -95,7 +122,6 @@ export function before(t,input){
   t.auto=0;t.stop=false;t.guided=false
  }
  t.demoSpeed=mode==='town'&&t.auto?demoSpeed(t):null
- t.grade=mode==='town'&&abs(locate(t.x,t.z).offset)<9?(bridge(1-t.z,t.x)-bridge(-1-t.z,t.x))*.5*cos(t.yaw):0
  if(t.stop){input={gas:0,steer:0,brake:.56};if(!t.speed)t.stop=false}
  return input
 }
@@ -127,6 +153,8 @@ export function move(t,old,dt){
  if(t.travel){
   warning=contact(t,old,city)
   if(warning){
+   const hitSpd=abs(t.speed||0)
+   if(hitSpd>1.5)recordVehicleImpact(t,min(1,max(.18,(hitSpd-1.5)/10)))
    settleGrip(t)
    t.trip=Math.max(0,t.trip-abs(t.travel));t.wheel+=t.travel/t.R
    Object.assign(t,old,{speed:0,travel:0,pedal:0,auto:0,guided:false,record:null})
@@ -187,11 +215,11 @@ export function readings(t){
   $('fill').style.width='0%'
   return
  }
- $('tour').title=off?'Start engine (E)':'Start or stop demo (P)'
+ $('tour').title=off?'Start engine (` / ~)':'Start or stop demo (P)'
  if(off){
   $('tour').textContent=t.ignition==='off'?'Start engine':t.ignition==='stalled'?'Restart engine':'Starting…'
   $('where').textContent=t.ignition==='stalled'?'Engine stalled':'Garage'
-  $('metres').textContent=t.ignition==='off'?'Engine off':t.ignition==='stalled'?'Press E / ] to start':'Starting…'
+  $('metres').textContent=t.ignition==='off'?'Engine off':t.ignition==='stalled'?'Press ` / ~ to start':'Starting…'
   $('fill').style.width=t.crank*100+'%'
   return
  }

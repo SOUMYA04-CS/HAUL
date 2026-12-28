@@ -112,13 +112,15 @@ export function attachFMX(t,base,skin){
  box(lining,black,0,.805,.167,1.735,.587,.202,.044)
  box(lining,black,0,2.043,.207,2.15,.089,.093,.02)
  bake(lining)
- t.mirrors=[]
+ t.mirrors=[];t.mirrorMounts=[]
  for(const s of both){
   for(const [y,h,z] of [[2.54,.378,.692],[2.17,.192,.65]]){
    const mount=group(skin,s*1.482,y,z)
    mount.rotation.y=-s*.15
    box(mount,black,0,0,-.007,.196,h+.019,.011,.005)
    addMirror(t,mount,s,h>.3?'rear':'wide',.173,h-.007,.004)
+   const m=t.mirrors[t.mirrors.length-1]
+   t.mirrorMounts.push({key:(s<0?'l':'r')+(h>.3?'r':'w'),mount,baseRx:0,baseRy:-s*.15,zOff:.004,mirror:m,baseTarget:m.target.clone()})
   }
  }
  auxiliaryMirrors(t,skin)

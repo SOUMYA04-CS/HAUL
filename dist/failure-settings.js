@@ -1,11 +1,13 @@
 // Individual Mechanical Failure Configuration & Manual Diagnostic Panel (Phase 4).
 // Reuses dist/failures.js directly without duplicating the failure registry or enabling random scheduling.
 import {
- FAILURE_DEFS,getSupportedFailureIds,getFailure,isFailureActive,getFailureSeverity,
+ FAILURE_DEFS,FAILURE_ACCEL_SCALES,getSupportedFailureIds,getFailure,isFailureActive,getFailureSeverity,
  getFailureTargets,getActiveFailures,
  setFailureEnabled,setFailureProbability,configureFailure,
  captureDiagnosticSnapshot,activateDiagnosticFailure,repairFailure,
- restoreOriginalCondition,exitDiagnosticMode,isDiagnosticActive
+ restoreOriginalCondition,exitDiagnosticMode,isDiagnosticActive,
+ getFailureAccelScale,setFailureAccelScale,getDeteriorationTestScale,setDeteriorationTestScale,
+ isAcceleratedTestingActive,exitAcceleratedTesting,getFailureScheduleTelemetry
 } from './failures.js'
 import {getSpec} from './specs.js'
 import {gears,displayGear} from './drivetrain.js'
@@ -265,8 +267,16 @@ export function computeDiagnosticTelemetry(t){
  const batDetSev=getFailureSeverity(t,'batteryDeterioration')
  const batteryHealthPct=round(clamp((t?.batHealth??100)*(1-.75*batDetSev),20,100))
  const altFailSev=getFailureSeverity(t,'alternatorFailure')
- const alternatorState=(t?.altFault||altFailSev>=.95)?'FAILED':altFailSev>0?'DEGRADED':(t?.alternator?'CHARGING':'OFF')
- const alternatorAmps=t?.altAmps??0
+ const alternatorOutputAmps=max(0,t?.altAmps??0)
+ const alternatorAvailAmps=max(0,t?.altMaxAvail??0)
+ const alternatorRatedAmps=max(0,t?.altRatedCap??(spec.altMaxAmps*(t?.altFault?0:clamp((t?.altHealth??1)*(altFailSev>=.95?0:1-altFailSev),0,1))))
+ const electricalDemandAmps=max(0,t?.loadAmps??0)
+ const batteryCurrentAmps=t?.netAmps??0
+ const batteryCharging=!!t?.batCharging
+ const alternatorSeverityPct=round((t?.altSeverity??(t?.altFault?1:altFailSev))*100)
+ const alternatorCondition=t?.altCondition||((t?.altFault||altFailSev>=.95)?'FAILED':altFailSev>0?'DEGRADED':(t?.alternator?'OK':'OFF'))
+ const alternatorState=alternatorCondition==='OK'?(batteryCharging?'CHARGING':'ACTIVE'):alternatorCondition
+ const alternatorAmps=alternatorOutputAmps
  const starterState=isFailureActive(t,'starterFailure')?'FAILED':String(t?.starterState||'idle').toUpperCase()
  const starterTempC=round(t?.starterTemp??32)
 
@@ -331,7 +341,15 @@ export function computeDiagnosticTelemetry(t){
   batterySocPct,
   batteryHealthPct,
   alternatorState,
+  alternatorCondition,
+  alternatorSeverityPct,
   alternatorAmps,
+  alternatorOutputAmps,
+  alternatorAvailAmps,
+  alternatorRatedAmps,
+  electricalDemandAmps,
+  batteryCurrentAmps,
+  batteryCharging,
   starterState,
   starterTempC,
   fuelL,
@@ -348,8 +366,11 @@ export function formatFailureTelemetry(t,id,target=null){
  switch(id){
   case 'batteryDeterioration':
    return `${m.batteryVolt.toFixed(1)} V · ${m.batterySocPct}% SoC · Health ${m.batteryHealthPct}%`
-  case 'alternatorFailure':
-   return `Alt ${m.alternatorState} · ${m.alternatorAmps.toFixed(1)} A · ${m.batteryVolt.toFixed(1)} V`
+  case 'alternatorFailure':{
+   const bSign=m.batteryCurrentAmps>0.05?'+':''
+   const sevTag=m.alternatorSeverityPct>0?` ${m.alternatorSeverityPct}%`:''
+   return `Alt ${m.alternatorOutputAmps.toFixed(0)}/${m.alternatorAvailAmps.toFixed(0)} A (${m.alternatorCondition}${sevTag}) · Demand ${m.electricalDemandAmps.toFixed(0)} A · Bat ${bSign}${m.batteryCurrentAmps.toFixed(1)} A · ${m.batteryVolt.toFixed(1)} V`
+  }
   case 'starterFailure':
    return `Starter ${m.starterState} · ${m.starterTempC} °C`
   case 'coolantLeak':
@@ -402,7 +423,7 @@ function el(doc,tag,cls,text){
 
 export function mountFailureSettings({
  root,trucks,getActiveIndex=()=>0,
- onSave=()=>{},onNotice=()=>{},onDiagnosticChange=()=>{},onClose=()=>{}
+ onSave=()=>{},onNotice=()=>{},onDiagnosticChange=()=>{},onClose=()=>{},onOpenAccel=null
 }={}){
  if(!root||!Array.isArray(trucks)||!trucks.length){
   return {
@@ -444,7 +465,7 @@ export function mountFailureSettings({
  truckTabs.setAttribute('role','tablist')
  truckTabs.setAttribute('aria-label','Select truck failure settings')
  const truckBtns=trucks.map((t,i)=>{
-  const b=el(doc,'button','',t.v?'Volvo FMX D11':'Eicher Pro 6048 XP')
+  const b=el(doc,'button','',t.v?'Volvo FMX D11':'Vajra Pro 6480 XP')
   b.type='button'
   b.dataset.truckIndex=String(i)
   b.setAttribute('role','tab')
@@ -477,7 +498,7 @@ export function mountFailureSettings({
  const settingsPane=el(doc,'div','failPane')
  settingsPane.dataset.pane='settings'
 
- const note=el(doc,'p','failNote','Configure individual mechanical failures per truck (0–100%). Probabilities are saved for Phase 5 scheduling and do not trigger faults automatically.')
+ const note=el(doc,'p','failNote','Cumulative activation probability (0–100%) per 1 hour of eligible operation under baseline conditions. 0% never activates automatically; 100% is guaranteed within 1 hour while enabled and eligible. Exposure pauses when paused or in diagnostic mode.')
  settingsPane.appendChild(note)
 
  const lockBanner=el(doc,'div','failLock','Failure settings are locked during diagnostic testing to protect your saved vehicle condition. Exit diagnostic mode to edit.')
@@ -506,7 +527,7 @@ export function mountFailureSettings({
    pendingSave.delete(t)
    onSave(t)
    sync()
-   onNotice((t.v?'Volvo: ':'Eicher: ')+bd.msg)
+   onNotice((t.v?'Volvo: ':'Vajra: ')+bd.msg)
    b.blur()
   }
   bulkBar.appendChild(b)
@@ -544,7 +565,7 @@ export function mountFailureSettings({
   diagStateByTruck[selectedIdx].beforeTelemetry.clear()
   onDiagnosticChange(t,'restore')
   sync()
-  onNotice((t.v?'Volvo: ':'Eicher: ')+'Restored original vehicle condition (still in diagnostic mode)')
+  onNotice((t.v?'Volvo: ':'Vajra: ')+'Restored original vehicle condition (still in diagnostic mode)')
   restoreBtn.blur()
  }
 
@@ -559,13 +580,21 @@ export function mountFailureSettings({
   diagStateByTruck[selectedIdx].beforeTelemetry.clear()
   onDiagnosticChange(t,'exit')
   sync()
-  onNotice((t.v?'Volvo: ':'Eicher: ')+'Exited diagnostic mode · Original condition restored')
+  onNotice((t.v?'Volvo: ':'Vajra: ')+'Exited diagnostic mode · Original condition restored')
   exitDiagBtn.blur()
  }
 
  diagActionBar.appendChild(driveBtn)
  diagActionBar.appendChild(restoreBtn)
  diagActionBar.appendChild(exitDiagBtn)
+ if(typeof onOpenAccel==='function'){
+  const accelOpenBtn=el(doc,'button','diagActionBtn diagDevBtn','Dev: Auto Test (F9)')
+  accelOpenBtn.type='button'
+  accelOpenBtn.dataset.diagAction='openAccel'
+  accelOpenBtn.title='Open live developer accelerated automatic failure testing panel (F9)'
+  accelOpenBtn.onclick=()=>{onOpenAccel();accelOpenBtn.blur()}
+  diagActionBar.appendChild(accelOpenBtn)
+ }
  diagTop.appendChild(diagActionBar)
 
  // Live telemetry overview grid (all required Phase 4 mechanical metrics)
@@ -655,7 +684,8 @@ export function mountFailureSettings({
     slider.step='1'
     slider.className='failSlider'
     slider.dataset.role='probability'
-    slider.setAttribute('aria-label',`${def.label} probability percentage`)
+    slider.setAttribute('aria-label',`${def.label} probability percentage per hour of eligible operation`)
+    slider.title='Cumulative probability over 1 hour of eligible operation'
     const pctVal=el(doc,'output','failPct','0%')
     ctrl.appendChild(slider)
     ctrl.appendChild(pctVal)
@@ -874,7 +904,7 @@ export function mountFailureSettings({
      if(triggerManualDiagnosticFailure(cur,def.id,opts)){
       onDiagnosticChange(cur,'trigger')
       sync()
-      onNotice((cur.v?'Volvo: ':'Eicher: ')+`Diagnostic ${def.label} triggered`)
+      onNotice((cur.v?'Volvo: ':'Vajra: ')+`Diagnostic ${def.label} triggered`)
      }
      trigBtn.blur()
     }
@@ -901,7 +931,7 @@ export function mountFailureSettings({
       if(!afterEntry?.active)diagStateByTruck[selectedIdx].beforeTelemetry.delete(def.id)
       onDiagnosticChange(cur,'repair')
       sync()
-      onNotice((cur.v?'Volvo: ':'Eicher: ')+`${def.label} repaired`)
+      onNotice((cur.v?'Volvo: ':'Vajra: ')+`${def.label} repaired`)
      }
      repBtn.blur()
     }
@@ -1068,5 +1098,448 @@ export function mountFailureSettings({
   getSubTab:()=>activeSubTab,
   getBuildCount:()=>buildCount,
   getDiagBuildCount:()=>diagBuildCount
+ }
+}
+
+// ============================================================================
+// Phase 5A: Automatic Failure Notification Formatting & Deduplicated Alert Stack
+// ============================================================================
+
+export function formatFailureAlertText(ev){
+ if(!ev)return ''
+ const def=FAILURE_DEFS[ev.id]
+ const label=ev.label||def?.label||ev.id||'Unknown failure'
+ let targetStr=''
+ if(ev.target&&typeof ev.target==='object'){
+  const a=ev.target.axle===-1?'All axles':`Axle ${(ev.target.axle??0)+1}`
+  if(ev.id==='tyrePuncture')targetStr=` (${a}, Wheel ${(ev.target.wheel??0)+1})`
+  else{
+   const side=ev.target.side===-1?'Left':ev.target.side===1?'Right':'Both sides'
+   targetStr=` (${a}, ${side})`
+  }
+ }
+ const showSev=(ev.supportsSeverity??def?.supportsSeverity)&&typeof ev.severity==='number'&&ev.severity>0
+ const sevStr=showSev?` — ${round(clamp(ev.severity,0,1)*100)}% severity`:''
+ return `Mechanical failure: ${label}${targetStr}${sevStr}`
+}
+
+export function createFailureNotifier({root=null,durationMs=6500,maxVisible=4}={}){
+ const notifiedByTruck=new WeakMap()
+ const items=[]
+ let seq=1
+
+ function getSet(t){
+  let s=notifiedByTruck.get(t)
+  if(!s){s=new Set();notifiedByTruck.set(t,s)}
+  return s
+ }
+
+ function render(){
+  if(!root)return
+  const doc=root.ownerDocument||document
+  root.textContent=''
+  for(const item of items){
+   const card=el(doc,'div','failAlertItem')
+   card.dataset.failure=item.id
+   card.dataset.alertId=String(item.uid)
+   const badge=el(doc,'span','failAlertBadge','ACTIVE')
+   const msg=el(doc,'span','failAlertText',item.text)
+   const close=el(doc,'button','failAlertClose','×')
+   close.type='button'
+   close.setAttribute('aria-label','Dismiss failure notification')
+   close.onclick=()=>dismiss(item.uid)
+   card.appendChild(badge)
+   card.appendChild(msg)
+   card.appendChild(close)
+   root.appendChild(card)
+  }
+ }
+
+ function dismiss(uid){
+  const i=items.findIndex(x=>x.uid===uid)
+  if(i<0)return false
+  const [removed]=items.splice(i,1)
+  if(removed.timer)clearTimeout(removed.timer)
+  render()
+  return true
+ }
+
+ // Clear dedupe markers for failures that have been repaired so future activations notify cleanly.
+ function syncRepaired(t){
+  if(!t)return
+  const set=getSet(t)
+  for(const id of [...set]){
+   if(!isFailureActive(t,id))set.delete(id)
+  }
+ }
+
+ function push(t,ev){
+  if(!t||!ev||!ev.id)return null
+  syncRepaired(t)
+  const set=getSet(t)
+  if(set.has(ev.id))return null // Duplicate prevention while failure remains active
+  set.add(ev.id)
+  const text=formatFailureAlertText(ev)
+  const uid=seq++
+  const entry={uid,id:ev.id,severity:ev.severity,text,truck:t,timer:null}
+  if(durationMs>0&&typeof setTimeout==='function'){
+   entry.timer=setTimeout(()=>dismiss(uid),durationMs)
+  }
+  items.unshift(entry)
+  while(items.length>maxVisible){
+   const old=items.pop()
+   if(old?.timer)clearTimeout(old.timer)
+  }
+  render()
+  return entry
+ }
+
+ function clear(t=null){
+  for(let i=items.length-1;i>=0;i--){
+   if(!t||items[i].truck===t){
+    if(items[i].timer)clearTimeout(items[i].timer)
+    items.splice(i,1)
+   }
+  }
+  if(t)getSet(t).clear()
+  render()
+ }
+
+ return {
+  push,
+  dismiss,
+  syncRepaired,
+  clear,
+  getItems:()=>items.map(x=>({uid:x.uid,id:x.id,severity:x.severity,text:x.text}))
+ }
+}
+
+function formatDurationShort(sec){
+ if(sec==null||!Number.isFinite(sec))return '—'
+ if(sec<60)return `${sec.toFixed(1)}s`
+ const m=Math.floor(sec/60)
+ const s=Math.floor(sec%60)
+ return `${m}m ${String(s).padStart(2,'0')}s`
+}
+
+function formatHazardRate(rate){
+ if(rate===Infinity)return '100% cap'
+ if(!(rate>0)||!Number.isFinite(rate))return '0/s'
+ return `${(rate*1e4).toFixed(2)}e-4/s`
+}
+
+// ============================================================================
+// Phase 5A: Developer-Only Live Accelerated Failure Testing Panel (1x/10x/60x/360x)
+// Non-blocking dockable panel so driving continues live while watching exposure/hazard.
+// ============================================================================
+
+export function mountAcceleratedFailureTester({
+ root,trucks,getActiveIndex=()=>0,
+ onAccelChange=()=>{},onService=()=>{},onNotice=()=>{},onClose=()=>{}
+}={}){
+ if(!root||!Array.isArray(trucks)||!trucks.length){
+  return {sync(){},setOpen(){},isOpen:()=>false,getBuildCount:()=>0}
+ }
+ const doc=root.ownerDocument||document
+ let builtForTruck=null
+ let buildCount=0
+ let filterMode='all' // 'all' | 'prob' | 'active'
+ const rowRefs=new Map()
+
+ for(const ev of ['pointerdown','touchstart','wheel']){
+  root.addEventListener(ev,e=>e.stopPropagation())
+ }
+ root.addEventListener('keydown',e=>{
+  if(e.code!=='Escape'&&e.key!=='Escape')e.stopPropagation()
+ })
+ root.addEventListener('keyup',e=>{
+  if(e.code!=='Escape'&&e.key!=='Escape')e.stopPropagation()
+ })
+
+ const head=el(doc,'div','heading accelHead')
+ const titleEl=el(doc,'span','accelTitle','Dev · Auto Failure Testing')
+ const closeBtn=el(doc,'button','close','×')
+ closeBtn.type='button'
+ closeBtn.setAttribute('aria-label','Close accelerated failure testing panel')
+ closeBtn.onclick=()=>{setOpen(false);onClose();closeBtn.blur()}
+ head.appendChild(titleEl)
+ head.appendChild(closeBtn)
+
+ const scaleBar=el(doc,'div','modes accelScales')
+ scaleBar.setAttribute('role','group')
+ scaleBar.setAttribute('aria-label','Failure exposure acceleration multiplier')
+ const scaleMeta=[
+  {s:1,label:'1x',hint:'Normal simulation'},
+  {s:10,label:'10x',hint:'Accelerated testing'},
+  {s:60,label:'60x',hint:'1 hr exposure in 1 min'},
+  {s:360,label:'360x',hint:'1 hr exposure in 10 s'}
+ ]
+ const scaleBtns=scaleMeta.map(sm=>{
+  const b=el(doc,'button','',sm.label)
+  b.type='button'
+  b.dataset.accelScale=String(sm.s)
+  b.title=sm.hint
+  b.onclick=()=>{
+   const t=trucks[clamp(getActiveIndex()||0,0,trucks.length-1)]
+   if(!t)return
+   if(isDiagnosticActive(t)){
+    onNotice('Exit manual diagnostic mode before changing exposure acceleration')
+    sync()
+    return
+   }
+   setFailureAccelScale(t,sm.s)
+   onAccelChange(t,sm.s)
+   sync()
+   onNotice((t.v?'Volvo: ':'Vajra: ')+(sm.s===1?'Normal 1x exposure (still isolated until Exit & Restore if test was run)':`Exposure acceleration ${sm.s}x (${sm.hint}) · saves protected`))
+   b.blur()
+  }
+  scaleBar.appendChild(b)
+  return b
+ })
+
+ const detBar=el(doc,'div','accelDetBar')
+ const detLbl=el(doc,'span','accelDetLbl','Dev deterioration rate (separate):')
+ detBar.appendChild(detLbl)
+ const detBtns=[1,10,30].map(ds=>{
+  const b=el(doc,'button','accelMiniBtn',`${ds}x`)
+  b.type='button'
+  b.dataset.detScale=String(ds)
+  b.title=ds===1?'Real-time component deterioration & progression (default)':'Developer-only accelerated wear & severity progression test (save-isolated)'
+  b.onclick=()=>{
+   const t=trucks[clamp(getActiveIndex()||0,0,trucks.length-1)]
+   if(!t)return
+   if(isDiagnosticActive(t)){
+    onNotice('Exit manual diagnostic mode before changing deterioration test rate')
+    sync()
+    return
+   }
+   setDeteriorationTestScale(t,ds)
+   onAccelChange(t,getFailureAccelScale(t),'det')
+   sync()
+   onNotice((t.v?'Volvo: ':'Vajra: ')+(ds===1?'Real-time 1x deterioration (still isolated until Exit & Restore if test was run)':`Dev deterioration test rate ${ds}x · saves protected`))
+   b.blur()
+  }
+  detBar.appendChild(b)
+  return b
+ })
+
+ const infoBanner=el(doc,'div','accelBanner','Developer-only tool: exposure acceleration (1x/10x/60x/360x) scales ONLY exposure & hazard — never physics, wear, or deterioration. Risk multiplier (1.0x–6.0x) is separate from configured probability %.')
+
+ const actionRow=el(doc,'div','accelActions')
+ const filterWrap=el(doc,'div','accelFilters')
+ const filterBtns=[
+  {id:'all',label:'All'},
+  {id:'prob',label:'Prob > 0%'},
+  {id:'active',label:'Active'}
+ ].map(fm=>{
+  const b=el(doc,'button','accelMiniBtn',fm.label)
+  b.type='button'
+  b.dataset.accelFilter=fm.id
+  b.onclick=()=>{filterMode=fm.id;sync();b.blur()}
+  filterWrap.appendChild(b)
+  return b
+ })
+
+ const exitBtn=el(doc,'button','accelMiniBtn accelExitBtn','Exit & Restore')
+ exitBtn.type='button'
+ exitBtn.dataset.accelAction='exit'
+ exitBtn.title='Exit accelerated testing, reset multiplier to 1x and restore original saved condition'
+ exitBtn.onclick=()=>{
+  const t=trucks[clamp(getActiveIndex()||0,0,trucks.length-1)]
+  if(!t||!isAcceleratedTestingActive(t))return
+  exitAcceleratedTesting(t,{restore:true})
+  onAccelChange(t,1,'exit')
+  sync()
+  onNotice((t.v?'Volvo: ':'Vajra: ')+'Exited accelerated testing · Original condition restored')
+  exitBtn.blur()
+ }
+
+ const svcBtn=el(doc,'button','accelMiniBtn','Service')
+ svcBtn.type='button'
+ svcBtn.dataset.accelAction='service'
+ svcBtn.title='Run full workshop service on current truck (repairs active faults & resets exposure)'
+ svcBtn.onclick=()=>{
+  const t=trucks[clamp(getActiveIndex()||0,0,trucks.length-1)]
+  if(!t)return
+  onService(t)
+  sync()
+  svcBtn.blur()
+ }
+
+ actionRow.appendChild(filterWrap)
+ actionRow.appendChild(svcBtn)
+ actionRow.appendChild(exitBtn)
+
+ const listEl=el(doc,'div','accelList')
+
+ root.textContent=''
+ root.appendChild(head)
+ root.appendChild(scaleBar)
+ root.appendChild(detBar)
+ root.appendChild(infoBanner)
+ root.appendChild(actionRow)
+ root.appendChild(listEl)
+
+ function buildRows(t){
+  rowRefs.clear()
+  listEl.textContent=''
+  const truckKey=t.v?'volvo':'eicher'
+  const ids=getSupportedFailureIds(!!t.v)
+  for(const id of ids){
+   const def=FAILURE_DEFS[id]
+   const row=el(doc,'div','accelRow')
+   row.dataset.accelFailure=id
+
+   const top=el(doc,'div','accelRowHead')
+   const nameEl=el(doc,'span','accelName',def.label)
+   const badges=el(doc,'div','accelBadges')
+   const eligBadge=el(doc,'span','accelElig','INELIGIBLE')
+   const stateBadge=el(doc,'span','accelState','INACTIVE')
+   badges.appendChild(eligBadge)
+   badges.appendChild(stateBadge)
+   top.appendChild(nameEl)
+   top.appendChild(badges)
+
+   const metrics=el(doc,'div','accelMetrics')
+   const probEl=el(doc,'span','accelMet','Prob: 0%')
+   const riskEl=el(doc,'span','accelMet','Risk: 1.00x')
+   const rateEl=el(doc,'span','accelMet','Eff λ: 0/s')
+   const expEl=el(doc,'span','accelMet','Exp: 0.0s')
+   const threshEl=el(doc,'span','accelMet','Thresh: —')
+   const hazEl=el(doc,'span','accelMet','Haz: 0.000')
+   const condEl=el(doc,'span','accelMet','Cond: 100%')
+   const stressEl=el(doc,'span','accelMet','Stress: 0%')
+   const wearEl=el(doc,'span','accelMet','Wear: 0%')
+   const sevEl=el(doc,'span','accelMet','Sev: —')
+   metrics.appendChild(probEl)
+   metrics.appendChild(riskEl)
+   metrics.appendChild(rateEl)
+   metrics.appendChild(expEl)
+   metrics.appendChild(threshEl)
+   metrics.appendChild(hazEl)
+   metrics.appendChild(condEl)
+   metrics.appendChild(stressEl)
+   metrics.appendChild(wearEl)
+   metrics.appendChild(sevEl)
+   const factorEl=el(doc,'div','accelFactor','Stress factor: Baseline (1.0x)')
+
+   const ctrl=el(doc,'div','accelRowCtrl')
+   const probBtns=[0,25,50,100].map(pct=>{
+    const b=el(doc,'button','accelProbBtn',`${pct}%`)
+    b.type='button'
+    b.dataset.setProb=String(pct)
+    b.title=`Set ${def.label} probability to ${pct}%`
+    b.onclick=()=>{
+     const cur=trucks[clamp(getActiveIndex()||0,0,trucks.length-1)]
+     if(!cur||isDiagnosticActive(cur))return
+     setFailureEnabled(cur,id,true)
+     setFailureProbability(cur,id,pct)
+     onAccelChange(cur,getFailureAccelScale(cur),'prob')
+     sync()
+     b.blur()
+    }
+    ctrl.appendChild(b)
+    return b
+   })
+   const repBtn=el(doc,'button','accelProbBtn accelRepBtn','Repair')
+   repBtn.type='button'
+   repBtn.dataset.accelRepair=id
+   repBtn.onclick=()=>{
+    const cur=trucks[clamp(getActiveIndex()||0,0,trucks.length-1)]
+    if(!cur||!isFailureActive(cur,id))return
+    repairFailure(cur,id)
+    onAccelChange(cur,getFailureAccelScale(cur),'repair')
+    sync()
+    onNotice((cur.v?'Volvo: ':'Vajra: ')+`${def.label} repaired & schedule reset`)
+    repBtn.blur()
+   }
+   ctrl.appendChild(repBtn)
+
+   row.appendChild(top)
+   row.appendChild(metrics)
+   row.appendChild(factorEl)
+   row.appendChild(ctrl)
+   listEl.appendChild(row)
+   rowRefs.set(id,{row,eligBadge,stateBadge,probEl,riskEl,rateEl,expEl,threshEl,hazEl,condEl,stressEl,wearEl,sevEl,factorEl,probBtns,repBtn,def})
+  }
+  builtForTruck=truckKey
+  buildCount++
+ }
+
+ function sync(){
+  const t=trucks[clamp(getActiveIndex()||0,0,trucks.length-1)]
+  if(!t)return
+  const truckKey=t.v?'volvo':'eicher'
+  if(builtForTruck!==truckKey)buildRows(t)
+
+  const scale=getFailureAccelScale(t)
+  const detScale=getDeteriorationTestScale(t)
+  const accelActive=isAcceleratedTestingActive(t)
+  const diagActive=isDiagnosticActive(t)
+  titleEl.textContent=`Dev · Failure Risk (${t.v?'Volvo':'Vajra'} · Exp ${scale}x${detScale>1?' · Det '+detScale+'x':''})`
+
+  for(const b of scaleBtns){
+   const s=Number(b.dataset.accelScale)
+   b.classList.toggle('active',s===scale)
+   b.disabled=diagActive
+  }
+  for(const b of detBtns){
+   const ds=Number(b.dataset.detScale)
+   b.classList.toggle('active',ds===detScale)
+   b.disabled=diagActive
+  }
+  for(const b of filterBtns){
+   b.classList.toggle('active',b.dataset.accelFilter===filterMode)
+  }
+  exitBtn.disabled=!accelActive
+  infoBanner.classList.toggle('is-active',accelActive)
+  infoBanner.textContent=diagActive
+   ?'Manual Diagnostic Mode is active — automatic scheduling is paused. Exit diagnostic mode first.'
+   :accelActive
+    ?`Dev test active (Exposure ${scale}x${detScale>1?`, Deterioration ${detScale}x`:''}) — saves protected. Click Exit & Restore when done.`
+    :'Developer risk & acceleration tool (1x default). Risk multiplier (1.0x–6.0x) scales hazard separately from configured probability %.'
+
+  const speed=Math.abs(t.speed||0)
+  for(const [id,ref] of rowRefs.entries()){
+   const info=getFailureScheduleTelemetry(t,id,{speed})
+   if(!info)continue
+   const visible=filterMode==='all'||(filterMode==='prob'&&info.probability>0)||(filterMode==='active'&&info.active)
+   ref.row.hidden=!visible
+   ref.row.classList.toggle('is-active',info.active)
+   ref.eligBadge.textContent=info.eligible?'ELIGIBLE':'INELIGIBLE'
+   ref.eligBadge.classList.toggle('is-elig',info.eligible)
+   ref.stateBadge.textContent=info.active?'ACTIVE':'INACTIVE'
+   ref.stateBadge.classList.toggle('is-active',info.active)
+
+   ref.probEl.textContent=`Prob: ${info.enabled?info.probability+'%':'OFF ('+info.probability+'%)'}`
+   ref.riskEl.textContent=`Risk: ${info.riskMultiplier.toFixed(2)}x`
+   ref.riskEl.classList.toggle('is-elevated',info.riskMultiplier>1.15)
+   ref.rateEl.textContent=`Eff λ: ${formatHazardRate(info.effectiveHazardRate)}`
+   ref.expEl.textContent=`Exp: ${formatDurationShort(info.exposure)}`
+   ref.threshEl.textContent=info.thresholdSec!=null?`Thresh: ${formatDurationShort(info.thresholdSec)}`:'Thresh: —'
+   ref.hazEl.textContent=info.hazardThreshold!=null?`Haz: ${info.hazard.toFixed(3)}/${info.hazardThreshold.toFixed(3)}`:`Haz: ${info.hazard.toFixed(3)}`
+   ref.condEl.textContent=`Cond: ${info.conditionPct}%`
+   ref.stressEl.textContent=`Stress: ${info.tempStressPct}%`
+   ref.wearEl.textContent=`Wear: ${info.permanentWearPct}%`
+   ref.sevEl.textContent=info.active?`Sev: ${round(info.severity*100)}%`:'Sev: —'
+   ref.factorEl.textContent=`Stress factor: ${(info.factors||['Baseline (1.0x)']).join(' / ')}`
+   ref.repBtn.disabled=!info.active
+   for(const b of ref.probBtns){
+    b.classList.toggle('active',info.enabled&&Number(b.dataset.setProb)===info.probability)
+    b.disabled=diagActive
+   }
+  }
+ }
+
+ function setOpen(open){
+  root.hidden=!open
+  if(open)sync()
+ }
+
+ return {
+  sync,
+  setOpen,
+  isOpen:()=>!root.hidden,
+  getBuildCount:()=>buildCount
  }
 }

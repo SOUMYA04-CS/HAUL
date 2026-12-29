@@ -4,6 +4,7 @@ import {exitLength,exitPose} from './garage.js'
 import {displayGear} from './drivetrain.js'
 import {fuelText,engineTemperature,formatWorldTime} from './telemetry.js'
 import {EICHER_COCKPIT_DZ} from './physics.js'
+import {getCrankElectricalState,getTabletBootState} from './electrical.js'
 export const COCKPIT_GPS_SPEC=Object.freeze({shellW:.244,shellH:.134,shellD:.026,screenW:.224,screenH:.116,posX:.078,posY:2.442,posZ:.942})
 const points=(d,fn)=>Array.from({length:Math.ceil(d/8)+1},(_,i)=>fn(i*d/Math.ceil(d/8)))
 const route=points(total,s=>pathAt(s)),link=points(exitLength,exitPose)
@@ -46,7 +47,7 @@ export function navigatorMap(button,canvas){
  atlas.colorSpace=T.SRGBColorSpace
  atlas.anisotropy=4
  const live=new T.MeshBasicMaterial({map:atlas,toneMapped:false})
- let overview=false,last=-Infinity,active=null,lastHb=false,lastHbWarn=false
+ let overview=false,last=-Infinity,active=null,lastHb=false,lastHbWarn=false,lastTabKey=''
  function mount(t,cab){
   const unit=group(cab)
   unit.name='Navigation tablet'
@@ -71,7 +72,7 @@ export function navigatorMap(button,canvas){
  }
  function tap(t,camera,pointer){
   const {screen,unit}=t.navigation
-  if(!unit.visible||!screen.visible)return false
+  if(!unit.visible||!screen.visible||!getTabletBootState(t).ready)return false
   const ray=new T.Raycaster()
   ray.setFromCamera(pointer,camera)
   if(!ray.intersectObject(screen).length)return false
@@ -108,15 +109,78 @@ export function navigatorMap(button,canvas){
    active.screen.visible=cockpit
    last=-Infinity
   }
+  const elec=getCrankElectricalState(t)
+  const boot=getTabletBootState(t)
+  const bootKey=boot.booting?('B'+Math.round(boot.progress*32)):'R'
+  const tabKey=cockpit?(elec.tabPowered?(bootKey+':'+(elec.cranking?'C'+elec.blinkPhase+':'+Math.round(elec.lowPowerMult*20):'ON:'+Math.round(elec.lowPowerMult*10))):'OFF'):'HUD'
+  if(tabKey!==lastTabKey){lastTabKey=tabKey;last=-Infinity}
   const hbOn=!!t.handbrake,hbWarn=hbOn&&(t.handbrakeWarn||0)>0
   if(hbOn!==lastHb||hbWarn!==lastHbWarn){lastHb=hbOn;lastHbWarn=hbWarn;last=-Infinity}
-  if(now-last<80)return
+  if(now-last<((elec.cranking||boot.booting)&&cockpit?22:80))return
   last=now
   const W=cockpit?520:200,H=cockpit?270:200
   const mapX=cockpit?12:0,mapY=cockpit?46:0,mapW=cockpit?284:200,mapH=cockpit?212:200
   const scale=overview?(cockpit?.195:.132):(cockpit?.96:.72)
   ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
   ctx.textBaseline='alphabetic'
+  // Keep dashboard tablet powered OFF until ignition/ACC starts; blink dark on cranking brownout dips
+  if(cockpit&&(!elec.tabPowered||(elec.cranking&&!elec.lowPowerOn))){
+   ctx.fillStyle=elec.tabPowered?'#080d12':'#05070a'
+   ctx.fillRect(0,0,W,H)
+   if(!elec.tabPowered&&ctx.createLinearGradient){
+    const g=ctx.createLinearGradient(0,0,W,H)
+    g.addColorStop(0,'rgba(255,255,255,0.035)')
+    g.addColorStop(.45,'rgba(255,255,255,0)')
+    g.addColorStop(1,'rgba(120,160,190,0.025)')
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H)
+   }
+   atlas.needsUpdate=true
+   return
+  }
+  // Infotainment boot / loading screen when truck first powers on (dims/blinks realistically during crank!)
+  if(cockpit&&boot.booting){
+   const p=boot.progress
+   if(ctx.createLinearGradient){
+    const bg=ctx.createLinearGradient(0,0,0,H)
+    bg.addColorStop(0,'#060e16');bg.addColorStop(1,'#0d1d2b')
+    ctx.fillStyle=bg
+   }else ctx.fillStyle='#08131d'
+   ctx.fillRect(0,0,W,H)
+   // Stylized HAUL orange 3-stripe emblem
+   ctx.fillStyle='#f25821'
+   for(let s=0;s<3;s++){
+    const sx=174+s*15
+    ctx.beginPath()
+    ctx.moveTo(sx,106);ctx.lineTo(sx+11,76);ctx.lineTo(sx+20,76);ctx.lineTo(sx+9,106);ctx.closePath();ctx.fill()
+   }
+   ctx.textAlign='left'
+   ctx.fillStyle='#f4faff';ctx.font='bold 34px Arial';ctx.fillText('HAUL',230,104)
+   ctx.textAlign='center'
+   ctx.fillStyle='#7fb2cf';ctx.font='bold 13px Arial'
+   ctx.fillText(t.v?'VOLVO FMX D11 · TELEMATICS':'VAJRA PRO 6480 XP · TELEMATICS',W*.5,132)
+   ctx.fillStyle='#d8ecf8';ctx.font='bold 14px Arial'
+   ctx.fillText('HAUL Navigation',W*.5,156)
+   // Progress bar track & glowing fill
+   const bx=116,by=176,bw=288,bh=12
+   ctx.fillStyle='#162b3b';ctx.fillRect(bx,by,bw,bh)
+   ctx.strokeStyle='#2c4e66';ctx.lineWidth=1.5;ctx.strokeRect(bx,by,bw,bh)
+   if(ctx.createLinearGradient){
+    const pg=ctx.createLinearGradient(bx,by,bx+bw,by)
+    pg.addColorStop(0,'#f25821');pg.addColorStop(1,'#fbbf24')
+    ctx.fillStyle=pg
+   }else ctx.fillStyle='#f25821'
+   ctx.fillRect(bx+1.5,by+1.5,Math.max(4,(bw-3)*p),bh-3)
+   const status=p<.35?'Initializing ECU & telemetry…':p<.72?'Calibrating instruments & GPS…':'Loading Burdwan navigation map…'
+   ctx.fillStyle='#9cc3da';ctx.font='bold 13px Arial'
+   ctx.fillText(status+'  '+Math.round(p*100)+'%',W*.5,216)
+   if(elec.lowPowerMult<.96){
+    const dimAlpha=Math.min(.78,(1-elec.lowPowerMult)*1.08)
+    ctx.fillStyle=`rgba(4,8,12,${dimAlpha.toFixed(2)})`
+    ctx.fillRect(0,0,W,H)
+   }
+   atlas.needsUpdate=true
+   return
+  }
   ctx.fillStyle='#09141c';ctx.fillRect(0,0,W,H)
   if(cockpit){
    ctx.fillStyle='#10222f';ctx.fillRect(0,0,W,40)
@@ -314,6 +378,11 @@ export function navigatorMap(button,canvas){
     ctx.fillStyle='#fde047';ctx.font='bold 13px Arial';ctx.fillText('DISABLE: PRESS Y',W*.5,by+58)
    }
    ctx.restore()
+  }
+  if(cockpit&&elec.lowPowerMult<.96){
+   const dimAlpha=Math.min(.78,(1-elec.lowPowerMult)*1.08)
+   ctx.fillStyle=`rgba(4,8,12,${dimAlpha.toFixed(2)})`
+   ctx.fillRect(0,0,W,H)
   }
   if(cockpit)atlas.needsUpdate=true
  }

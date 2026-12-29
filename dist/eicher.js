@@ -1,6 +1,7 @@
 // Eicher Pro 6048 XP. Original parametric model based on the two supplied
 // reference photos. Dimensions in metres, +Y up, -Z towards the road ahead.
 import {T,pi,both,mat,decal,group,mesh,box,cyl,tor,line,path,side,label,bake,canvas,black,rubber,iron,deep,chrome,steel,orange,white,diskLogo} from './parts.js'
+import {createTruckGlassMaterial} from './graphics.js'
 import {halos} from './lights.js'
 import {addMirror,auxiliaryMirrors} from './mirrors.js'
 
@@ -231,8 +232,7 @@ function stepsAndArches(p,t){
 // apertures go through the skin so the cockpit has real sightlines.
 function shell(p,t){
  const paint=t.paint
- const glass=t.glass=mat(0x12212b,.11,.31,{transparent:true,opacity:.79,side:T.DoubleSide,depthWrite:false})
- glass.userData.glass=true
+ const glass=t.glass=createTruckGlassMaterial(0x1a3040,.42,true)
  // Front cowl/nose and rear cab corners split around the real door openings (z=0.30..1.72).
  const dFront=sideU(.30,2.08),dRear=sideU(1.72,2.08)
  lower.sheet(p,paint,pair([[dFront,2.08],[dFront,1.356],[1.29,1.317],[.816,1.307]]),0,.069,.044,.006)

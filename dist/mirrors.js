@@ -122,20 +122,28 @@ export function createMirrorRenderer(renderer,scene,output){
  const buffer=renderer.gpu?output:document.createElement('canvas')
  const engine=renderer.gpu?renderer:stage(buffer,scene)
  const frustum=new T.Frustum(),projection=new T.Matrix4(),bounds=new T.Sphere()
+ const _targetWorld=new T.Vector3()
  function capture(m,world,point,mode){
-  const {tex,kind}=m,glass=tex.map.image,ctx=glass.getContext('2d')
-  const scale=Math.min(1,output.width/glass.width,output.height/glass.height)
-  const w=Math.max(1,Math.round(glass.width*scale)),h=Math.max(1,Math.round(glass.height*scale))
+  const {tex,kind}=m
   const rear=kind==='rear'||kind==='wide'||kind==='interior'
-  camera.aspect=w/h;camera.fov=m.fov;camera.updateProjectionMatrix()
+  const origImg=m._origMap?.image||tex.map?.image
+  const gw=origImg?.width||192,gh=origImg?.height||192
+  camera.aspect=gw/Math.max(1,gh);camera.fov=m.fov;camera.updateProjectionMatrix()
   camera.position.copy(m.eye).applyMatrix4(world)
   // Keep the nose at the top in downward views and the horizon level in rear views.
   camera.up.set(0,rear?1:0,rear?0:-1).transformDirection(world)
-  camera.lookAt(m.target.clone().applyMatrix4(world))
+  camera.lookAt(_targetWorld.copy(m.target).applyMatrix4(world))
   camera.updateMatrixWorld()
+  if(renderer.gpu&&typeof renderer.renderMirror==='function'){
+   renderer.renderMirror(m,scene,camera,point,mode)
+   return
+  }
+  const glass=origImg,ctx=glass.getContext('2d')
+  const scale=Math.min(1,output.width/glass.width,output.height/glass.height)
+  const w=Math.max(1,Math.round(glass.width*scale)),h=Math.max(1,Math.round(glass.height*scale))
   if(backdrop.width!==w||backdrop.height!==h){backdrop.width=w;backdrop.height=h}
   backdrop.dataset.city=mode==='town'?'1':''
-  ground(backdrop,camera)
+  ground(backdrop,camera,null,renderer.getLighting?.())
   if(renderer.gpu)engine.viewport(w,h)
   else if(buffer.width!==w||buffer.height!==h)engine.resize(w,h)
   engine.draw(scene,camera,point,true)
@@ -153,7 +161,9 @@ export function createMirrorRenderer(renderer,scene,output){
    bounds.center.copy(m.center).applyMatrix4(world);bounds.radius=m.radius
    const visible=frustum.intersectsSphere(bounds)
    if(!visible){m.tex.visible=false;return false}
-   return !m.tex.visible||now-m.fresh>=(renderer.gpu?85:165)
+   const policy=renderer.getMirrorPolicy?.()
+   const interval=renderer.gpu?(policy?.mirrorIntervalMs??85):165
+   return !m.tex.visible||now-m.fresh>=interval
   }).sort((a,b)=>a.fresh-b.fresh)
   if(!due.length)return
   const visible=cab.visible
@@ -161,13 +171,14 @@ export function createMirrorRenderer(renderer,scene,output){
   try{
    // Fill newly exposed glass immediately. Stagger subsequent refreshes.
    for(const [i,m] of due.entries()){
-    if(i>=(renderer.gpu?2:1)&&m.tex.visible)continue
+    const maxPer=renderer.gpu?(renderer.getMirrorPolicy?.()?.mirrorMaxPerFrame??2):1
+    if(i>=maxPer&&m.tex.visible)continue
     capture(m,world,point,mode)
     m.fresh=now;m.tex.visible=true
    }
   }finally{
    cab.visible=visible
-   if(renderer.gpu)renderer.viewport(output.width,output.height)
+   if(renderer.gpu&&typeof renderer.renderMirror!=='function')renderer.viewport(output.width,output.height)
   }
  }
 }

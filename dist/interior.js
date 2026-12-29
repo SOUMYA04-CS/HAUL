@@ -4,6 +4,7 @@ import {displayGear} from './drivetrain.js'
 import {buildLever} from './lever.js'
 import {buildEicherInterior,buildEicherSeat,buildWaterBottle} from './eicherInterior.js'
 import {EICHER_COCKPIT_DZ} from './physics.js'
+import {getCrankElectricalState,getGaugeCalibrationState} from './electrical.js'
 import {T,pi,tau,both,V,mat,group,mesh,box,cyl,tor,line,path,panel,side,label,decal,bake,canvas,black,rubber,iron,plastic,deep,rim,chrome,steel,orange,white,lens,red,diskLogo} from './parts.js'
 const cloth=mat(0x343338,.96,0),vinyl=mat(0x27292b,.81,.02),pearl=mat(0xb6b1a9,.86,.01),blue=mat(0x567689,.72,0),leather=mat(0x181b1f,.71,.01)
 function pressureDisplay(t){
@@ -55,12 +56,18 @@ export function handleEicherLcdButton(t,btn){
 }
 export function computeEicherClusterState(t,speedOverride,rpmOverride,gearOverride){
  const powered=!t.batDead&&(t.ignition!=='off'||!!t.acc)
- const bulbCheck=t.ignition==='starting'
+ const cal=getGaugeCalibrationState(t)
+ const sweep=(live)=>cal.active?(live*(1-cal.blend)+cal.frac*cal.blend):live
+ const bulbCheck=t.ignition==='starting'||cal.active
  const spd=powered?Math.max(0,Math.min(120,speedOverride??Math.abs(t.speed||0)*3.6)):0
  const rpm=powered?Math.max(0,Math.min(3000,rpmOverride??(t.rpm||0))):0
- const fuelFrac=powered?Math.max(0,Math.min(1,(t.fuel||0)/Math.max(1,t.fuelCap||350))):0
+ const liveFuel=powered?Math.max(0,Math.min(1,(t.fuel||0)/Math.max(1,t.fuelCap||350))):0
  const coolantC=typeof t.temp==='number'&&Number.isFinite(t.temp)?t.temp:32
- const coolantFrac=powered?Math.max(0,Math.min(1,(coolantC-40)/80)):0
+ const liveCoolant=powered?Math.max(0,Math.min(1,(coolantC-40)/80)):0
+ const speedFrac=powered?sweep(spd/120):0
+ const rpmFrac=powered?sweep(rpm/3000):0
+ const fuelFrac=powered?sweep(liveFuel):0
+ const coolantFrac=powered?sweep(liveCoolant):0
  const airP=Math.max(0,Math.min(12,t.airPrimary??t.air??0))
  const airS=Math.max(0,Math.min(12,t.airSecondary??t.air??0))
  const altFail=isFailureActive(t,'alternatorFailure')
@@ -84,9 +91,9 @@ export function computeEicherClusterState(t,speedOverride,rpmOverride,gearOverri
  }
  const rpmZone=rpm>=2400?'red':rpm>=2100?'yellow':rpm>=1100&&rpm<=1800?'green':'normal'
  return {
-  powered,bulbCheck,beam,
-  speedKmh:spd,speedFrac:spd/120,
-  rpm,rpmFrac:rpm/3000,rpmZone,
+  powered,bulbCheck,beam,calibrating:cal.active,
+  speedKmh:spd,speedFrac,
+  rpm,rpmFrac,rpmZone,
   fuelLiters:t.fuel||0,fuelCap:t.fuelCap||350,fuelFrac,
   coolantC,coolantFrac,
   airPrimary:airP,airSecondary:airS,
@@ -123,19 +130,28 @@ function display(t){
  let old=''
  t.instrument=(speed,rpm,gear,brake)=>{
   t.pressureUpdate?.();t.statusUpdate?.()
+  const elec=getCrankElectricalState(t)
+  if(t.tyreScreen?.material?.color){
+   const tScale=!elec.tabPowered?.04:(elec.cranking?(elec.lowPowerOn?elec.lowPowerMult:.08):elec.lowPowerMult)
+   t.tyreScreen.material.color.setScalar(tScale)
+  }
   const fuel=fuelText(t),temp=temperature(t)
-  const powered=!t.batDead&&(v||t.ignition!=='off'||!!t.acc)
+  const powered=elec.tabPowered
   const bulbCheck=!v&&t.ignition==='starting'
   const altFail=isFailureActive(t,'alternatorFailure')
   const beam=t.beamMode||(t.headlights?1:0)
   const exactSpeed=Math.abs(t.speed||0)*3.6
-  const key=[v?speed:Math.round(exactSpeed*4),Math.round(rpm/(v?25:6)),gear,brake>.1,t.flags,beam,fuel,temp,Math.round(t.temp||32),t.ignition,!!t.acc,!!t.handbrake,!!t.springBrake,!!t.exhaustBrake,!!t.diffLock,!!t.lowAirWarning,!!t.batDead,!!t.batLow,!!t.altFault,altFail,!!t.starterOverheated,!!t.coolantLow,!!t.oilLow,!!t.oilLevelLow,!!t.criticalOverheat,Math.round((t.battery??25.2)*2),(t.lugging||0)>.3,(t.brakeTemp||32)>255,(t.clutchTemp||32)>220,t.wiperMode||0,t.washer>0,(t.lift||0)>.5,Math.floor((t.trip||0)/100),Math.round((t.airPrimary??t.air??8.2)*10),Math.round((t.airSecondary??t.air??8.2)*10),Math.round((t.boost||0)*10),t.lcdPage||0,Math.round(t.oilBar??0),getActiveFailures(t).length].join()
+  const cal=getGaugeCalibrationState(t)
+  const calSig=cal.active?('K'+Math.round(cal.frac*60)+':'+Math.round(cal.blend*20)):''
+  const crankSig=elec.cranking?('C'+elec.blinkPhase+':'+Math.round(elec.lowPowerMult*20)):('N'+Math.round(elec.lowPowerMult*10))
+  const key=[v?speed:Math.round(exactSpeed*4),Math.round(rpm/(v?25:6)),gear,brake>.1,t.flags,beam,fuel,temp,Math.round(t.temp||32),t.ignition,!!t.acc,crankSig,calSig,!!t.handbrake,!!t.springBrake,!!t.exhaustBrake,!!t.diffLock,!!t.lowAirWarning,!!t.batDead,!!t.batLow,!!t.altFault,altFail,!!t.starterOverheated,!!t.coolantLow,!!t.oilLow,!!t.oilLevelLow,!!t.criticalOverheat,Math.round((t.battery??25.2)*2),(t.lugging||0)>.3,(t.brakeTemp||32)>255,(t.clutchTemp||32)>220,t.wiperMode||0,t.washer>0,(t.lift||0)>.5,Math.floor((t.trip||0)/100),Math.round((t.airPrimary??t.air??8.2)*10),Math.round((t.airSecondary??t.air??8.2)*10),Math.round((t.boost||0)*10),t.lcdPage||0,Math.round(t.oilBar??0),getActiveFailures(t).length].join()
   if(old===key)return
   old=key
   if(!v){
    // Authentic Eicher BS4/Pro analogue + amber-LCD instrument cluster
    const st=computeEicherClusterState(t,exactSpeed,rpm,gear)
-   const bus=t.batDead?0:(t.busPower??1)
+   const bus=elec.highPowerMult
+   const lowOn=st.powered&&(!elec.cranking||elec.lowPowerOn)
    c.fillStyle='#13161a';c.fillRect(0,0,1024,350)
    const drawMainDial=(cx,cy,r,frac,majorMax,majorStep,minorPerMajor,subLabel,zones)=>{
     c.save()
@@ -233,19 +249,19 @@ function display(t){
     c.fillStyle=t.flags&(s<0?1:2)?'#4ade80':'#262e34'
     c.fill(new Path2D('M-18 -6 L0 -6 L0 -13 L18 0 L0 13 L0 6 L-18 6 Z'));c.restore()
    }
-   text('(P)',512,28,24,st.warnings.park?'#ff3b30':'#2a2f35')
+   text('(P)',512,28,24,(lowOn&&st.warnings.park)?'#ff3b30':'#2a2f35')
    const lampRow=[
     [392,'OIL',st.warnings.oil,'#ff3b30'],[436,'ENG',st.warnings.engine,'#f59e0b'],
     [474,'AIR',st.warnings.air,'#ff3b30'],[550,'BRK',st.warnings.brakeHot,'#f59e0b'],
     [590,'EXH',st.warnings.exhaust,'#facc15'],[632,'DIFF',st.warnings.diff,'#facc15']
    ]
-   for(const [lx,lbl,on,col] of lampRow)text(lbl,lx,50,12,on?col:'#252b31')
+   for(const [lx,lbl,on,col] of lampRow)text(lbl,lx,50,12,(lowOn&&on)?col:'#252b31')
    // Central Amber Backlit Monochrome LCD (352, 66, 320x186)
    const lx=352,ly=66,lw=320,lh=186
    c.fillStyle='#0a0c0e';c.fillRect(lx-4,ly-4,lw+8,lh+8)
-   if(st.powered){
+   if(lowOn){
     const g=c.createLinearGradient(lx,ly,lx,ly+lh)
-    const bScale=.55+.45*bus
+    const bScale=elec.cranking?(.16+.84*elec.lowPowerMult):(.32+.68*elec.lowPowerMult)
     g.addColorStop(0,`rgb(${Math.round(244*bScale)},${Math.round(156*bScale)},${Math.round(36*bScale)})`)
     g.addColorStop(1,`rgb(${Math.round(216*bScale)},${Math.round(126*bScale)},${Math.round(22*bScale)})`)
     c.fillStyle=g;c.fillRect(lx,ly,lw,lh)
@@ -289,7 +305,7 @@ function display(t){
      if(st.warnings.liftAxle)activeW.push('AXLE UP')
      if(st.warnings.fuelLow)activeW.push('LOW FUEL')
      c.fillStyle=muted;c.fillRect(lx+8,ly+134,lw-16,1.2)
-     ltxt(activeW.length?'WARN: '+activeW.slice(0,3).join(' · '):'STATUS: SYSTEMS OK',lx+12,ly+148,13,'left',ink)
+     ltxt(st.calibrating?'CALIBRATING GAUGES…':(activeW.length?'WARN: '+activeW.slice(0,3).join(' · '):'STATUS: SYSTEMS OK'),lx+12,ly+148,13,'left',ink)
      ltxt('ODO '+String(st.odoKm).padStart(6,'0')+' km',lx+12,ly+170,15,'left',ink)
      ltxt('TRIP '+st.tripKm+' km',lx+lw-12,ly+170,15,'right',ink)
     }else if(st.lcdPage===1){
@@ -311,6 +327,9 @@ function display(t){
      ltxt('PRESS [ENT] TO RESET TRIP',lx+14,ly+126,14,'left',muted)
      ltxt('PRESS [ESC] FOR MAIN PAGE',lx+14,ly+154,14,'left',muted)
     }
+   }else if(st.powered&&elec.cranking){
+    // Brief cranking brownout blink on the amber LCD
+    c.fillStyle='#2a1d0c';c.fillRect(lx,ly,lw,lh)
    }else{
     c.fillStyle='#1f1a13';c.fillRect(lx,ly,lw,lh)
     text('OFF',lx+lw/2,ly+lh/2,28,'#4a4134')
@@ -324,15 +343,21 @@ function display(t){
     c.fillStyle='#2a3036';c.beginPath();c.arc(bx,by+12,12,0,tau);c.fill()
     c.strokeStyle='#4c5660';c.lineWidth=2;c.stroke()
    }
+   if(st.powered&&(elec.cranking||elec.lowPowerMult<.96)){
+    const dimA=Math.min(.72,(1-elec.lowPowerMult)*(elec.cranking?.68:.52))
+    c.fillStyle=`rgba(6,8,10,${dimA.toFixed(2)})`
+    c.fillRect(0,0,1024,350)
+   }
    m.map.needsUpdate=true
    return
   }
   c.fillStyle='#041420';c.fillRect(0,0,1024,350)
   if(v){
    text('VOLVO',155,38,33,accent);text('FMX   /   D11',870,38,30,accent)
-   text(Math.round(rpm),157,132,58);text('r/min',157,181,29,accent)
+   const vRpmDisp=cal.active?(rpm*(1-cal.blend)+cal.frac*2520*cal.blend):rpm
+   text(Math.round(vRpmDisp),157,132,58);text('r/min',157,181,29,accent)
    for(let i=0;i<28;i++){
-    c.fillStyle=i>=24?'#e85640':i<rpm/90?accent:'#355263'
+    c.fillStyle=i>=24?'#e85640':i<vRpmDisp/90?accent:'#355263'
     c.fillRect(48+i*8,247,6,i%4?-20:-32)
    }
    text('MANUAL',868,179,27,accent)
@@ -347,7 +372,8 @@ function display(t){
    if(t.ignition!=='stalled')text('km/h',581,90,23,accent)
    text(gear,v?866:667,v?115:76,v?70:42,'#84edc8')
    const fuelCol=t.fuel<10?'#ff7355':accent
-   const fuelFrac=Math.max(0,Math.min(1,t.fuel/(t.fuelCap||1)))
+   const liveFuelV=Math.max(0,Math.min(1,t.fuel/(t.fuelCap||1)))
+   const fuelFrac=cal.active?(liveFuelV*(1-cal.blend)+cal.frac*cal.blend):liveFuelV
    // Analog semi-circular fuel dial gauge (replacing flat fuel bar)
    const gx=438,gy=162,gr=36
    c.save()
@@ -426,6 +452,11 @@ function display(t){
   }
   if(brake>.1&&powered)text('(!)',v?675:596,v?86:59,28,'#ff7355')
   if(!t.fuel&&powered)text('EMPTY',512,315,38,'#ff7355')
+  if(powered&&(elec.cranking||elec.lowPowerMult<.96)){
+   const dimA=elec.cranking?(elec.lowPowerOn?Math.min(.82,(1-elec.lowPowerMult)*1.02):.92):Math.min(.70,(1-elec.lowPowerMult)*.85)
+   c.fillStyle=`rgba(3,8,14,${dimA.toFixed(2)})`
+   c.fillRect(0,0,1024,350)
+  }
   m.map.needsUpdate=true
  }
  t.instrument(0,t.rpm,displayGear(t),0);return m
@@ -688,14 +719,25 @@ if(v){
  m.transparent=false;m.depthWrite=true;m.toneMapped=false
  let previous
  t.statusUpdate=()=>{
-  const key=[temperature(t),fuelText(t),t.air.toFixed(1)].join()
+  const elec=getCrankElectricalState(t)
+  const pSig=elec.tabPowered?(elec.cranking?'C'+elec.blinkPhase+':'+Math.round(elec.lowPowerMult*20):'ON:'+Math.round(elec.lowPowerMult*10)):'OFF'
+  const key=[temperature(t),fuelText(t),t.air.toFixed(1),pSig].join()
   if(key===previous)return
   previous=key
+  if(!elec.tabPowered||(elec.cranking&&!elec.lowPowerOn)){
+   c.fillStyle='#060a0e';c.fillRect(0,0,640,220)
+   m.map.needsUpdate=true
+   return
+  }
   c.fillStyle='#081b28';c.fillRect(0,0,640,220)
   c.font='bold 32px Arial';c.textBaseline='middle'
   for(const [i,[label,value]] of [['Diesel',fuelText(t)+' / '+t.fuelCap+' L'],['Coolant',temperature(t)],['Brake air',t.air.toFixed(1)+' bar']].entries()){
    c.textAlign='left';c.fillStyle='#87d5fb';c.fillText(label,25,42+i*68)
    c.textAlign='right';c.fillStyle='#fff';c.fillText(value,615,42+i*68)
+  }
+  if(elec.lowPowerMult<.96){
+   const dimA=Math.min(.78,(1-elec.lowPowerMult)*1.05)
+   c.fillStyle=`rgba(4,8,12,${dimA.toFixed(2)})`;c.fillRect(0,0,640,220)
   }
   m.map.needsUpdate=true
  }
@@ -704,7 +746,8 @@ if(v){
 }
 else{
  box(center,deep,0,.113,.098,.243,.068,.016,.007)
- label(center,'FM 1    98.3    MHz',0,.119,.112,.202,.037,0,'#f7ac54')
+ const radioMount=group(cab,-.033,2.184,.81+dz);radioMount.rotation.y=.245
+ t.radioDisplay=label(radioMount,'FM 1    98.3    MHz',0,.119,.112,.202,.037,0,'#f7ac54')
  for(let s of both){
   cyl(center,steel,s*.156,.1,.109,.029,.024,'z')
   cyl(center,black,s*.156,.1,.124,.024,.012,'z')

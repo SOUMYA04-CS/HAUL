@@ -26,10 +26,20 @@ export function sheet(g,m,W,H,vertex){
  let o=mesh(g,geo,m);o.receiveShadow=true;o.userData.floor=true
  return o
 }
+const roadMaterials=[]
+export function setRoadWetness(wet=0){
+ const w=Math.max(0,Math.min(1,wet||0))
+ for(const m of roadMaterials){
+  m.roughness=.86-w*.62
+  m.metalness=.04+w*.14
+  m.envMapIntensity=.52+w*.88
+ }
+}
 export function paving(w,h,paint){
  let base=surface(w,h,paint)
- let m=mat(0xefefef,1,0,{map:base.map})
+ let m=mat(0xefefef,.86,.04,{map:base.map,envMapIntensity:.52})
  m.userData.street=true
+ roadMaterials.push(m)
  return m
 }
 export function roughRoad(scene){

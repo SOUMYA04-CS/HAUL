@@ -3,7 +3,7 @@ import {powertrain,gearFor,gears,initDrivetrain} from './drivetrain.js'
 import {updatePneumaticBrakes,resetBrakes} from './brakes.js'
 import {grip,settleGrip} from './grip.js'
 import {suspend} from './course.js'
-import {crankRate} from './electrical.js'
+import {crankRate,advanceStartupAnimations} from './electrical.js'
 import {getSpec,computeLiftAxleState} from './specs.js'
 import {extractVehicleCondition,applyVehicleCondition} from './storage.js'
 import {captureDiagnosticSnapshot,hasDiagnosticFailure,isFailureActive,getFailureSeverity,getSuspensionFailureSeverity} from './failures.js'
@@ -64,7 +64,7 @@ const payload=setup.payload??(v?10000:0),mass=tare(v)+payload
 const lift=setup.lift??0,liftGoal=setup.liftGoal??0,liftAir=setup.liftAir??(v?0:8.5)
 const st=computeLiftAxleState({v,mass,payload,load:v?.43:.39,lift,liftAir})
 const seatDef=defaultSeatingFor(v)
-return {ignition:'running',acc:false,crank:0,ignitionSequence:0,startupElapsed:0,startupFlareAge:null,handbrake:false,handbrakeWarn:0,wiperMode:0,washer:0,fanSpeed:0,domeLight:false,auxLight:false,sunVisorGoal:0,sunVisorAnim:0,curtainsGoal:0,curtainsAnim:0,rearWinGoal:0,rearWinAnim:0,seatY:setup.seatY??seatDef.seatY,seatZ:setup.seatZ??seatDef.seatZ,colTilt:setup.colTilt??seatDef.colTilt,colReach:setup.colReach??seatDef.colReach,mirrorAdj:{lr:[0,0],lw:[0,0],rr:[0,0],rw:[0,0]},
+return {ignition:'running',acc:false,crank:0,gaugeCalib:-1,tabBoot:-1,ignitionSequence:0,startupElapsed:0,startupFlareAge:null,handbrake:false,handbrakeWarn:0,wiperMode:0,washer:0,fanSpeed:0,domeLight:false,auxLight:false,sunVisorGoal:0,sunVisorAnim:0,curtainsGoal:0,curtainsAnim:0,rearWinGoal:0,rearWinAnim:0,seatY:setup.seatY??seatDef.seatY,seatZ:setup.seatZ??seatDef.seatZ,colTilt:setup.colTilt??seatDef.colTilt,colReach:setup.colReach??seatDef.colReach,mirrorAdj:{lr:[0,0],lw:[0,0],rr:[0,0],rw:[0,0]},
 cabTilt:0,cabTiltGoal:0,doorL:0,doorGoalL:0,doorR:0,doorGoalR:0,winL:0,winGoalL:0,winR:0,winGoalR:0,cargoSideL:0,cargoSideGoalL:0,cargoSideR:0,cargoSideGoalR:0,cargoRear:0,cargoRearGoal:0,dirt:0,
 ...initDrivetrain(v),flex:0,flexVel:0,chassisTwist:0,vibY:0,vibR:0,vibP:0,vibPhase:0,groundedFlatCount:0,raisedFlatCount:0,flatBias:0,flatSteerBias:0,susp:null,staticSag:0,staticFrontSag:0,staticRearSag:0,staticPitch:0,tyreRoll:0,rollRisk:0,rollTimer:0,rolled:false,rolledSide:1,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,gear:1,dir:1,brake:0,applied:0,pedal:0,
 lift,liftGoal,liftRequested:setup.liftRequested??liftGoal,liftAir,liftAirLow:!v&&liftAir<2.5,liftDropActive:!v&&liftAir<3.4,liftPassiveLowering:false,liftAutoRaiseBlocked:!!setup.liftAutoRaiseBlocked,
@@ -155,6 +155,8 @@ if(isFailureActive(t,'engineBreakdown')&&(t.ignition==='running'||t.ignition==='
  if(t.ride)t.ride.auto=0
 }
 
+// Advance startup gauge needle calibration sweep & dashboard tablet boot progress.
+advanceStartupAnimations(t,dt)
 // The ignition acknowledgement is timed from the actual accepted start.
 if(t.ignition!=='running'&&t.ignition!=='starting')t.startupFlareAge=null
 // Engine cranking works both at rest and while coasting after a stall

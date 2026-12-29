@@ -1,5 +1,6 @@
 import {T,pi,tau,both,mat,group,mesh,box,cyl,tor,line,path,panel,side,label,decal,bake,canvas,black,rubber,iron,plastic,deep,chrome,steel,white,red,diskLogo} from './parts.js'
 import {EICHER_COCKPIT_DZ} from './physics.js'
+import {getCrankElectricalState} from './electrical.js'
 import {addInteriorMirror} from './mirrors.js'
 
 const vinyl=mat(0x27292b,.81,.02),cabBlue=mat(0x527387,.64,.05),cabBlueDark=mat(0x3f5b6d,.68,.04),leather=mat(0x181b1f,.71,.01)
@@ -601,14 +602,25 @@ export function updateEicherInterior(t,dt,now){
  if(t.wiperStalk)t.wiperStalk.rotation.z=(t.wiperMode||0)*.09
  if(t.signalStalk)t.signalStalk.rotation.z=(t.signal===2?0:(t.signal||0))*.14
 
- // Dashboard switches & indicator lights
- const powered=!t.batDead&&(t.ignition==='running'||t.ignition==='stalled'||t.acc)
- const bus=t.batDead?0:(t.busPower??1)
+ // Dashboard switches, FM radio, cabin fan & interior lighting with cranking sag/blink
+ const elec=getCrankElectricalState(t)
+ const powered=elec.tabPowered
+ const highBus=elec.highPowerMult
+ const lowBus=elec.cranking?(elec.lowPowerOn?elec.lowPowerMult:0):highBus
+ if(t.radioDisplay){
+  const radioLit=powered&&(!elec.cranking||elec.lowPowerOn)
+  t.radioDisplay.visible=radioLit
+  if(t.radioDisplay.material){
+   t.radioDisplay.material.opacity=radioLit?Math.max(.24,elec.lowPowerMult):0
+   if(t.radioDisplay.material.color)t.radioDisplay.material.color.setScalar(radioLit?elec.lowPowerMult:0)
+  }
+ }
  if(t.dashSwitches){
   const setLit=(key,on,intensity=1.2)=>{
    const sw=t.dashSwitches[key];if(!sw)return
-   sw.mat.emissive.setHex(on?sw.lit:0)
-   sw.mat.emissiveIntensity=on?intensity*bus:0
+   const lit=on&&(!elec.cranking||elec.lowPowerOn)
+   sw.mat.emissive.setHex(lit?sw.lit:0)
+   sw.mat.emissiveIntensity=lit?intensity*lowBus:0
   }
   setLit('fan',powered&&(t.fanSpeed||0)>0)
   setLit('exh',powered&&!!t.exhaustBrake)
@@ -621,18 +633,19 @@ export function updateEicherInterior(t,dt,now){
  if(t.fanDial)t.fanDial.rotation.z=-(t.fanSpeed||0)*.48
  if(t.headlightKnob)t.headlightKnob.rotation.z=t.headlights?-.55:0
 
- // Cabin fan blades
+ // Cabin fan blades (high-power motor: slows/dims smoothly during starter cranking)
  if(t.cabinFanBlades){
-  const speed=powered?[0,12,22,34][t.fanSpeed||0]*bus:0
+  const speed=powered?[0,12,22,34][t.fanSpeed||0]*highBus:0
   t.cabinFanBlades.rotation.z+=speed*dt
  }
 
- // Interior dome light & overhead auxiliary LED accent light
+ // Interior dome light (high-power lamp -> DIMS during cranking) & aux LED (low-power -> BLINKS during cranking)
  const domeOn=!!t.domeLight&&!t.batDead&&(powered||t.ignition==='off')
- if(t.domeLensMat)t.domeLensMat.emissiveIntensity=domeOn?1.6*bus:0
- if(t.domePointLight)t.domePointLight.intensity=domeOn?1.45*bus:0
+ if(t.domeLensMat)t.domeLensMat.emissiveIntensity=domeOn?1.6*highBus:0
+ if(t.domePointLight)t.domePointLight.intensity=domeOn?1.45*highBus:0
  const auxOn=!!t.auxLight&&!t.batDead&&(powered||t.ignition==='off')
- if(t.auxPointLight)t.auxPointLight.intensity=auxOn?.85*bus:0
+ const auxLit=auxOn&&(!elec.cranking||elec.lowPowerOn)
+ if(t.auxPointLight)t.auxPointLight.intensity=auxLit?.85*lowBus:0
 
  // Animated driver-side sun visor (smooth hinge from -1.46 rad stowed UP to -0.22 rad deployed DOWN)
  const vGoal=t.sunVisorGoal?1:0
@@ -675,8 +688,9 @@ export function updateEicherInterior(t,dt,now){
   for(const [k,sw] of Object.entries(t.overheadSwitches)){
    const on=!!states[k]
    sw.pivot.rotation.x=on?.28:-.28
-   sw.mat.emissive.setHex(on?sw.lit:0)
-   sw.mat.emissiveIntensity=on?(k==='hazard'?1.6:1.25)*bus:0
+   const lit=on&&(!elec.cranking||elec.lowPowerOn)
+   sw.mat.emissive.setHex(lit?sw.lit:0)
+   sw.mat.emissiveIntensity=lit?(k==='hazard'?1.6:1.25)*lowBus:0
   }
  }
 

@@ -447,7 +447,7 @@ export function buildChassisWiring(t,p){
 export {buildDustAndDirt,applyTyreDirt}
 
 // Shared animation update called from simulate() / pose()
-const _tmpA=new T.Vector3(),_tmpB=new T.Vector3(),_up=new T.Vector3(0,1,0)
+const _tmpA=new T.Vector3(),_tmpB=new T.Vector3(),_up=new T.Vector3(0,1,0),_tmpQ=new T.Quaternion()
 export function updateEicherExterior(t,dt,mode='town'){
  if(t.v)return
 
@@ -490,14 +490,14 @@ export function updateEicherExterior(t,dt,mode='town'){
    // Shock absorber telescoping between sTop (body) and sBot (live axle height)
    sl.sTop.worldToLocal(sl.sBot.getWorldPosition(_tmpB))
    const len=max(.12,_tmpB.length())
-   const dir=_tmpB.clone().normalize()
-   const q=new T.Quaternion().setFromUnitVectors(_up,dir)
-   sl.barrel.quaternion.copy(q)
+   _tmpB.normalize()
+   _tmpQ.setFromUnitVectors(_up,_tmpB)
+   sl.barrel.quaternion.copy(_tmpQ)
    sl.barrel.scale.y=len*.56
-   sl.barrel.position.copy(dir).multiplyScalar(len*.28)
-   sl.piston.quaternion.copy(q)
+   sl.barrel.position.copy(_tmpB).multiplyScalar(len*.28)
+   sl.piston.quaternion.copy(_tmpQ)
    sl.piston.scale.y=len*.58
-   sl.piston.position.copy(dir).multiplyScalar(len*.71)
+   sl.piston.position.copy(_tmpB).multiplyScalar(len*.71)
   }
  }
 

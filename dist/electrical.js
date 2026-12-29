@@ -318,3 +318,102 @@ export function updateElectrical(t,dt){
  t.batLow=t.batDead||busVolt<23.2||nextSoc<25
  t.busPower=t.batDead?0:clamp((busVolt-18.5)/(23.8-18.5),.22,1)
 }
+
+// Realistic starter-cranking voltage behavior for vehicle electronics:
+// - Dashboard tablet & ignition-switched low-power electronics stay OFF until ignition/ACC starts.
+// - High-power loads & lights (headlights, beams, fog/tail/brake, cabin dome, fan) DIM with
+//   diesel compression-stroke ripple while cranking.
+// - Low-power digital electronics (tablet, amber LCD, FM radio, switch LEDs, aux LED, monitors)
+//   BLINK briefly through starter solenoid / voltage-dip pulses while cranking, then stabilize.
+export function getCrankElectricalState(t){
+ if(!t||t.batDead){
+  return {cranking:false,tabPowered:false,highPowerMult:0,lowPowerOn:false,lowPowerMult:0,blinkPhase:0}
+ }
+ const bus=clamp(t.busPower??1,0,1)
+ const tabPowered=t.ignition!=='off'||!!t.acc
+ if(t.ignition!=='starting'){
+  return {cranking:false,tabPowered,highPowerMult:bus,lowPowerOn:tabPowered,lowPowerMult:tabPowered?bus:0,blinkPhase:0}
+ }
+ const p=clamp(t.crank??0,0,1)
+ // 6-cylinder diesel compression-stroke ripple across the cranking cycle
+ const stroke=.5+.5*Math.sin(p*Math.PI*7.5)
+ const highPowerMult=clamp(bus*(.34+.26*p+.10*stroke),.20,.72)
+ // Low-power digital electronics BOTH dim noticeably with starter compression-stroke sag
+ // AND blink through 3 brief automotive brownout dips before stabilizing once the engine fires.
+ let lowPowerOn=true,lowScale=.42+.06*stroke,blinkPhase=1
+ if(p>=.14&&p<.32){lowPowerOn=false;lowScale=.06;blinkPhase=2}
+ else if(p>=.32&&p<.48){lowPowerOn=true;lowScale=.34+.08*stroke;blinkPhase=3}
+ else if(p>=.48&&p<.64){lowPowerOn=false;lowScale=.07;blinkPhase=4}
+ else if(p>=.64&&p<.76){lowPowerOn=true;lowScale=.40+.08*stroke;blinkPhase=5}
+ else if(p>=.76&&p<.86){lowPowerOn=false;lowScale=.09;blinkPhase=6}
+ else if(p>=.86){lowPowerOn=true;lowScale=.50+.08*stroke;blinkPhase=7}
+ return {cranking:true,tabPowered,highPowerMult,lowPowerOn,lowPowerMult:clamp(bus*lowScale,0,.62),blinkPhase}
+}
+
+export const GAUGE_CALIB_DURATION=1.30
+export const TAB_BOOT_DURATION=1.40
+
+// Trigger instrument-cluster needle self-test sweep & dashboard tablet boot loading screen
+// when transitioning from unstarted OFF into ignition/ACC.
+export function triggerStartupAnimations(t,opts={}){
+ if(!t)return
+ if(opts.sweep!==false)t.gaugeCalib=0
+ if(opts.boot!==false&&(opts.forceBoot||!(t.tabBoot>=TAB_BOOT_DURATION)))t.tabBoot=0
+}
+
+export function clearStartupAnimations(t){
+ if(!t)return
+ t.gaugeCalib=-1
+ t.tabBoot=-1
+}
+
+export function advanceStartupAnimations(t,dt){
+ if(!t||!(dt>=0))return
+ const powered=!t.batDead&&(t.ignition!=='off'||!!t.acc)
+ if(!powered){
+  t.gaugeCalib=-1
+  t.tabBoot=-1
+  return
+ }
+ if(typeof t.gaugeCalib==='number'&&t.gaugeCalib>=0){
+  t.gaugeCalib+=dt
+  if(t.gaugeCalib>=GAUGE_CALIB_DURATION)t.gaugeCalib=-1
+ }
+ if(typeof t.tabBoot==='number'&&t.tabBoot>=0&&t.tabBoot<TAB_BOOT_DURATION){
+  t.tabBoot=min(TAB_BOOT_DURATION,t.tabBoot+dt)
+ }
+}
+
+// Smooth startup needle calibration envelope:
+//   0.00..0.38 -> swing smoothly 0 -> 1.0 (MAX)
+//   0.38..0.51 -> brief hold at 1.0 (MAX)
+//   0.51..0.88 -> swing smoothly 1.0 -> 0.0 (LOW)
+//   0.88..1.00 -> settle smoothly from 0.0 into live sensor readings
+export function getGaugeCalibrationState(t){
+ const powered=!!(t&&!t.batDead&&(t.ignition!=='off'||t.acc))
+ if(!powered||!(typeof t.gaugeCalib==='number'&&t.gaugeCalib>=0&&t.gaugeCalib<GAUGE_CALIB_DURATION)){
+  return {active:false,frac:0,blend:0,phase:'idle'}
+ }
+ const u=clamp(t.gaugeCalib/GAUGE_CALIB_DURATION,0,1)
+ const ease=s=>s*s*(3-2*s)
+ if(u<.38){
+  return {active:true,frac:ease(u/.38),blend:1,phase:'up'}
+ }
+ if(u<.51){
+  return {active:true,frac:1,blend:1,phase:'peak'}
+ }
+ if(u<.88){
+  return {active:true,frac:1-ease((u-.51)/.37),blend:1,phase:'down'}
+ }
+ return {active:true,frac:0,blend:1-ease((u-.88)/.12),phase:'settle'}
+}
+
+// Dashboard tablet boot/loading screen state (OFF before ignition, loading 0..100% on start, then live map).
+export function getTabletBootState(t){
+ const powered=!!(t&&!t.batDead&&(t.ignition!=='off'||t.acc))
+ if(!powered)return {powered:false,booting:false,ready:false,progress:0}
+ if(typeof t.tabBoot==='number'&&t.tabBoot>=0&&t.tabBoot<TAB_BOOT_DURATION){
+  return {powered:true,booting:true,ready:false,progress:clamp(t.tabBoot/TAB_BOOT_DURATION,0,1)}
+ }
+ return {powered:true,booting:false,ready:true,progress:1}
+}

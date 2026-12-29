@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>HAUL — Burdwan Drive</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 32'%3E%3Cpath fill='%23f25821' d='M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z'/%3E%3C/svg%3E"><link rel="stylesheet" href="pad.css?v=43"><link rel="preload" href="./fmx-full.glb.gz?v=3" as="fetch" crossorigin></head>
+<title>HAUL — Burdwan Drive</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 32'%3E%3Cpath fill='%23f25821' d='M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z'/%3E%3C/svg%3E"><link rel="stylesheet" href="pad.css?v=45"><link rel="preload" href="./fmx-full.glb.gz?v=3" as="fetch" crossorigin></head>
 <body>
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol viewBox="0 0 24 24" id="cam"><path d="M4 6.5h3L9 4h6l2 2.5h3q2 0 2 2V18q0 2-2 2H4q-2 0-2-2V8.5q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
@@ -21,7 +21,7 @@
 <symbol id="axle" viewBox="0 0 24 24"><circle cx="12" cy="14" r="5"/><circle cx="12" cy="14" r="1.8"/><path d="M12 3v5M9.5 5.5 12 3l2.5 2.5M4 19h16"/></symbol>
 <symbol id="gearIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></symbol>
 </defs></svg>
-<canvas id="floor"></canvas><canvas id="road" aria-label="3D Burdwan truck simulator. Drag to rotate and scroll to zoom."></canvas>
+<canvas id="floor"></canvas><canvas id="road" aria-label="3D Burdwan truck simulator. Drag to rotate and scroll to zoom."></canvas><canvas id="sunGlare" aria-hidden="true"></canvas>
 <header><div class="brand"><svg viewBox="0 0 46 32"><path fill="currentColor" stroke="none" d="M0 32 14 0h9L9 32zm13 0L27 0h9L22 32zm13 0L40 0h6L32 32z"/></svg>HAUL</div>
 <section class="lightbar" aria-label="Lighting and vehicle controls">
 <button id="lamps" title="Headlights: OFF / LOW / HIGH (L)" aria-label="Headlights"><svg><use href="#beam"/></svg><span id="lampModeTag">OFF</span></button>
@@ -136,6 +136,22 @@
 <label class="cabRange"><span>Right window</span><input id="extWinR" type="range" min="0" max="1" step="0.02" value="0"></label>
 </div>
 </div>
+<div id="gfxSec">
+<div class="cabSec">Graphics quality <small id="gfxPerf">—</small></div>
+<div class="cabTabs"><button data-gfx-preset="auto" type="button">Auto</button><button data-gfx-preset="low" type="button">Low</button><button data-gfx-preset="medium" class="active" type="button">Medium</button><button data-gfx-preset="high" type="button">High</button></div>
+<div class="cabGrid">
+<button id="gfxShadows" type="button">Shadows: Medium</button><button id="gfxAo" type="button">AO: Contact</button>
+<button id="gfxRefl" type="button">Reflections: Medium</button><button id="gfxAa" type="button">AA: Medium</button>
+</div>
+</div>
+<div id="skySec">
+<div class="cabSec">Sky &amp; time <small id="skyPhase">14:35 · Day</small></div>
+<div class="cabTabs"><button data-time-min="375" type="button">Dawn</button><button data-time-min="875" type="button">Day</button><button data-time-min="1030" type="button">Evening</button><button data-time-min="230" type="button">Night</button></div>
+<label class="cabRange"><span>Time of day</span><input id="skyTimeSlider" type="range" min="0" max="1439" step="1" value="875"></label>
+<div class="cabGrid">
+<button id="skySpeed" type="button" style="grid-column:span 2">Cycle: 1x</button>
+</div>
+</div>
 </aside>
 <div id="diagBar" hidden><span id="diagBarText">Diagnostic mode · saves protected</span><button id="diagOpenBtn" type="button">Test Failures</button><button id="diagExitBtn" type="button">Exit Diagnostic</button></div>
 <div id="failAlerts" role="alert" aria-live="assertive"></div>
@@ -156,5 +172,5 @@
 </dialog>
 <div id="loading">Preparing trucks…</div>
 <script>function fail(msg){let el=document.getElementById('loading');el.hidden=false;el.textContent='Unable to load HAUL. '+msg}window.onerror=(msg,url,n)=>fail(msg+' ('+n+')');window.onunhandledrejection=e=>fail(e.reason?.message||'Reload to try again.')</script>
-<script type="importmap">{"imports":{"./diesel.js":"./diesel.js?v=p5b12","./fluids.js":"./fluids.js?v=p5b6","./drive.js":"./drive.js?v=p5b6","./drivetrain.js":"./drivetrain.js?v=p5b8","./failure-risk.js":"./failure-risk.js?v=p5b3","./failures.js":"./failures.js?v=p5b5","./failure-settings.js":"./failure-settings.js?v=p5b2","./electrical.js":"./electrical.js?v=p5b2","./storage.js":"./storage.js?v=p5b3","./telemetry.js":"./telemetry.js?v=p5b3","./physics.js":"./physics.js?v=p5b14","./interior.js":"./interior.js?v=p5b11","./eicherInterior.js":"./eicherInterior.js?v=p5b16","./lights.js":"./lights.js?v=p5b2","./minimap.js":"./minimap.js?v=p5b8","./lever.js":"./lever.js?v=p5b3","./fmx.js":"./fmx.js?v=p5b2","./cab.js":"./cab.js?v=p5b2","./parts.js":"./parts.js?v=p5b2","./specs.js":"./specs.js?v=p5b3","./eicher.js":"./eicher.js?v=p5b10","./mirrors.js":"./mirrors.js?v=p5b10","./eicherExterior.js":"./eicherExterior.js?v=p5b7","./chassis.js":"./chassis.js?v=p5b9"}}</script>
-<script type="module" src="./main.js?v=46"></script></body></html>
+<script type="importmap">{"imports":{"./graphics.js":"./graphics.js?v=s9","./cameras.js":"./cameras.js?v=s4","./render.js":"./render.js?v=s7","./land.js":"./land.js?v=s1","./diesel.js":"./diesel.js?v=p5b12","./fluids.js":"./fluids.js?v=p5b6","./drive.js":"./drive.js?v=s1","./drivetrain.js":"./drivetrain.js?v=p5b8","./failure-risk.js":"./failure-risk.js?v=p5b3","./failures.js":"./failures.js?v=p5b5","./failure-settings.js":"./failure-settings.js?v=p5b2","./electrical.js":"./electrical.js?v=s3","./storage.js":"./storage.js?v=p5b3","./telemetry.js":"./telemetry.js?v=s1","./physics.js":"./physics.js?v=s1","./interior.js":"./interior.js?v=s3","./eicherInterior.js":"./eicherInterior.js?v=s2","./lights.js":"./lights.js?v=s2","./minimap.js":"./minimap.js?v=s3","./lever.js":"./lever.js?v=p5b3","./fmx.js":"./fmx.js?v=s2","./cab.js":"./cab.js?v=s2","./parts.js":"./parts.js?v=s1","./specs.js":"./specs.js?v=p5b3","./eicher.js":"./eicher.js?v=s2","./mirrors.js":"./mirrors.js?v=s3","./eicherExterior.js":"./eicherExterior.js?v=s1","./chassis.js":"./chassis.js?v=p5b9"}}</script>
+<script type="module" src="./main.js?v=54"></script></body></html>

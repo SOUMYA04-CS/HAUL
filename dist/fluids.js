@@ -6,7 +6,7 @@
 import {T,pi,mat,group,canvas} from './parts.js'
 import {getSpec} from './specs.js'
 import {isFailureActive,getFailureSeverity} from './failures.js'
-import {bridge,locate} from './course.js'
+import {sampleRoadHeight} from './course.js'
 
 const {abs,min,max,sin,cos,tan,atan,hypot,exp,sqrt}=Math
 const clamp=(x,lo,hi)=>min(hi,max(lo,x))
@@ -286,7 +286,7 @@ export function sampleSurfaceSlope(t,wx,wz,mode){
  const eps=.35
  const roadH=(x,z)=>{
   if(t?.ride?.link&&t.ride.heightAt)return t.ride.heightAt(x,z)
-  if(m==='town'&&abs(locate(x,z).offset)<10)return bridge(-z,x)
+  if(m==='town')return sampleRoadHeight(x,z,baseY)
   return 0
  }
  const h0=roadH(wx,wz)

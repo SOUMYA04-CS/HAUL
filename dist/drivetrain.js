@@ -296,7 +296,7 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
   pedalGoal=.18
  }else{
   if(t.shift>0)pedalGoal=min(1,t.shift/.12)
-  else if(t.gear&&km<5.5&&!rolling)pedalGoal=(1-km/5.5)*.64*(1-t.pedal*.55)
+  else if(t.gear&&km<4.2&&!rolling)pedalGoal=(1-km/4.2)*.46*(1-t.pedal*.65)
   else pedalGoal=0
  }
  t.clutchPedal=(t.clutchPedal??0)+(pedalGoal-(t.clutchPedal??0))*(1-exp(-dt*22))
@@ -340,7 +340,8 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
  const turboFailSev=getFailureSeverity(t,'turboFailure')
  const turboMult=turboFailSev>=.95?0:max(0,1-turboFailSev)
  const rpmSpool=max(.08,min(1,((t.rpm||idle)-idle*.75)/(red*.68-idle*.75)))
- const boostTarget=t.pedal*spec.turboMaxBoost*rpmSpool*engineProtect*turboMult
+ const loadSpoolMult=1+min(.28,((t.surfaceLoad||0)*.20+(t.obstacleLoad||0)*.34+max(0,(t.grade||0)*t.dir*2.2)))
+ const boostTarget=min(spec.turboMaxBoost*1.15,t.pedal*spec.turboMaxBoost*rpmSpool*engineProtect*turboMult*loadSpoolMult)
  const boostRate=boostTarget>(t.boost||0)?spec.turboSpoolUp*(.35+.65*turboMult):spec.turboSpoolDown
  t.boost=(t.boost||0)+(boostTarget-(t.boost||0))*(1-exp(-dt*boostRate))
  const boostFrac=max(0,min(1,(t.boost||0)/spec.turboMaxBoost))
@@ -350,11 +351,16 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
  const fuelCut=max(0,1-overLimit)
  const effectivePedal=t.pedal*fuelCut
 
- // Engine load calculation (cargo weight, gradient, gear ratio, acceleration demand)
+ // Engine load calculation (cargo weight, gradient, surface rolling drag, terrain obstacles & wheel unloading)
  const weightRatio=t.mass/(t.v?23800:30200)
  const gradeLoad=max(0,(t.grade||0)*t.dir*4.2)
+ const downhillEase=max(0,-(t.grade||0)*t.dir*2.4)
+ const surfLoad=t.surfaceLoad||0
+ const obsLoad=t.obstacleLoad||0
+ const unloadFrac=t.wheelUnload||0
  const gearLoad=t.gear?(.35+.65*t.gear/limits.length):.1
- t.engineLoad=max(0,min(1,effectivePedal*(.42*weightRatio+.28*gearLoad+.30)+gradeLoad*effectivePedal))
+ const terrainLoadBonus=(surfLoad*.32+obsLoad*.50-unloadFrac*.26-downhillEase*.22)*max(.18,effectivePedal)
+ t.engineLoad=max(0,min(1,effectivePedal*(.40*weightRatio+.26*gearLoad+.28)+gradeLoad*effectivePedal+terrainLoadBonus))
 
  // Clutch capacity & torque margin (clutchSlip failure reduces clamping capacity, allowing physical RPM flare)
  const thermalGrip=max(.55,1-max(0,((t.clutchTemp??32)-230)/160)*.45)
@@ -369,9 +375,22 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
  // Independent engine RPM when clutch disengaged or slipping vs coupled RPM when engaged
  const manualCoupled=t.manualClutch&&effectiveCoupling>.45&&!rolling
  const freeTarget=idle+effectivePedal*(red-idle)*(t.shift>0?.32:1)
- const lockedTarget=coupled>0?(gearShiftStall?min(syncRpm*.70,spec.stallRpm*.65):highGearLaunch?max(syncRpm,spec.stallRpm*.62):manualCoupled?max(syncRpm,effectivePedal*(idle*.9+260*effectiveCoupling)):max(syncRpm,idle*.65+effectivePedal*240*effectiveCoupling)):freeTarget
+ const autoLaunch=!t.manualClutch&&manualClutchInput<=.02&&t.gear>0&&t.shift<=0&&clutchFailSev<=0&&!rolling
+ // During normal auto-clutch launch, cap slip RPM to heavy-diesel torque take-up band instead of redline flare
+ const slipTarget=autoLaunch?max(syncRpm,idle+effectivePedal*(t.v?440:480)):freeTarget
+ const lockedTarget=coupled>0?(gearShiftStall?min(syncRpm*.70,spec.stallRpm*.65):highGearLaunch?max(syncRpm,spec.stallRpm*.62):manualCoupled?max(syncRpm,effectivePedal*(idle*.9+260*effectiveCoupling)):max(syncRpm,idle*(effectivePedal>.04?.94:.65)+effectivePedal*185*effectiveCoupling)):freeTarget
  const slipBlend=effectiveCoupling*(.35+.65*effectiveCoupling)
- let targetRpm=freeTarget*(1-slipBlend)+lockedTarget*slipBlend
+ let targetRpm=slipTarget*(1-slipBlend)+lockedTarget*slipBlend
+ // Variable surface & obstacle RPM response:
+ // - Striking boulders/humps, climbing steep grades or pulling through mud/grass bogs RPM down under driveline load
+ // - Dropping into potholes/crests (wheel unloading) or loose-surface wheel micro-slip flares RPM briefly upward
+ if(coupled>.45&&!rolling&&!lowRpmOverGear&&t.startupFlareAge==null&&km>2.5){
+  const loadBog=(obsLoad*190+surfLoad*55+gradeLoad*52)*min(1,.35+effectivePedal*.65)
+  const unloadFlare=(unloadFrac*205+(t.surfaceSlipSens||0)*effectivePedal*effectivePedal*130)*min(1,km/12)
+  const downhillSurge=downhillEase*65*(1-effectivePedal*.5)
+  const rpmDelta=unloadFlare+downhillSurge-loadBog
+  targetRpm=max(spec.stallRpm*1.15,min(red*1.02,targetRpm+rpmDelta))
+ }
  // Post-fire idle governor flare. This changes real engine RPM, not accelerator
  // demand, so the truck cannot move merely because it has just started.
  if(t.startupFlareAge!=null){
@@ -386,7 +405,19 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
    if(age>=settle)t.startupFlareAge=null
   }
  }
- const rpmRate=gearShiftStall?10.5:highGearLaunch?5.2:(effectiveCoupling>.7?13:9.5)
+ // Heavy diesel flywheel inertia + load-dependent RPM climb rate + idle-governor trim near idle
+ const inertiaScale=2.6/(spec.engineInertia||2.6)
+ const loadRateScale=1-min(.36,surfLoad*.32+obsLoad*.28+gradeLoad*.14)
+ const rising=targetRpm>(t.rpm||idle)
+ const nearIdleGov=effectivePedal<=.01&&abs(targetRpm-idle)<1&&abs((t.rpm||idle)-idle)<85
+ const rpmRate=t.startupFlareAge!=null?9.5
+  :gearShiftStall?10.5
+  :highGearLaunch?5.2
+  :(manualCoupled&&syncRpm<spec.stallRpm*1.1)?11.0
+  :clutchFailSev>0?(rising?7.2:3.5)*inertiaScale
+  :effectiveCoupling>.7?(rising?4.6*loadRateScale:5.4)*inertiaScale
+  :nearIdleGov?5.2*inertiaScale
+  :(rising?2.4:2.0)*inertiaScale
  const maxTargetRpm=(t.downshiftJerk||0)>0?spec.overRevRpm*1.08:spec.overRevRpm*1.05
  t.rpm+=(min(maxTargetRpm,targetRpm)-(t.rpm||idle))*(1-exp(-dt*rpmRate))
 
@@ -466,7 +497,15 @@ export function powertrain(t,km,dt,manualClutchInput=0,rolling=false){
 
  const pull=min(t.traction,t.power*.9/max(1,limit/3.6*.66,km/3.6))
  const torqueShape=lowRpmOverGear?min(.14,curveTorque):t.gear<3||t.dir<0?max(.62,curveTorque):curveTorque
- const drive=effectivePedal*pull*torqueShape*boostMult*engineProtect*lugPenalty*gearEff*clutchTransfer*max(0,min(1,(limit-km)/1.45))
+ const launchPace=(!t.auto&&!rolling&&t.dir>0)?(t.gear===1?.78:t.gear===2?.86:1):1
+ // Dynamic engine power modulation across surfaces & terrain objects:
+ // - Governor boosts torque delivery under high load (climbs/obstacles) while loose surfaces & wheel unloading reduce usable ground traction
+ const surfGrip=t.surfaceGrip??1
+ const govBoost=1+min(.16,(gradeLoad*.10+obsLoad*.12+surfLoad*.06)*boostFrac)
+ const obsPowerDip=1-min(.04,obsLoad*.03+unloadFrac*.02)
+ const powerScale=max(.66,min(1.14,surfGrip*govBoost*obsPowerDip))
+ t.enginePowerScale=powerScale
+ const drive=effectivePedal*pull*torqueShape*boostMult*engineProtect*lugPenalty*gearEff*clutchTransfer*launchPace*powerScale*max(0,min(1,(limit-km)/1.45))
 
  // Realistic engine braking & exhaust braking (disconnected when clutch pressed)
  let eb=0

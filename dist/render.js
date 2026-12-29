@@ -820,6 +820,7 @@ return {
   }
   r.render(scene,cam)
  },
+ getRenderInfo:()=>({calls:r.info?.render?.calls||0,triangles:r.info?.render?.triangles||0}),
  dispose:()=>{disposePostRT();disposeMirrorRTs();disposeProbe();envHandle?.dispose();skyPmrem?.dispose();if(key.shadow.map){key.shadow.map.dispose();key.shadow.map=null};r.dispose()},
  gpu:true
 }

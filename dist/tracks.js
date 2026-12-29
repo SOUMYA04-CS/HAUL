@@ -1,6 +1,6 @@
 import {T,pi} from './parts.js'
-import {bridge,locate} from './course.js'
-import {linkHeight,onLinkRoad} from './garage.js'
+import {sampleRoadHeight} from './course.js'
+import {linkHeight,isOnGarageDirt} from './garage.js'
 
 // Pure mud pickup/wearing helper (testable in Node without a browser).
 export function updateMud(t,travel,onDirt,inPuddle=false){
@@ -15,7 +15,7 @@ export function updateMud(t,travel,onDirt,inPuddle=false){
 }
 
 export function isOnOffroadDirt(x,z){
- return onLinkRoad(x,z)&&z<158&&Math.hypot(x-78,z)>=87.4
+ return isOnGarageDirt(x,z)
 }
 
 export function createTracks(scene,maxMarks=240){
@@ -82,7 +82,7 @@ export function createTracks(scene,maxMarks=240){
    const len=Math.min(1.35,t.trackDist+.18)
    t.trackDist=0
    const cs=Math.cos(t.yaw),sn=Math.sin(t.yaw)
-   const y=Math.abs(locate(t.x,t.z).offset)<10?bridge(-t.z,t.x):0
+   const y=sampleRoadHeight(t.x,t.z,t.roadY||0)
    for(const side of [-1,1]){
     const wx=t.x+side*.907*cs
     const wz=t.z-side*.907*sn

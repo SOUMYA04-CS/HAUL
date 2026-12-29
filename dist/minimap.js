@@ -1,45 +1,118 @@
 import {T,group,box,cyl,line,decal,black,steel,deep,iron,bake} from './parts.js'
-import {total,highwayStart,pathAt,places,signals,signalPhase} from './course.js'
+import {total,highwayStart,pathAt,signals,signalPhase,ROADS,ROAD_BY_ID,CARGO_PAD,BRIDGE_PONDS,STATION_SPEC,stPt,LANDMARKS,describeLocation} from './course.js'
 import {exitLength,exitPose} from './garage.js'
 import {displayGear} from './drivetrain.js'
 import {fuelText,engineTemperature,formatWorldTime} from './telemetry.js'
 import {EICHER_COCKPIT_DZ} from './physics.js'
 import {getCrankElectricalState,getTabletBootState} from './electrical.js'
 export const COCKPIT_GPS_SPEC=Object.freeze({shellW:.244,shellH:.134,shellD:.026,screenW:.224,screenH:.116,posX:.078,posY:2.442,posZ:.942})
-const points=(d,fn)=>Array.from({length:Math.ceil(d/8)+1},(_,i)=>fn(i*d/Math.ceil(d/8)))
-const route=points(total,s=>pathAt(s)),link=points(exitLength,exitPose)
-const branch=[{x:0,z:-292},{x:41,z:-292},{x:41,z:-328}]
-const saktP=pathAt(places.saktigarh),tollP=pathAt(places.toll),palP=pathAt(places.palsit),endP=pathAt(total)
-// Explicit alignment & offset prevent label overlap in both zoomed and overview modes.
-const locations=[
- {x:-25.5,z:190,label:'Garage',align:'left',dx:9,dy:4},
- {x:0,z:-65,label:'GT Market',align:'left',dx:10,dy:4},
- {x:0,z:-205,label:'Curzon Gate',align:'right',dx:-10,dy:4},
- {x:41,z:-328,label:'Station',align:'left',dx:9,dy:4},
- {x:0,z:-490,label:'Flyover',align:'right',dx:-10,dy:4},
- {x:saktP.x,z:saktP.z,label:'Saktigarh',align:'center',dx:0,dy:-12},
- {x:tollP.x,z:tollP.z,label:'Toll Plaza',align:'center',dx:0,dy:18},
- {x:palP.x,z:palP.z,label:'Palsit',align:'center',dx:0,dy:-12}
-]
-// Precompute paddy field patches & ponds for fast canvas redraws.
-const paddies=[]
-for(const [s0,s1] of [[780,960],[1210,1430],[1550,1850]]){
- for(let s=s0;s<s1;s+=65)for(const side of [-1,1]){
-  if(Math.abs(s-places.palsit)<85&&side>0)continue
-  const fp=pathAt(s,side*42)
-  paddies.push({x:fp.x-22,z:fp.z-24,w:44,h:48})
- }
+const sampleRoadPts=(rd,step=24)=>{
+ const pts=[]
+ for(let s=0;s<=rd.length;s+=step)pts.push(rd.sample(s,0))
+ pts.push(rd.sample(rd.length,0))
+ return pts
 }
-const ponds=[
- pathAt(places.saktigarh-35,-36),
- pathAt(places.palsit+35,36)
-]
+const mapRoads=ROADS.map(r=>({id:r.id,kind:r.kind,elevated:r.elevated,pts:sampleRoadPts(r,r.length<600?12:24)}))
+const link=ROADS.length?Array.from({length:18},(_,i)=>exitPose(i*exitLength/17)):[]
+const locations=LANDMARKS.map(l=>({x:l.x,z:l.z,label:l.name,align:l.id==='garage'?'right':'left',dx:l.id==='garage'?-8:8,dy:l.id==='garage'?12:-8}))
 // Frame the centre console and instruments together in portrait mode.
 export function cockpitFrame(aspect,city){
  const fov=aspect<1?94:Math.max(78,Math.min(87,93-8*aspect))
  if(!city||aspect>=.87)return {fov,yaw:0}
  return {fov:Math.max(fov,2*Math.atan(.60/aspect)*180/Math.PI),yaw:Math.min(.235,(.87-aspect)*.64)}
 }
+function drawRotatedRect(ctx,X,Z,cx,cz,yaw,halfW,halfL,fill,stroke,lw=1.5){
+ const c=Math.cos(yaw),s=Math.sin(yaw)
+ const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([sx,sz])=>{
+  const lx=sx*halfW,lz=sz*halfL
+  return {x:cx+lx*c+lz*s,z:cz-lx*s+lz*c}
+ })
+ ctx.beginPath()
+ for(let i=0;i<4;i++)ctx[i?'lineTo':'moveTo'](X(corners[i].x),Z(corners[i].z))
+ ctx.closePath()
+ if(fill){ctx.fillStyle=fill;ctx.fill()}
+ if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke()}
+}
+
+function drawWorldLayers(ctx,X,Z,scale,mapX,mapY,mapW,mapH,overview,cockpit,city,now,bigMode=false){
+ function path(pts,width,color,dash=[]){
+  ctx.strokeStyle=color;ctx.lineWidth=width
+  if(ctx.setLineDash)ctx.setLineDash(dash)
+  ctx.beginPath()
+  for(let i=0;i<pts.length;i++)ctx[i?'lineTo':'moveTo'](X(pts[i].x),Z(pts[i].z))
+  ctx.stroke()
+  if(ctx.setLineDash)ctx.setLineDash([])
+ }
+ // 2 reference ponds framing the Eastern Teardrop Loop & central triangle
+ for(const pd of BRIDGE_PONDS){
+  const px=X(pd.x),pz=Z(pd.z)
+  ctx.fillStyle='#1b5c7d';ctx.beginPath();ctx.arc(px,pz,Math.max(3,pd.r*scale),0,Math.PI*2);ctx.fill()
+  ctx.strokeStyle='#38bdf8';ctx.lineWidth=Math.max(1,1.5*scale);ctx.stroke()
+ }
+ // Barddhaman Junction Railway Station (10 parallel rail lines, 5 covered platforms & main heritage building!)
+ if(STATION_SPEC){
+  for(const dT of STATION_SPEC.tracksD){
+   const p0=stPt(dT,STATION_SPEC.trackLatMin),p1=stPt(dT,STATION_SPEC.trackLatMax)
+   path([p0,p1],Math.max(1.1,2.2*scale),'#6b7c87',[Math.max(2,4*scale),Math.max(1.5,3*scale)])
+  }
+  for(const pf of STATION_SPEC.platforms){
+   const pm=stPt(pf.d,(pf.lat0+pf.lat1)*.5)
+   drawRotatedRect(ctx,X,Z,pm.x,pm.z,STATION_SPEC.yaw,pf.w*.5,(pf.lat1-pf.lat0)*.5,'#35536b','#7dd3fc',Math.max(.8,1.2*scale))
+  }
+  const mb=STATION_SPEC.mainBuilding,mbP=stPt(mb.d,mb.lat)
+  drawRotatedRect(ctx,X,Z,mbP.x,mbP.z,STATION_SPEC.yaw,mb.w*.5,mb.l*.5,'#d99b26','#fde047',Math.max(1.2,2.0*scale))
+ }
+ // 50 m x 50 m Cargo Section Pad
+ if(CARGO_PAD)drawRotatedRect(ctx,X,Z,CARGO_PAD.x,CARGO_PAD.z,CARGO_PAD.yaw,CARGO_PAD.halfW,CARGO_PAD.halfL,'#1f4d43','#48d597',Math.max(1.4,2.6*scale))
+ // Offroad Garage Link Road
+ if(link.length)path(link,Math.max(2.6,9*scale),'#a6804b')
+ // Ground-level roads (NH 19 Bypass in bold highway amber, Kalna corridor in yellow, city arterials in blue-grey!)
+ for(const rd of mapRoads){
+  if(rd.elevated)continue
+  const isNH19=rd.id==='nh19_bypass'
+  const isKalna=rd.id==='kalna_outer'||rd.id==='kalna_cargo'||rd.id==='kalna_link'||rd.id==='kalna_road_south'
+  path(rd.pts,Math.max(isNH19?3.6:2.4,(isNH19?17:10)*scale),isNH19?'#f59e0b':isKalna?'#facc15':'#9bc3d6')
+ }
+ // Elevated ramps (GT Road NW, Bridge-to-Cargo Upper Loop UP->DN, and narrow 1-way Eastern Teardrop DN->UP)
+ for(const rd of mapRoads){
+  if(!rd.elevated||rd.id==='nh116a_bridge')continue
+  const isOneWay=rd.id==='nh116a_teardrop'||rd.id==='nh116a_upper_loop'
+  path(rd.pts,Math.max(3.2,(isOneWay?10:15)*scale),'#143330')
+  path(rd.pts,Math.max(2.0,(isOneWay?7.5:12)*scale),isOneWay?'#48d597':'#9bc3d6')
+ }
+ // Widened 4-lane Bardhaman Cable-Stayed Bridge on top
+ for(const rd of mapRoads){
+  if(rd.id!=='nh116a_bridge')continue
+  path(rd.pts,Math.max(5.5,24*scale),'#163244')
+  path(rd.pts,Math.max(3.4,19*scale),'#5ed4ff')
+ }
+ // Landmark dots & non-overlapping labels
+ for(const loc of locations){
+  const px=X(loc.x),pz=Z(loc.z)
+  if(px<mapX+6||px>mapX+mapW-6||pz<mapY+10||pz>mapY+mapH-10)continue
+  if(!signals.some(sig=>{const srd=ROAD_BY_ID[sig.road]||ROAD_BY_ID.gt_main;const p=srd.sample(sig.s,0);return Math.hypot(p.x-loc.x,p.z-loc.z)<1})){
+   ctx.fillStyle='#f8e1a1';ctx.beginPath();ctx.arc(px,pz,bigMode?4.2:overview?2.4:3,0,Math.PI*2);ctx.fill()
+  }
+  ctx.font=bigMode?'bold 13px Arial':cockpit?(overview?'bold 10px Arial':'bold 15px Arial'):(overview?'bold 9.5px Arial':'bold 11.5px Arial')
+  ctx.textAlign=loc.align
+  const rightEdge=(overview||bigMode)&&px<mapX+82&&loc.align==='right'
+  if(rightEdge)ctx.textAlign='left'
+  const tx=px+(rightEdge?10:loc.dx),ty=pz+loc.dy
+  ctx.lineWidth=3;ctx.strokeStyle='#13252f';ctx.strokeText(loc.label,tx,ty);ctx.fillStyle='#fff';ctx.fillText(loc.label,tx,ty)
+ }
+ // Live traffic signal dots (5 GT Road + 4-way 116A Cargo Down Joint)
+ const clock=now*.001
+ for(const [i,sig] of signals.entries()){
+  const srd=ROAD_BY_ID[sig.road]||ROAD_BY_ID.gt_main
+  const sp=srd.sample(sig.s,0),sx=X(sp.x),sz=Z(sp.z)
+  if(sx<mapX+2||sx>mapX+mapW-2||sz<mapY+2||sz>mapY+mapH-2)continue
+  const ph=city?.signals?.[i]?.phase||signalPhase(sig,clock)
+  const dotCol=ph==='red'?'#ff3b30':ph==='green'?'#22c55e':ph==='amber'?'#ffb020':'#526068'
+  ctx.fillStyle='#0c1821';ctx.beginPath();ctx.arc(sx,sz,bigMode?5.2:overview?2.6:3.6,0,Math.PI*2);ctx.fill()
+  ctx.fillStyle=dotCol;ctx.beginPath();ctx.arc(sx,sz,bigMode?3.6:overview?1.7:2.4,0,Math.PI*2);ctx.fill()
+ }
+}
+
 export function navigatorMap(button,canvas){
  // The HUD and both dashboard tablets share one drawing surface and zoom state.
  const ctx=canvas.getContext('2d',{willReadFrequently:true})
@@ -120,7 +193,7 @@ export function navigatorMap(button,canvas){
   last=now
   const W=cockpit?520:200,H=cockpit?270:200
   const mapX=cockpit?12:0,mapY=cockpit?46:0,mapW=cockpit?284:200,mapH=cockpit?212:200
-  const scale=overview?(cockpit?.195:.132):(cockpit?.96:.72)
+  const scale=overview?(cockpit?.19:.14):(cockpit?.48:.34)
   ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
   ctx.textBaseline='alphabetic'
   // Keep dashboard tablet powered OFF until ignition/ACC starts; blink dark on cranking brownout dips
@@ -217,13 +290,12 @@ export function navigatorMap(button,canvas){
   // Strictly clip all map geometry, roads and markers inside the map viewport
   ctx.save()
   if(ctx.rect&&ctx.clip){ctx.beginPath();ctx.rect(mapX,mapY,mapW,mapH);ctx.clip()}
-  const cx=overview?(cockpit?575:585):t.x,cz=overview?(cockpit?-268:-280):t.z
+  const cx=overview?60:t.x,cz=overview?40:t.z
   const midX=mapX+mapW*.5,midY=mapY+mapH*.5
   const X=x=>midX+scale*(x-cx),Z=z=>midY+scale*(z-cz)
   ctx.fillStyle='#142731';ctx.fillRect(mapX,mapY,mapW,mapH)
-  // Subtle world-aligned navigation grid
   if(cockpit){
-   const gStep=overview?200:50
+   const gStep=overview?500:100
    ctx.strokeStyle='#1d3542';ctx.lineWidth=1
    const gx0=Math.floor((cx-mapW/(2*scale))/gStep)*gStep,gx1=cx+mapW/(2*scale)
    for(let gx=gx0;gx<=gx1;gx+=gStep){const sx=X(gx);ctx.beginPath();ctx.moveTo(sx,mapY);ctx.lineTo(sx,mapY+mapH);ctx.stroke()}
@@ -231,76 +303,18 @@ export function navigatorMap(button,canvas){
    for(let gz=gz0;gz<=gz1;gz+=gStep){const sz=Z(gz);ctx.beginPath();ctx.moveTo(mapX,sz);ctx.lineTo(mapX+mapW,sz);ctx.stroke()}
   }
   ctx.lineJoin=ctx.lineCap='round'
-  function path(pts,width,color){
-   ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath()
-   for(let p of pts)ctx.lineTo(X(p.x),Z(p.z))
+  function path(pts,width,color,dash=[]){
+   ctx.strokeStyle=color;ctx.lineWidth=width
+   if(ctx.setLineDash)ctx.setLineDash(dash)
+   ctx.beginPath()
+   for(let i=0;i<pts.length;i++)ctx[i?'lineTo':'moveTo'](X(pts[i].x),Z(pts[i].z))
    ctx.stroke()
+   if(ctx.setLineDash)ctx.setLineDash([])
   }
-  const rect=(x,z,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(X(x),Z(z),w*scale,h*scale)}
-  // Paddy fields along NH 19
-  for(const f of paddies)rect(f.x,f.z,f.w,f.h,'#1e3a2f')
-  // Rural village ground tints for Saktigarh & Palsit
-  for(const vp of [saktP,palP])rect(vp.x-72,vp.z-42,144,84,'#25473e')
-  // Village ponds (pukur)
-  for(const pd of ponds)rect(pd.x-10,pd.z-8,20,16,'#245e78')
-  // Burdwan city building strips & station plaza
-  for(let i=0;i<18;i++){
-   const bz=-i*19.5-18
-   if(bz>-360&&bz<-92)rect(-34,bz,21,14,'#2f4550')
-   if(bz>-275)rect(13,bz,19,14,'#2f4550')
-  }
-  rect(-36,162,21,34,'#49625e') // Garage bay
-  rect(13,-345,75,65,'#304752') // Bardhaman Jn plaza
-  // Howrah-Bardhaman Main Line railway tracks
-  for(let z of [-494,-485])path([{x:-120,z},{x:285,z}],1.5,'#80939b')
-  // Road network: offroad link (amber edge), city GT Road, divided NH 19 highway
-  const w=overview?4.2:13
-  path(link,w*.68+2,'#a6804b')
-  path(link,w*.68,'#6c5840')
-  path(route,w+2,'#9daeb4')
-  path(route,w,'#50646e')
-  path(branch,w*.68,'#50646e')
-  // Center divider highlight (gold on NH 19, crisp dashed feel in city)
-  const hwyPts=route.filter((_,i)=>i*8>=highwayStart-16)
-  path(route,1.1,'#e6e8df')
-  path(hwyPts,1.6,'#f1c777')
-  // Turnaround apron at NH 19 east end
-  rect(endP.x-12,endP.z-14,24,28,'#50646e')
-  // Palsit Toll Plaza gantry bar across NH 19
-  {
-   const px=X(tollP.x),pz=Z(tollP.z)
-   ctx.save();ctx.translate(px,pz);ctx.rotate(-tollP.yaw)
-   ctx.fillStyle='#1d4d7a';ctx.strokeStyle='#ffbd30';ctx.lineWidth=1
-   ctx.fillRect(-w*.95,-2.5,w*1.9,5);ctx.strokeRect(-w*.95,-2.5,w*1.9,5)
-   ctx.restore()
-  }
-  // Landmark dots & non-overlapping labels
-  for(const loc of locations){
-   const px=X(loc.x),pz=Z(loc.z)
-   if(px<mapX+6||px>mapX+mapW-6||pz<mapY+10||pz>mapY+mapH-10)continue
-   if(!signals.some(sig=>{const p=pathAt(sig.s);return Math.hypot(p.x-loc.x,p.z-loc.z)<1})){
-    ctx.fillStyle='#f8e1a1';ctx.beginPath();ctx.arc(px,pz,overview?2.4:3,0,Math.PI*2);ctx.fill()
-   }
-   ctx.font=cockpit?(overview?'bold 10px Arial':'bold 15px Arial'):(overview?'bold 9.5px Arial':'bold 11.5px Arial')
-   ctx.textAlign=loc.align
-   const rightEdge=overview&&px<mapX+72&&loc.align==='right'
-   if(rightEdge)ctx.textAlign='left'
-   const tx=px+(rightEdge?10:loc.dx),ty=pz+loc.dy
-   ctx.lineWidth=3;ctx.strokeStyle='#13252f';ctx.strokeText(loc.label,tx,ty);ctx.fillStyle='#fff';ctx.fillText(loc.label,tx,ty)
-  }
-  // Draw the signals after the labels so a shared landmark cannot hide their colour.
-  const clock=now*.001
-  for(const [i,sig] of signals.entries()){
-   const sp=pathAt(sig.s),sx=X(sp.x),sz=Z(sp.z)
-   if(sx<mapX+2||sx>mapX+mapW-2||sz<mapY+2||sz>mapY+mapH-2)continue
-   const ph=city?.signals?.[i]?.phase||signalPhase(sig,clock)
-   const dotCol=ph==='red'?'#ff3b30':ph==='green'?'#22c55e':ph==='amber'?'#ffb020':'#526068'
-   ctx.fillStyle='#0c1821';ctx.beginPath();ctx.arc(sx,sz,overview?2.6:3.6,0,Math.PI*2);ctx.fill()
-   ctx.fillStyle=dotCol;ctx.beginPath();ctx.arc(sx,sz,overview?1.7:2.4,0,Math.PI*2);ctx.fill()
-  }
-  // NH 19 route shield in overview mode
+  drawWorldLayers(ctx,X,Z,scale,mapX,mapY,mapW,mapH,overview,cockpit,city,now)
+  // NH 19 route shield along southern highway bypass in overview mode
   if(overview){
-   const sh=pathAt(880),sx=X(sh.x),sy=Z(sh.z)+16
+   const sx=X(-80),sy=Z(1460)+12
    ctx.fillStyle='#155b38';ctx.strokeStyle='#fff';ctx.lineWidth=1
    ctx.fillRect(sx-14,sy-6,28,12);ctx.strokeRect(sx-14,sy-6,28,12)
    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 8px Arial';ctx.fillText('NH 19',sx,sy+3)
@@ -314,7 +328,7 @@ export function navigatorMap(button,canvas){
   }
   // Active mission pickup/drop marker or edge pointer
   if(target){
-   const tp=pathAt(target.s,-2.38),tx=X(tp.x),tz=Z(tp.z)
+   const px=target.x??pathAt(target.s,-2.38).x,pz=target.z??pathAt(target.s,-2.38).z,tx=X(px),tz=Z(pz)
    const col=target.hold>0?'#22c55e':target.stage==='pickup'?'#ffb020':'#38bdf8'
    const pulse=6.5+2.5*Math.sin(now*.008)
    const onMap=tx>=mapX+10&&tx<=mapX+mapW-10&&tz>=mapY+10&&tz<=mapY+mapH-10
@@ -341,11 +355,11 @@ export function navigatorMap(button,canvas){
   ctx.fillStyle='#0c1821dd';ctx.beginPath();ctx.arc(mapX+20,mapY+20,13,0,Math.PI*2);ctx.fill()
   ctx.strokeStyle='#2f4d5e';ctx.lineWidth=1.2;ctx.stroke()
   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 12px Arial';ctx.fillText('N',mapX+20,mapY+24)
-  const barLen=Math.min(82,scale*(overview?400:50))
+  const barLen=Math.min(82,scale*(overview?1000:100))
   const bx=mapX+mapW-barLen-12,by=mapY+mapH-11
   ctx.fillStyle='#0c1821cc';ctx.fillRect(bx-6,by-19,barLen+12,24)
   ctx.fillStyle='#fff';ctx.fillRect(bx,by,barLen,2.5)
-  ctx.font='bold 11px Arial';ctx.fillText(overview?'400 m':'50 m',bx+barLen*.5,by-5)
+  ctx.font='bold 11px Arial';ctx.fillText(overview?'1 km':'100 m',bx+barLen*.5,by-5)
   ctx.restore()
   // Crisp map viewport border drawn outside clip so roads never bleed over frame
   if(cockpit){ctx.strokeStyle='#2a4557';ctx.lineWidth=1.5;ctx.strokeRect(mapX,mapY,mapW,mapH)}
@@ -387,4 +401,133 @@ export function navigatorMap(button,canvas){
   if(cockpit)atlas.needsUpdate=true
  }
  return {mount,update,tap,toggle,syncReverse}
+}
+
+
+// Full-size interactive World Map overlay opened with the M key (pan, scroll/button zoom, live traffic & signals).
+export function createBigMap(root,canvas,controls={}){
+ if(!root||!canvas)return {toggle(){},close(){},isOpen:()=>false,update(){}}
+ const ctx=canvas.getContext('2d')
+ let open=false,cx=-50,cz=-90,scale=.24,dragging=false,dragX=0,dragY=0,lastDraw=-Infinity,followTruck=false
+
+ function clampView(){
+  scale=Math.max(.14,Math.min(2.4,scale))
+  cx=Math.max(-2700,Math.min(2600,cx))
+  cz=Math.max(-1900,Math.min(1850,cz))
+ }
+ function fitOverview(){
+  cx=60;cz=40;scale=Math.min((canvas.width-80)/920,(canvas.height-80)/1180)
+  followTruck=false;clampView();lastDraw=-Infinity
+ }
+ function centerOn(t){
+  if(!t)return
+  cx=t.x||0;cz=t.z||0;scale=Math.max(scale,.55);followTruck=true;clampView();lastDraw=-Infinity
+ }
+ function setOpen(next,t){
+  open=!!next
+  root.hidden=!open
+  if(open){
+   if(canvas.clientWidth>200&&canvas.clientHeight>150){
+    canvas.width=Math.round(canvas.clientWidth*Math.min(window.devicePixelRatio||1,2))
+    canvas.height=Math.round(canvas.clientHeight*Math.min(window.devicePixelRatio||1,2))
+   }
+   fitOverview()
+   if(t)update(t,null,null,performance.now(),true)
+  }
+ }
+ function toggle(t){setOpen(!open,t);return open}
+ function close(){if(open)setOpen(false)}
+ const isOpen=()=>open
+
+ if(controls.closeBtn)controls.closeBtn.onclick=()=>close()
+ if(controls.zoomIn)controls.zoomIn.onclick=()=>{scale*=1.35;clampView();lastDraw=-Infinity}
+ if(controls.zoomOut)controls.zoomOut.onclick=()=>{scale/=1.35;clampView();lastDraw=-Infinity}
+ if(controls.fitBtn)controls.fitBtn.onclick=()=>fitOverview()
+ if(controls.centerBtn)controls.centerBtn.onclick=()=>{followTruck=true;lastDraw=-Infinity}
+
+ canvas.addEventListener?.('pointerdown',e=>{
+  if(!open)return
+  dragging=true;followTruck=false;dragX=e.clientX;dragY=e.clientY
+  canvas.setPointerCapture?.(e.pointerId)
+ })
+ canvas.addEventListener?.('pointermove',e=>{
+  if(!dragging)return
+  const ratio=canvas.width/Math.max(1,canvas.clientWidth)
+  cx-=(e.clientX-dragX)*ratio/scale
+  cz-=(e.clientY-dragY)*ratio/scale
+  dragX=e.clientX;dragY=e.clientY
+  clampView();lastDraw=-Infinity
+ })
+ const endDrag=()=>{dragging=false}
+ canvas.addEventListener?.('pointerup',endDrag)
+ canvas.addEventListener?.('pointercancel',endDrag)
+ canvas.addEventListener?.('wheel',e=>{
+  if(!open)return
+  e.preventDefault()
+  const factor=e.deltaY<0?1.18:1/1.18
+  scale*=factor;clampView();lastDraw=-Infinity
+ },{passive:false})
+
+ function update(t,city,target,now=performance.now(),force=false){
+  if(!open||!ctx)return
+  if(!force&&now-lastDraw<50)return
+  lastDraw=now
+  if(followTruck&&t){cx=t.x||0;cz=t.z||0;clampView()}
+  const W=canvas.width||1280,H=canvas.height||800
+  const midX=W*.5,midY=H*.5
+  const X=x=>midX+scale*(x-cx),Z=z=>midY+scale*(z-cz)
+  ctx.setTransform(1,0,0,1,0,0)
+  ctx.fillStyle='#10212c';ctx.fillRect(0,0,W,H)
+  const gStep=scale<.26?500:scale<.65?200:100
+  ctx.strokeStyle='#1a3342';ctx.lineWidth=1
+  const gx0=Math.floor((cx-W/(2*scale))/gStep)*gStep,gx1=cx+W/(2*scale)
+  for(let gx=gx0;gx<=gx1;gx+=gStep){const sx=X(gx);ctx.beginPath();ctx.moveTo(sx,0);ctx.lineTo(sx,H);ctx.stroke()}
+  const gz0=Math.floor((cz-H/(2*scale))/gStep)*gStep,gz1=cz+H/(2*scale)
+  for(let gz=gz0;gz<=gz1;gz+=gStep){const sz=Z(gz);ctx.beginPath();ctx.moveTo(0,sz);ctx.lineTo(W,sz);ctx.stroke()}
+  ctx.lineJoin=ctx.lineCap='round'
+  drawWorldLayers(ctx,X,Z,scale,0,0,W,H,false,false,city,now,true)
+  const drawShield=(wx,wz,txt,bg='#155b38')=>{
+   const sx=X(wx),sy=Z(wz)
+   if(sx<20||sx>W-20||sy<20||sy>H-20)return
+   ctx.fillStyle=bg;ctx.strokeStyle='#fff';ctx.lineWidth=1.4
+   ctx.fillRect(sx-22,sy-9,44,18);ctx.strokeRect(sx-22,sy-9,44,18)
+   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 10px Arial';ctx.fillText(txt,sx,sy+3.5)
+  }
+  drawShield(-80,1490,'NH 19')
+  drawShield(-1290,-220,'NH 19')
+  drawShield(+590,-1050,'NH 116A','#14585a')
+  drawShield(+780,+1060,'GT RD','#2a475c')
+  if(city?.cars)for(const car of city.cars){
+   const p=car.g.position,px=X(p.x),pz=Z(p.z)
+   if(px<0||px>W||pz<0||pz>H)continue
+   ctx.fillStyle='#99dee5';ctx.beginPath();ctx.arc(px,pz,Math.max(2.6,3.2*Math.min(1.5,scale*2)),0,Math.PI*2);ctx.fill()
+  }
+  if(target){
+   const px=target.x??pathAt(target.s,-2.38).x,pz=target.z??pathAt(target.s,-2.38).z,tx=X(px),tz=Z(pz)
+   const col=target.hold>0?'#22c55e':target.stage==='pickup'?'#ffb020':'#38bdf8'
+   const pulse=10+3.5*Math.sin(now*.008)
+   ctx.strokeStyle=col;ctx.lineWidth=3;ctx.beginPath();ctx.arc(tx,tz,pulse,0,Math.PI*2);ctx.stroke()
+   ctx.fillStyle=col;ctx.beginPath();ctx.arc(tx,tz,5.5,0,Math.PI*2);ctx.fill()
+  }
+  if(t){
+   ctx.save();ctx.translate(X(t.x||0),Z(t.z||0));ctx.rotate(-(t.yaw||0))
+   ctx.fillStyle='#ff561e';ctx.strokeStyle='#fff';ctx.lineWidth=2.5
+   ctx.beginPath();ctx.moveTo(0,-14);ctx.lineTo(10,11);ctx.lineTo(0,6.5);ctx.lineTo(-10,11);ctx.closePath();ctx.fill();ctx.stroke()
+   ctx.restore()
+   if(controls.locEl){
+    const info=describeLocation(t.x||0,t.z||0,t.roadY||0)
+    controls.locEl.textContent=`${info.place} · (${Math.round(t.x||0)} m, ${Math.round(t.z||0)} m)`
+   }
+  }
+  ctx.fillStyle='#0c1821e6';ctx.beginPath();ctx.arc(34,34,18,0,Math.PI*2);ctx.fill()
+  ctx.strokeStyle='#35586c';ctx.lineWidth=1.5;ctx.stroke()
+  ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 15px Arial';ctx.fillText('N',34,39)
+  const meters=scale<.26?1000:scale<.65?500:scale<1.3?200:100
+  const barLen=meters*scale
+  const bx=W-barLen-26,by=H-22
+  ctx.fillStyle='#0c1821dd';ctx.fillRect(bx-10,by-24,barLen+20,32)
+  ctx.fillStyle='#fff';ctx.fillRect(bx,by,barLen,3)
+  ctx.font='bold 13px Arial';ctx.fillText(meters>=1000?'1 km':meters+' m',bx+barLen*.5,by-7)
+ }
+ return {toggle,close,isOpen,update,centerOn,fitOverview}
 }

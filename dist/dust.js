@@ -4,8 +4,8 @@
 // and uniform fixed-substep integration for frame-rate independence.
 
 import {T,mat,mesh} from './parts.js'
-import {locate,bridge,total,height as roughHeight} from './course.js'
-import {linkHeight,onLinkRoad} from './garage.js'
+import {isOnAnyPavedRoad,sampleRoadHeight,height as roughHeight,isOnCargoPad,isOnStationForecourt} from './course.js'
+import {linkHeight,onLinkRoad,onApron,inDepot,isOnGarageDirt} from './garage.js'
 import {isOnOffroadDirt} from './tracks.js'
 import {skidStrength} from './skid.js'
 
@@ -27,55 +27,41 @@ export const SURFACE_PROPS=Object.freeze({
 
 const SMOKE_COLOR=0xd4d9de
 const MUD_COLOR=new T.Color(0x6e5438)
-const GARAGE_X=-25.5,GARAGE_Z=190,LINK_LANE_X=-2.38,LINK_BLEND=110
-
-function linkCentre(z){
- const u=clamp(z/LINK_BLEND,0,1)
- return LINK_LANE_X+(GARAGE_X-LINK_LANE_X)*u*u*(3-2*u)
-}
-
-function groundY(x,z,mode){
+function groundY(x,z,mode,refY=0){
  if(mode==='flat')return 0
  if(mode==='lane')return roughHeight(x,-z)
  if(onLinkRoad(x,z))return linkHeight(x,z)
- const loc=locate(x,z)
- return abs(loc.offset)<9.6&&!(loc.s<=.5&&z>1)?bridge(-z,x):0
+ return sampleRoadHeight(x,z,refY)
 }
 
-// Classify road/terrain surface directly beneath a world-space tyre contact point (x, z).
-export function classifySurface(x,z,mode='town'){
+// Classify road/terrain surface directly beneath a world-space tyre contact point (x, z)
+// across the complete Stage 2 5.2 km x 3.7 km Bardhaman multi-road network.
+export function classifySurface(x,z,mode='town',refY=0){
  if(mode==='flat')return 'cleanConcrete'
  if(mode==='lane')return abs(x)<=3.45?'gravelRoad':'dryOffroad'
 
- // 1. Bay 01 garage concrete floor & apron (z = 158..202, x = -35.5..-15.5) -> strictly clean
- if(z>=158&&z<=202&&abs(x-GARAGE_X)<=10.2)return 'cleanGarage'
+ // 1. Bay 01 garage concrete floor & apron -> strictly clean
+ if(inDepot({x,z})||(onApron(x,z)&&!isOnGarageDirt(x,z)))return 'cleanGarage'
 
- // 2. Bardhaman Junction concrete approach plaza (z = -342..-270, x = 9..113) -> strictly clean
- if(z<=-270&&z>=-342&&x>8.85&&x<113)return 'cleanConcrete'
+ // 1a. 50 x 50 m Cargo Section concrete staging pad -> clean concrete
+ if(isOnCargoPad(x,z)||isOnStationForecourt(x,z))return 'cleanConcrete'
 
- // 3. Rural dirt link road (off-road track between garage apron and GT Road)
- if(isOnOffroadDirt(x,z)){
-  const uOff=abs(x-linkCentre(z))
-  if(uOff<=3.7)return 'dirtRoad'
-  if(uOff<=4.8)return 'dryOffroad'
-  return 'grass'
+ // 2. Rural dirt link road (off-road track between garage apron and GT Road)
+ if(isOnOffroadDirt(x,z))return 'dirtRoad'
+
+ // 3. All Stage 2 paved roads (NH 19, GT Road, NH 116A, Cable-Stayed Bridge, Loop, 5 Service Roads, Station Court)
+ const roadHit=isOnAnyPavedRoad(x,z,refY)
+ if(roadHit){
+  if(roadHit.onRoad)return 'cleanAsphalt'
+  if(roadHit.shoulder)return 'dryOffroad'
  }
 
- // 5. Main Burdwan GT Road & NH 19 paved corridor (starts at z <= 1)
- const loc=locate(x,z)
- if(!(loc.s<=.5&&z>1)){
-  if(loc.s>=total-15&&abs(loc.offset)<=13)return 'cleanAsphalt'
-  if(abs(loc.offset)<=8.85)return 'cleanAsphalt'
-  if(bridge(-z,x)>.25&&abs(loc.offset)<=9.6)return 'cleanAsphalt'
-  if(abs(loc.offset)<=12.2)return 'dryOffroad'
- }
-
- // 6. Open countryside grass & paddy fields
+ // 4. Open countryside grass & paddy fields
  return 'grass'
 }
 
-export function getSurfaceInfo(x,z,mode='town',overrideFn=null){
- const id=typeof overrideFn==='function'?overrideFn(x,z,mode):classifySurface(x,z,mode)
+export function getSurfaceInfo(x,z,mode='town',overrideFn=null,refY=0){
+ const id=typeof overrideFn==='function'?overrideFn(x,z,mode):classifySurface(x,z,mode,refY)
  const base=SURFACE_PROPS[id]||SURFACE_PROPS.cleanAsphalt
  let wetDamp=1
  if(mode==='town'&&id==='dirtRoad'){
@@ -201,7 +187,7 @@ export function getTyreContact(t,axleIdx,side,mode='town'){
  const alongZ=(t.axes?.[axleIdx]??0)-(t.rear||0)
  const wx=(t.x||0)+latX*cosY+alongZ*sinY
  const wz=(t.z||0)-latX*sinY+alongZ*cosY
- const wy=groundY(wx,wz,mode)
+ const wy=groundY(wx,wz,mode,t.roadY||0)
  return {grounded:true,wx,wy,wz,latX,alongZ}
 }
 
@@ -280,7 +266,7 @@ export function updateDustAndDirt(t,dt,mode='town'){
      continue
     }
     groundedCount++
-    const surf=getSurfaceInfo(c.wx,c.wz,mode,t._surfaceOverride)
+    const surf=getSurfaceInfo(c.wx,c.wz,mode,t._surfaceOverride,t.roadY||0)
     st.wheelSurfaces[wi]=surf.id
     dirtSum+=surf.dirtFactor
 

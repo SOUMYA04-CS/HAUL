@@ -534,7 +534,7 @@ export function evaluateDayNightCycle(worldTimeMin=14*60+35){
 }
 
 // Lightweight rolling frame-time / FPS monitor for live verification inside settings.
-export function createPerfMonitor(windowSize=40){
+export function createPerfMonitor(windowSize=180){
  const samples=new Float32Array(windowSize)
  let count=0,cursor=0,sum=0
  return {
@@ -545,9 +545,15 @@ export function createPerfMonitor(windowSize=40){
    cursor=(cursor+1)%windowSize
   },
   getStats(){
-   if(!count)return {fps:0,frameMs:0}
+   if(!count)return {fps:0,low1Fps:0,frameMs:0,low1Ms:0,samples:0}
    const avg=sum/count
-   return {fps:avg>0?1000/avg:0,frameMs:avg}
+   const sorted=[]
+   for(let i=0;i<count;i++)sorted.push(samples[i])
+   sorted.sort((a,b)=>b-a)
+   const tailN=Math.max(1,Math.ceil(count*.01))
+   let tailSum=0;for(let i=0;i<tailN;i++)tailSum+=sorted[i]
+   const low1Ms=tailSum/tailN
+   return {fps:avg>0?1000/avg:0,low1Fps:low1Ms>0?1000/low1Ms:0,frameMs:avg,low1Ms,samples:count}
   },
   reset(){count=0;cursor=0;sum=0;samples.fill(0)}
  }

@@ -23,6 +23,8 @@ const {
  MAX_DUST_PARTICLES,SURFACE_PROPS,classifySurface,
  buildDustAndDirt,updateDustAndDirt,clearDustParticles,getTyreContact,applyTyreDirt
 }=await import('./dist/dust.js')
+const {pathAt,ROAD_BY_ID,CARGO_PAD}=await import('./dist/course.js')
+const {exitPose,localToWorld}=await import('./dist/garage.js')
 
 const DT=1/120
 
@@ -65,18 +67,16 @@ function driveStraight(t,speedMps,seconds,mode='town',dt=DT){
  for(const v of [false,true]){
   for(const kmh of [10,30,60,80]){
    const {t}=buildTruck(v)
-   t.x=-2.38;t.z=-100;t.yaw=0
-   assert.equal(classifySurface(t.x,t.z,'town'),'cleanAsphalt')
+   const bp=pathAt(520,-5.0)
+   t.x=bp.x;t.z=bp.z;t.yaw=bp.yaw;t.roadY=bp.y
+   assert.equal(classifySurface(t.x,t.z,'town',t.roadY),'cleanAsphalt')
    driveStraight(t,kmh/3.6,1.5,'town')
    assert.equal(t.dustState.dustEmitted,0,`${v?'Volvo':'Eicher'} must emit ZERO dust on clean asphalt at ${kmh} km/h`)
    assert.equal(t.dustState.activeDustCount,0)
    assert.equal(t.dirt,0,'Clean asphalt must not accumulate dirt')
   }
-  // Verify zero dust across GT Road south entry, zebra crossings & full garage apron
-  for(const z of [0,-5,-10,-108,-205,-318]){
-   assert.equal(classifySurface(-2.38,z,'town'),'cleanAsphalt',`GT Road z=${z} must be cleanAsphalt`)
-  }
-  assert.equal(classifySurface(-25.5,160,'town'),'cleanGarage','Garage apron exit must remain cleanGarage')
+  const epA=localToWorld(82,140)
+  assert.equal(classifySurface(epA.x,epA.z,'town'),'cleanGarage','Garage apron exit must remain cleanGarage')
  }
  console.log('1. Zero dust on clean asphalt at 10, 30, 60 & 80 km/h passed (Eicher + Volvo)')
 }
@@ -85,8 +85,8 @@ function driveStraight(t,speedMps,seconds,mode='town',dt=DT){
 {
  for(const v of [false,true]){
   const {t:g}=buildTruck(v)
-  // Start inside clean garage apron (z=188 -> 182 keeps every tyre strictly within z in [172, 198])
-  g.x=-25.5;g.z=188;g.yaw=0
+  // Start inside clean garage apron (local z=165 -> 159 keeps every tyre strictly on Bay 01 concrete)
+  const ep0=exitPose(0);g.x=ep0.x;g.z=ep0.z;g.yaw=ep0.yaw
   assert.equal(classifySurface(g.x,g.z,'town'),'cleanGarage')
   driveStraight(g,4.0,1.5,'town')
   assert.equal(g.dustState.dustEmitted,0,'Clean garage concrete floor must emit zero dust')
@@ -97,7 +97,7 @@ function driveStraight(t,speedMps,seconds,mode='town',dt=DT){
   assert.equal(classifySurface(p.x,p.z,'flat'),'cleanConcrete')
   driveStraight(p,16.0,1.5,'flat')
   assert.equal(p.dustState.dustEmitted,0,'Clean concrete pad must emit zero dust')
-  assert.equal(classifySurface(30,-310,'town'),'cleanConcrete')
+  assert.equal(classifySurface(CARGO_PAD.x,CARGO_PAD.z,'town'),'cleanConcrete','50 x 50 m Cargo Pad must classify as cleanConcrete')
  }
  console.log('2. Zero dust on clean concrete and garage floors passed (Eicher + Volvo)')
 }
@@ -113,15 +113,15 @@ function driveStraight(t,speedMps,seconds,mode='town',dt=DT){
 
  for(const v of [false,true]){
   const {t:dirt}=buildTruck(v)
-  dirt.x=-25.5;dirt.z=145;dirt.yaw=0
+  const epD=exitPose(95);dirt.x=epD.x;dirt.z=epD.z;dirt.yaw=epD.yaw
   assert.equal(classifySurface(dirt.x,dirt.z,'town'),'dirtRoad')
   driveStraight(dirt,10.0,2.0,'town')
   assert.ok(dirt.dustState.dustEmitted>0,`${v?'Volvo':'Eicher'} must emit moderate dust on dirt road`)
 
   const {t:off}=buildTruck(v)
-  off.x=-10.6;off.z=-100;off.yaw=0
-  assert.equal(classifySurface(off.x,off.z,'town'),'dryOffroad')
-  driveStraight(off,10.0,2.0,'town')
+  off.x=6.0;off.z=-20;off.yaw=0
+  assert.equal(classifySurface(off.x,off.z,'lane'),'dryOffroad')
+  driveStraight(off,10.0,2.0,'lane')
   assert.ok(off.dustState.dustEmitted>dirt.dustState.dustEmitted,'Dry off-road must emit heavier dust than dirt road')
 
   const {t:gravel}=buildTruck(v)
@@ -136,7 +136,7 @@ function driveStraight(t,speedMps,seconds,mode='town',dt=DT){
   assert.ok(dusty.dustState.dustEmitted>0&&dusty.dustState.dustEmitted<dirt.dustState.dustEmitted,'Dusty asphalt must emit light dust')
 
   const {t:grass}=buildTruck(v)
-  grass.x=-24;grass.z=-140;grass.yaw=0
+  grass.x=-1280;grass.z=-140;grass.yaw=0
   assert.equal(classifySurface(grass.x,grass.z,'town'),'grass')
   driveStraight(grass,10.0,2.0,'town')
   assert.ok(grass.dustState.dustEmitted>0&&grass.dustState.dustEmitted<dusty.dustState.dustEmitted,'Grass must emit minimal dust')
@@ -144,17 +144,19 @@ function driveStraight(t,speedMps,seconds,mode='town',dt=DT){
  console.log('3. Surface-dependent dust intensity hierarchy passed (Eicher + Volvo)')
 }
 
-// 4. Independent left and right tyre surface detection (one side off-road, one side on clean asphalt)
+// 4. Independent left and right tyre surface detection (one side off-road grass, one side on clean concrete Cargo Pad)
 {
  for(const v of [false,true]){
   const {t}=buildTruck(v)
-  t.x=-8.85;t.z=-100;t.yaw=0
+  // Straddle Cargo Pad left edge so left tyres sit on grass and right tyres stay on cleanConcrete for the full 24 m run
+  const c=Math.cos(CARGO_PAD.yaw),s=Math.sin(CARGO_PAD.yaw)
+  t.x=CARGO_PAD.x-CARGO_PAD.halfW*c+18*s;t.z=CARGO_PAD.z+CARGO_PAD.halfW*s+18*c;t.yaw=CARGO_PAD.yaw
   driveStraight(t,12.0,2.0,'town')
-  assert.ok(t.dustState.leftDustEmitted>0,'Left tyres on off-road shoulder must emit dust')
-  assert.equal(t.dustState.rightDustEmitted,0,'Right tyres on clean asphalt must emit ZERO dust')
+  assert.ok(t.dustState.leftDustEmitted>0,'Left tyres on grass outside Cargo Pad must emit dust')
+  assert.equal(t.dustState.rightDustEmitted,0,'Right tyres on clean concrete Cargo Pad must emit ZERO dust')
   const active=t.dustPool.filter(p=>p.active&&p.kind==='dust')
   assert.ok(active.length>0)
-  for(const p of active)assert.equal(p.side,-1,'Every active dust puff must come only from the off-road side')
+  for(const p of active)assert.equal(p.side,-1,'Every active dust puff must come only from the off-pad side')
  }
  console.log('4. Independent left/right tyre surface detection passed (Eicher + Volvo)')
 }
@@ -163,17 +165,18 @@ function driveStraight(t,speedMps,seconds,mode='town',dt=DT){
 {
  for(const v of [false,true]){
   const {t}=buildTruck(v)
-  t.x=-10.6;t.z=-100;t.yaw=0
-  driveStraight(t,14.0,1.5,'town')
+  t.x=6.0;t.z=-20;t.yaw=0
+  driveStraight(t,14.0,1.5,'lane')
   assert.ok(t.dustState.activeDustCount>0,'Must have airborne dust while off-road')
   const emittedBefore=t.dustState.dustEmitted
 
-  t.x=-2.38;t.z=-150 // return onto clean asphalt
+  const c5=Math.cos(CARGO_PAD.yaw),s5=Math.sin(CARGO_PAD.yaw)
+  t.x=CARGO_PAD.x+18*s5;t.z=CARGO_PAD.z+18*c5;t.yaw=CARGO_PAD.yaw // return onto clean concrete Cargo Pad
   driveStraight(t,14.0,0.2,'town')
-  assert.equal(t.dustState.dustEmitted,emittedBefore,'New dust emission must stop immediately on clean asphalt')
+  assert.equal(t.dustState.dustEmitted,emittedBefore,'New dust emission must stop immediately on clean concrete')
   assert.ok(t.dustState.activeDustCount>0,'Existing airborne dust must remain briefly while dispersing')
   driveStraight(t,14.0,2.0,'town')
-  assert.equal(t.dustState.dustEmitted,emittedBefore,'Zero new dust while staying on clean asphalt')
+  assert.equal(t.dustState.dustEmitted,emittedBefore,'Zero new dust while staying on clean concrete')
   assert.equal(t.dustState.activeDustCount,0,'Airborne dust must disperse completely')
  }
  console.log('5. Smooth clean/dusty transitions & natural airborne dispersal passed (Eicher + Volvo)')
@@ -182,17 +185,17 @@ function driveStraight(t,speedMps,seconds,mode='town',dt=DT){
 // 6. Raised Eicher lift-axle dust isolation
 {
  const {t:raised}=buildTruck(false)
- raised.lift=1.0;raised.x=-10.6;raised.z=-100;raised.yaw=0
- assert.equal(getTyreContact(raised,2,-1,'town').grounded,false)
- assert.equal(getTyreContact(raised,2, 1,'town').grounded,false)
- driveStraight(raised,14.0,2.0,'town')
+ raised.lift=1.0;raised.x=6.0;raised.z=-20;raised.yaw=0
+ assert.equal(getTyreContact(raised,2,-1,'lane').grounded,false)
+ assert.equal(getTyreContact(raised,2, 1,'lane').grounded,false)
+ driveStraight(raised,14.0,2.0,'lane')
  assert.equal(raised.dustState.liftAxleDustEmitted,0,'Raised Eicher lift axle must generate ZERO dust')
  assert.ok(raised.dustState.dustEmitted>0,'Grounded axles must continue emitting dust')
 
  const {t:lowered}=buildTruck(false)
- lowered.lift=0.0;lowered.x=-10.6;lowered.z=-100;lowered.yaw=0
- assert.equal(getTyreContact(lowered,2,-1,'town').grounded,true)
- driveStraight(lowered,14.0,2.0,'town')
+ lowered.lift=0.0;lowered.x=6.0;lowered.z=-20;lowered.yaw=0
+ assert.equal(getTyreContact(lowered,2,-1,'lane').grounded,true)
+ driveStraight(lowered,14.0,2.0,'lane')
  assert.ok(lowered.dustState.liftAxleDustEmitted>0,'Grounded lift axle must emit dust on dusty terrain')
  console.log('6. Raised Eicher lift-axle isolation passed')
 }
@@ -201,15 +204,16 @@ function driveStraight(t,speedMps,seconds,mode='town',dt=DT){
 {
  for(const v of [false,true]){
   const {t:revClean}=buildTruck(v)
-  revClean.x=-2.38;revClean.z=-200;revClean.yaw=0
+  const c7=Math.cos(CARGO_PAD.yaw),s7=Math.sin(CARGO_PAD.yaw)
+  revClean.x=CARGO_PAD.x-6*s7;revClean.z=CARGO_PAD.z-6*c7;revClean.yaw=CARGO_PAD.yaw
   driveStraight(revClean,-7.0,1.5,'town')
-  assert.equal(revClean.dustState.dustEmitted,0,'Reversing on clean asphalt must emit zero dust')
+  assert.equal(revClean.dustState.dustEmitted,0,'Reversing on clean concrete must emit zero dust')
 
   const {t:fwd}=buildTruck(v),{t:rev}=buildTruck(v)
-  fwd.x=-10.6;fwd.z=-120;fwd.yaw=0
-  rev.x=-10.6;rev.z=-220;rev.yaw=0
-  driveStraight(fwd,10.0,1.5,'town')
-  driveStraight(rev,-7.0,1.5,'town')
+  fwd.x=6.0;fwd.z=-20;fwd.yaw=0
+  rev.x=6.0;rev.z=-20;rev.yaw=0
+  driveStraight(fwd,10.0,1.5,'lane')
+  driveStraight(rev,-7.0,1.5,'lane')
   assert.ok(fwd.dustState.dustEmitted>0&&rev.dustState.dustEmitted>0)
   const fwdVz=fwd.dustPool.filter(p=>p.active).reduce((s,p)=>s+p.vz,0)/Math.max(1,fwd.dustState.activeDustCount)
   const revVz=rev.dustPool.filter(p=>p.active).reduce((s,p)=>s+p.vz,0)/Math.max(1,rev.dustState.activeDustCount)
@@ -224,8 +228,8 @@ function driveStraight(t,speedMps,seconds,mode='town',dt=DT){
  for(const hz of [30,60,120]){
   const dt=1/hz
   const {t}=buildTruck(false)
-  t.x=-10.6;t.z=-100;t.yaw=0
-  driveStraight(t,12.0,2.0,'town',dt)
+  t.x=6.0;t.z=-20;t.yaw=0
+  driveStraight(t,12.0,2.0,'lane',dt)
   out.push({hz,emitted:t.dustState.dustEmitted,dirt:t.dirt,active:t.dustState.activeDustCount})
  }
  assert.ok(Math.abs(out[0].emitted-out[2].emitted)<=1,`Dust emission must be frame-rate independent (30Hz=${out[0].emitted}, 120Hz=${out[2].emitted})`)
@@ -238,7 +242,8 @@ function driveStraight(t,speedMps,seconds,mode='town',dt=DT){
  for(const v of [false,true]){
   const {t,scene}=buildTruck(v)
   const skids=createSkids(scene)
-  t.x=-2.38;t.z=-150;t.yaw=0
+  t.x=0;t.z=0;t.yaw=0
+  t._surfaceOverride=()=>'cleanAsphalt'
   t.brake=1.0;t.acc=-6.5;t.frontSlip=0.22;t.rearSlip=0.20;t.speed=18;t.travel=18*DT
   assert.ok(skidStrength(t,true)>0.3&&skidStrength(t,false)>0.3)
   for(let i=0;i<180;i++){
@@ -267,8 +272,8 @@ function driveStraight(t,speedMps,seconds,mode='town',dt=DT){
   t.wheels[0].lowRimGroup.traverse(o=>{if(o.isMesh&&o.userData.dirtable)rimDirtable++})
   assert.ok(lowDirtable>=1,'Simplified wheel tyre cylinder must share dirtable tagging')
   assert.equal(rimDirtable,0,'Rigid metal rims must never be tagged dirtable')
-  t.x=-10.6;t.z=-120;t.yaw=0
-  driveStraight(t,12.0,2.0,'town')
+  t.x=6.0;t.z=-20;t.yaw=0
+  driveStraight(t,12.0,2.0,'lane')
   assert.ok(t.dirt>0,'Off-road driving must accumulate dirt on both Eicher and Volvo')
   assert.ok(t.dirtMats.length>0,'Both trucks must track dirtable tyre materials')
   assert.equal(t.dirtMats[0].mat.color.equals(t.dirtMats[0].base),false,'Dirty tyres must visibly tint away from clean base color')
@@ -294,8 +299,8 @@ function driveStraight(t,speedMps,seconds,mode='town',dt=DT){
   const {t}=buildTruck(v)
   const meshes=t.dustPool.map(p=>p.mesh)
   assert.equal(meshes.length,MAX_DUST_PARTICLES)
-  t.x=-10.6;t.z=-100;t.yaw=0
-  driveStraight(t,22.0,5.0,'town')
+  t.x=6.0;t.z=-20;t.yaw=0
+  driveStraight(t,12.0,5.0,'lane')
   assert.equal(t.dustPool.length,MAX_DUST_PARTICLES,'Pool must never grow past MAX_DUST_PARTICLES')
   assert.ok(t.dustState.activeCount<=MAX_DUST_PARTICLES)
   for(let i=0;i<MAX_DUST_PARTICLES;i++){

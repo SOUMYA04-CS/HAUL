@@ -57,7 +57,7 @@ function makeMemoryStorage(){
  assert.ok(/KeyE:\(\)\s*=>\s*shift\(1\)/.test(mainSrc),'E must be bound to upshift')
  assert.ok(/KeyQ:\(\)\s*=>\s*shift\(-1\)/.test(mainSrc),'Q must be bound to downshift')
  assert.ok(/KeyN:selectNeutralAction/.test(mainSrc),'N must be bound to direct neutral selection')
- assert.ok(!/\bKeyJ\s*:/.test(mainSrc)&&!/\bKeyK\s*:/.test(mainSrc),'Legacy J/K shift bindings must be removed')
+ assert.ok(!/\bKeyJ\s*:/.test(mainSrc)&&!/\bKeyK\s*:\s*\(\)\s*=>\s*shift\b/.test(mainSrc),'Legacy J/K shift bindings must be removed')
  assert.ok(!/KeyE:\s*startEngine/.test(mainSrc)&&!/KeyQ:\s*toggleDirection/.test(mainSrc),'Legacy E ignition & Q reverse bindings must be removed')
  assert.ok(/if\(!e\.repeat\)actions\[e\.code\]\?\.\(\)/.test(mainSrc),'Auto-repeat guard must protect gear and ignition keys')
  // Preserve existing starter & ignition physics (cranking, battery sag, breakdown block)

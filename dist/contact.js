@@ -1,4 +1,4 @@
-import {bridge,locate} from './course.js'
+import {sampleRoadHeight} from './course.js'
 const {abs,cos,sin,hypot,floor,max}=Math
 
 // Oriented rectangles use the same local +X and +Z axes as the renderer.
@@ -9,7 +9,7 @@ export function body(x,z,yaw,w,l,y=0,height=2){
 export function truckBody(t,p=t){
  const offset=t.L/2-t.rear
  const x=p.x+offset*sin(p.yaw),z=p.z+offset*cos(p.yaw)
- const level=abs(locate(x,z).offset)<9.6?bridge(-z,x):0
+ const level=sampleRoadHeight(x,z,t.roadY??0)
  return body(x,z,p.yaw,1.28,t.L/2,level,3.8)
 }
 export function intersects(a,b){
@@ -63,17 +63,31 @@ export function scenery(){
     }
    }
  }
- return {capture,hit}
+ function addBox(x,z,yaw,w,l,y,h,kerb=true){
+  const shape=body(x,z,yaw,w,l,y,h)
+  shape.kerb=kerb
+  insert(shape)
+ }
+ return {capture,hit,addBox}
 }
 export function contact(t,old,world){
  const dx=t.x-old.x,dz=t.z-old.z
  const angle=Math.atan2(sin(t.yaw-old.yaw),cos(t.yaw-old.yaw))
  const steps=max(1,Math.ceil((hypot(dx,dz)+abs(angle)*t.L)/.22))
+ const oldBox=truckBody(t,old)
+ const stuckSolid=world.solids.hit(oldBox)
+ const endBox=truckBody(t)
  for(let i=1;i<=steps;i++){
   const f=i/steps
   const box=truckBody(t,{x:old.x+dx*f,z:old.z+dz*f,yaw:old.yaw+angle*f})
   const solid=world.solids.hit(box)
-  if(solid)return solid.kerb?'Road edge · kerb or rail':'Obstacle contact'
+  if(solid){
+   // Never soft-lock if already grazing a barrier: allow any escape move that increases separation!
+   if(stuckSolid&&(solid===stuckSolid||hypot(endBox.x-solid.x,endBox.z-solid.z)>hypot(oldBox.x-solid.x,oldBox.z-solid.z)+1e-4)){
+    continue
+   }
+   return solid.kerb?'Road edge · kerb or rail':'Obstacle contact'
+  }
   for(const car of world.cars)if(intersects(box,car.box))return 'Traffic contact'
   for(const car of world.parked)if(intersects(box,car))return 'Parked vehicle contact'
  }

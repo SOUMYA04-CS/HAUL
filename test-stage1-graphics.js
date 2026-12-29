@@ -27,7 +27,7 @@ const {lamps,syncLights,setHeadlightMode,HEADLIGHT_LOW}=await import('./dist/lig
 const {getCrankElectricalState,getGaugeCalibrationState,getTabletBootState,advanceStartupAnimations,triggerStartupAnimations}=await import('./dist/electrical.js')
 const {navigatorMap}=await import('./dist/minimap.js')
 const {interior,computeEicherClusterState}=await import('./dist/interior.js')
-const {CAMERA_MODES,CAMERA_COUNT,getCameraMode,getCameraLabel,isInteriorCamera,createCameraRig}=await import('./dist/cameras.js')
+const {CAMERA_MODES,CAMERA_COUNT,getCameraMode,getCameraLabel,isInteriorCamera,isHoverCamera,createCameraRig}=await import('./dist/cameras.js')
 const {paving,setRoadWetness}=await import('./dist/land.js')
 const {model}=await import('./dist/physics.js')
 
@@ -92,8 +92,8 @@ assert.ok(applySceneAnisotropy(sc,8)>=1,'Anisotropy helper must update scene tex
 console.log('4. Grounded Contact AO & texture anisotropy helper passed')
 
 // 5. Scalable 7-mode Camera Architecture (Dashboard removed), smooth transitions & clipping planes
-assert.equal(CAMERA_COUNT,7)
-assert.deepEqual(CAMERA_MODES.map(m=>m.key),['orbit','chase','cockpit','chaseClose','hood','bumper','cinematic'])
+assert.equal(CAMERA_COUNT,8)
+assert.deepEqual(CAMERA_MODES.map(m=>m.key),['orbit','chase','cockpit','chaseClose','hood','bumper','cinematic','hover'])
 assert.equal(getCameraLabel(0),'Orbit')
 assert.equal(getCameraLabel(1),'Chase')
 assert.equal(getCameraLabel(2),'Cockpit')
@@ -101,7 +101,9 @@ assert.equal(getCameraLabel(3),'Chase close')
 assert.equal(getCameraLabel(4),'Hood')
 assert.equal(getCameraLabel(5),'Bumper')
 assert.equal(getCameraLabel(6),'Cinematic')
+assert.equal(getCameraLabel(7),'Hover')
 assert.equal(isInteriorCamera(2),true);assert.equal(isInteriorCamera(3),false)
+assert.equal(isHoverCamera(7),true);assert.equal(isHoverCamera(0),false)
 assert.ok(getCameraMode(2).near<=0.03&&getCameraMode(0).near>=0.12,'Cockpit near clip must stay tight while exterior near clip maximizes depth precision')
 
 const rig=createCameraRig(),cam=new T.PerspectiveCamera(34,16/9,.025,500)
@@ -129,7 +131,10 @@ rig.beginTransition(cam,1,0,false)
 assert.equal(rig.isTransitioning(),true)
 for(let i=0;i<30;i++)rig.apply(cam,{t:t0,trucks,mode:'town',camMode:1,aspect:16/9,pan:0.2,alt:0.3,zoom:1,wide:false,head:0,tilt:0,dt:1/60,center,fit,innerHeight:900})
 assert.equal(rig.isTransitioning(),false,'Camera transition must converge cleanly within 0.5 s')
-console.log('5. 7-mode camera rig (Orbit/Chase/Cockpit/Chase close/Hood/Bumper/Cinematic), transitions & clipping passed')
+rig.beginTransition(cam,7,0,true)
+rig.apply(cam,{t:t0,trucks,mode:'town',camMode:7,aspect:16/9,pan:0,alt:.3,zoom:1,wide:false,head:0,tilt:0,hover:{x:-92,y:58,z:53,yaw:.4,pitch:-.8},dt:1/60,center,fit,innerHeight:900})
+assert.ok(Math.abs(cam.position.x+92)<.01&&Math.abs(cam.position.y-58)<.01&&Math.abs(cam.position.z-53)<.01&&cam.far>=2000,'Hover camera must fly freely to exact world pose with extended far plane')
+console.log('5. 8-mode camera rig (Orbit/Chase/Cockpit/Chase close/Hood/Bumper/Cinematic/Hover), transitions & clipping passed')
 
 // 6. Perf monitor & DOM / renderer source integration checks
 const pm=createPerfMonitor(10)

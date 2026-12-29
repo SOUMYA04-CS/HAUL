@@ -152,9 +152,10 @@ export function updateInstruments(t,dt,speed,ax,opts={}){
  const toCoolant=(engNow-t.temp)*jacketK
  const toAmbient=(engNow-ambient)*(.0075+.00045*absSpeed)
  t.engineTemp=clamp(engNow+((blockHeatIn-toCoolant-toAmbient)/1.55)*dt,ambient,142)
- // Lightweight simulated game-world clock (1 game min per 10 real sec; paused when opts.paused)
+ // Simulated game-world clock (default 1x = 1 game min per 10 real sec; supports optional t.timeScale)
  if(!opts?.paused&&!t.paused&&dt>0){
-  t.worldTimeMin=((typeof t.worldTimeMin==='number'&&Number.isFinite(t.worldTimeMin)?t.worldTimeMin:14*60+35)+dt*.1)%1440
+  const ts=typeof t.timeScale==='number'&&Number.isFinite(t.timeScale)?Math.max(0,t.timeScale):1
+  t.worldTimeMin=((typeof t.worldTimeMin==='number'&&Number.isFinite(t.worldTimeMin)?t.worldTimeMin:14*60+35)+dt*.1*ts)%1440
  }
  t.coolantLow=coolantFrac<spec.coolantLowFrac
  t.overheating=t.temp>=spec.overheatTemp

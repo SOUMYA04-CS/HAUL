@@ -1,8 +1,9 @@
 import {T,mat,canvas,decal,both,pi,box,group} from './parts.js'
+import {getCrankElectricalState} from './electrical.js'
 function glow(color){
  let m=canvas(96,96,(c,w)=>{
   let a=c.createRadialGradient(48,48,0,48,48,48)
-  for(let [d,k] of [[0,.95],[.12,.61],[.29,.27],[.54,.087],[1,0]])a.addColorStop(d,'rgba('+color+','+k+')')
+  for(let [d,k] of [[0,.74],[.10,.42],[.24,.15],[.46,.035],[1,0]])a.addColorStop(d,'rgba('+color+','+k+')')
   c.fillStyle=a;c.fillRect(0,0,w,w)
  })
  m.visible=false
@@ -78,7 +79,7 @@ export function lamps(t){
  }
  t.fogGlass=bulb(t.v?0x758695:0x20242a,0xf6f9ff,0xf2f6ff,1.1)
  t.drl=bulb(0xb0bdc8,0xf6faff,0xf0f6ff,1.65)
- t.tail=bulb(0x87131a,0xf52816,0xc80905,.52)
+ t.tail=bulb(0x87131a,0xff2c1a,0xe61008,2.2)
  t.flash={};t.blinkGlow={};t.glow=glow(LED_BEAM_RGB)
  for(let s of both){
   t.flash[s]=bulb(0xb1550c,0xffa900,0xff7100,1.38)
@@ -117,13 +118,13 @@ export function selfCancel(t){
  if(t.turned&&t.steer*t.signal<.07)changeSignal(t,t.signal)
 }
 export function syncLights(t,now){
- const bus=t.batDead?0:(t.busPower??1)
+ const bus=getCrankElectricalState(t).highPowerMult
  const effMode=bus>0?getEffectiveHeadlightMode(t):HEADLIGHT_OFF
  const hl=effMode>0
  const spec=HEADLIGHT_BEAM_SPECS[effMode]
  const blink=!!t.signal&&bus>0&&(now-t.phase)%760<380
  const bit=(hl?4:0)+(blink&&t.signal!==1?1:0)+(blink&&t.signal!==-1?2:0)
- const dimQ=Math.round(bus*20)
+ const dimQ=Math.round(bus*40)
  if(t.flags===bit&&t._lightDim===dimQ&&t.beamMode===effMode)return false
  t.flags=bit;t._lightDim=dimQ;t.beamMode=effMode
  const headScale=bus*spec.emitterScale
@@ -148,7 +149,7 @@ export function beams(ctx,trucks,at){
  g.addColorStop(0,'rgba(105,129,159,.16)');g.addColorStop(1,'rgba(99,124,152,.29)')
  ctx.fillStyle=g;ctx.fillRect(0,0,w,h)
  for(let t of trucks){
-  const bus=t.batDead?0:(t.busPower??1)
+  const bus=getCrankElectricalState(t).highPowerMult
   if(!t.headlights||bus<=0)continue
   let cs=Math.cos(t.yaw),sn=Math.sin(t.yaw)
   function project(u,d){

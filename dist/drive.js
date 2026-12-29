@@ -2,7 +2,7 @@ import {axleOverloaded} from './physics.js'
 import {contact} from './contact.js'
 import {settleGrip} from './grip.js'
 import {gearFor,isClutchDisengaged} from './drivetrain.js'
-import {canCrankStarter} from './electrical.js'
+import {canCrankStarter,triggerStartupAnimations,clearStartupAnimations} from './electrical.js'
 import {recordStarterAttempt,recordVehicleImpact} from './failure-risk.js'
 import {isFailureActive} from './failures.js'
 import {computeTruckTyreStates,applyTruckTyreDeformation} from './tyres.js'
@@ -35,7 +35,7 @@ export function spawn(t,auto=false){
   let loc=$('destination').value
   t.station=loc==='station'
   if(loc==='garage'){
-   Object.assign(t,exitPose(0),{speed:0,ignition:'off',rpm:0,crank:0,guided:false,exitDistance:0,s:0,remaining:total-40,handbrake:true,springBrake:true,parkAirReleased:false,handbrakeAnim:1,handbrakeWarn:0,hbPrompted:false,hbNoticeCd:0})
+   Object.assign(t,exitPose(0),{speed:0,ignition:'off',acc:false,rpm:0,crank:0,guided:false,exitDistance:0,s:0,remaining:total-40,handbrake:true,springBrake:true,parkAirReleased:false,handbrakeAnim:1,handbrakeWarn:0,hbPrompted:false,hbNoticeCd:0});clearStartupAnimations(t)
    if(t.handbrakePivot)t.handbrakePivot.rotation.x=.56
    linkRide(t,linkHeight)
    return
@@ -73,9 +73,12 @@ export function ignite(t){
   return false
  }
  recordStarterAttempt(t,1.0)
+ const fromOff=t.ignition==='off'
+ const wasAcc=!!t.acc
  t.startBlocked='';t.starterFailed='';t.starterCrankTime=0
  t.acc=true;t.stalled=false;t.ignition='starting';t.crank=0
  t.ignitionSequence=++ignitionSequence;t.startupElapsed=0;t.startupFlareAge=null
+ if(fromOff)triggerStartupAnimations(t,{sweep:true,boot:!wasAcc,forceBoot:!wasAcc})
  return true
 }
 // Slow the demo for the same lights as the AI cars. Track the cab nose,

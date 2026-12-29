@@ -4,7 +4,7 @@ import {mergeGeometries} from './buffer.js'
 export {T}
 export const pi=Math.PI, tau=pi*2, both=[-1,1], V=(...args)=>new T.Vector3(...args)
 export const mat=(color,roughness=.56,metalness=.12,options={})=>new T.MeshStandardMaterial({color,roughness,metalness,...options})
-export const black=mat(0x11151a), rubber=mat(0x212429,.91,.02), iron=mat(0x303740,.55,.48),plastic=mat(0x353b43,.68,.05), deep=mat(0x080a0d,.9,0), rim=mat(0xabb1b6,.32,.48),chrome=mat(0xdde1e4,.16,.82), steel=mat(0x68727c,.38,.58),orange=mat(0xffad19,.35,.14,{emissive:0x603000}), white=mat(0xfffdf6),lens=mat(0xe8f6ff,.2,.34,{emissive:0x646b70}),red=mat(0xbd131a,.38,.15)
+export const black=mat(0x11151a,.62,.10,{envMapIntensity:.75}), rubber=mat(0x1e2126,.92,.02,{envMapIntensity:.45}), iron=mat(0x323942,.52,.55,{envMapIntensity:.85}),plastic=mat(0x313740,.62,.04,{envMapIntensity:.65}), deep=mat(0x080a0d,.90,.02,{envMapIntensity:.35}), rim=mat(0xb6bcc2,.26,.68,{envMapIntensity:1.05}),chrome=mat(0xe4e8ec,.09,.94,{envMapIntensity:1.25}), steel=mat(0x727c86,.30,.72,{envMapIntensity:1.0}),orange=mat(0xffad19,.32,.14,{emissive:0x603000}), white=mat(0xfaf8f2,.52,.04),lens=mat(0xe8f6ff,.14,.28,{emissive:0x646b70,envMapIntensity:1.15}),red=mat(0xbd131a,.34,.16,{envMapIntensity:.95})
 const cache=new Map()
 function geo(key,build){if(!cache.has(key))cache.set(key,build());return cache.get(key)}
 export function group(p,x=0,y=0,z=0){let g=new T.Group;g.position.set(x,y,z);p?.add(g);return g}

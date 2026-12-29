@@ -3,6 +3,7 @@ import {volvo} from './front.js'
 import {addMirror,auxiliaryMirrors} from './mirrors.js'
 import {halos} from './lights.js'
 import {T,pi,both,V,mat,group,box,cyl,line,path,panel,side,label,black,rubber,iron,plastic,deep,rim,chrome,steel,diskLogo,grille} from './parts.js'
+import {createTruckGlassMaterial} from './graphics.js'
 const foil=mat(0xc2d1dd,.12,.65),graphite=mat(0x20242b,.37,.38),darkGrey=mat(0x101319,.38,.04)
 export function bumper(t,p){
 if(!t.v)return eicherBumper(t,p)
@@ -24,8 +25,7 @@ for(let z=.322;z<.771;z+=.055)box(p,black,s*1.244,.5+j*.268,z,.006,.017,.028)}
 export function exterior(t,p){
 if(!t.v)return eicherCab(t,p)
 const m=t.paint,W=1.237,H=3.328,back=2.367
-let glass=t.glass=mat(0x354654,.13,.34,{transparent:true,opacity:.64,side:T.DoubleSide,depthWrite:false})
-glass.userData.glass=true
+let glass=t.glass=createTruckGlassMaterial(0x304250,.44,true)
 box(p,m,0,1.589,1.251,W*2,.463,2.322,.059)
 box(p,m,0,1.899,.221,W*2,.466,.265,.052)
 for(let s of both)box(p,m,s*(W-.056),1.936,1.338,.112,.447,back-.267,.026)

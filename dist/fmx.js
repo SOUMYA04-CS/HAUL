@@ -1,6 +1,7 @@
 // Adapted from "volvo fmx" by yarifmx (CC BY 4.0). Full credit in the
 // controls dialog and GLB metadata. Coordinates are metres, nose along -Z.
 import {T,mat,mesh,group,box,side,bake,label,both,pi,iron,black,plastic} from './parts.js'
+import {createTruckGlassMaterial} from './graphics.js'
 import {addMirror,auxiliaryMirrors} from './mirrors.js'
 import {halos} from './lights.js'
 
@@ -57,11 +58,10 @@ export async function loadFMX(){
 
 export function attachFMX(t,base,skin){
  const parts=t.fmx
- const glass=t.glass=mat(0x304658,.14,.26,{transparent:true,opacity:.59,depthWrite:false})
- glass.userData.glass=true
+ const glass=t.glass=createTruckGlassMaterial(0x2a3f50,.44,false)
  const materials={paint:t.paint,inserts:plastic,glass,head:t.headGlass,reflector:t.headReflector,drl:t.drl,
-  turnL:t.flash[-1],turnR:t.flash[1],frame:iron,step:mat(0x424950,.6,.3),
-  trim:mat(0x252c32,.55,.22),grille:mat(0x101419,.7,.16),alloy:mat(0xc0cbd1,.27,.53)}
+  turnL:t.flash[-1],turnR:t.flash[1],frame:iron,step:mat(0x464e56,.46,.52,{envMapIntensity:.9}),
+  trim:mat(0x232a30,.58,.12,{envMapIntensity:.7}),grille:mat(0x101419,.62,.20,{envMapIntensity:.7}),alloy:mat(0xc8d2d8,.20,.82,{envMapIntensity:1.15})}
  // Frame follows chassis pitch and roll. Cab parts follow the suspended cab.
  for(const [name,material] of Object.entries(materials)){
   const o=mesh(name==='frame'?base:skin,parts[name],material)

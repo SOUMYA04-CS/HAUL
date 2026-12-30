@@ -7,7 +7,7 @@ const K0=0.9996;
 const DEG=Math.PI/180;
 const LON0=87*DEG;
 const FALSE_EASTING=500000;
-const FALSE_NORTHING=10000000;
+const FALSE_NORTHING=0;
 
 export const BARDHAMAN_MAP_TRANSFORM=Object.freeze({
   projection:'EPSG:32645',

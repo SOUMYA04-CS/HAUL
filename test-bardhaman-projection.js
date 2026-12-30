@@ -14,7 +14,7 @@ const sadarghat=bardhamanToGame(23.2162,87.8505);
 close(sadarghat.x,-931.66,0.1);close(sadarghat.z,1852.96,0.1);
 const p=projectUtm45N(23.2602,87.8727);
 assert.ok(p.easting>580000&&p.easting<600000);
-assert.ok(p.northing>12560000&&p.northing<12580000);
+assert.ok(p.northing>2500000&&p.northing<2700000);
 assert.ok(getBardhamanProjectionAnchor().easting>0);
 assert.throws(()=>projectUtm45N(NaN,87.87),RangeError);
 console.log('Bardhaman UTM Zone 45N projection and protected anchor tests passed.');

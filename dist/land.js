@@ -151,18 +151,19 @@ export function streets(root,streamer=null){
 
  for(const road of ROADS){
   const isMainBridge=road.id==='nh116a_bridge'
-  const isCurved=road.elevated||road.id==='nh116a_upper_loop'||road.id==='kalna_outer'||road.id==='kalna_cargo'||road.id==='kalna_link'||road.id==='station_road'||road.id==='badshahi_underpass'||road.id==='badshahi_east'||road.id==='gt_road_south'||road.id==='bb_ghosh_road'||road.id==='gt_road_nw_ext'||road.id==='nh19_bypass'||road.id==='nh116a_north_ext'||road.id==='kalna_road_south'
-  const stripLen=isCurved?40:75
+  const isCityBranch=road.id==='route13_gt_nw'||road.id==='sh114_nababhat'||road.id==='gt_road_central'||road.id==='route13_sripally'||road.id==='nh116a_south'||road.id==='bb_ghosh_road'||road.id==='raiganj_central_link'||road.id==='kalna_road_east'||road.id==='eastern_city_link'
+  const isCurved=road.elevated||road.id==='nh116a_upper_loop'||road.id==='kalna_outer'||road.id==='kalna_cargo'||road.id==='kalna_link'||road.id==='station_road'||road.id==='badshahi_underpass'||road.id==='badshahi_east'||road.id==='nh19_corridor'||isCityBranch
+  const stripLen=road.id==='nh19_corridor'?64:(isCurved?42:75)
   const n=max(2,Math.ceil(road.length/stripLen))
-  const baseLift=isMainBridge?.030:road.id==='nh116a_upper_loop'?.026:road.elevated?.025:.016
+  const baseLift=isMainBridge?.030:road.id==='nh116a_upper_loop'?.026:road.elevated?.025:road.id==='nh19_corridor'?.019:.016
   for(let k=0;k<n;k++){
    const s0=(k/n)*road.length,s1=((k+1)/n)*road.length
    const sMid=(s0+s1)*.5
    const mid=road.sample(sMid,0)
-   // Clean per-road-type markings: 4-lane divided (0), plain junction/gore (1), 2-way undivided (2), 1-way ramp with arrows (3)
+   // Clean per-road-type markings: 4-lane divided (0), plain junction/gore (1), 2-way undivided (2), 1-way ramp (3)
    const matIdx=isMainBridge
     ?((sMid>=374&&sMid<=440)||(sMid>=616&&sMid<=656)||(sMid>=884&&sMid<=914)?1:(sMid<616?0:2))
-    :(road.id==='nh19_bypass'?0
+    :(road.id==='nh19_corridor'?0
       :((road.id==='gt_road_nw'&&sMid>road.length-40)
       ||(road.id==='nh116a_teardrop'&&(sMid<36||sMid>road.length-54))
       ||(road.id==='nh116a_upper_loop'&&(sMid<46||(sMid>=124&&sMid<=174)))
@@ -174,7 +175,7 @@ export function streets(root,streamer=null){
    const obj=sheet(root,maps[matIdx],4,segs,(i,j)=>{
     const s=s0+(s1-s0)*(j/segs)
     const w=road.widthAt?road.widthAt(s):road.width
-    // Tuck ramp noses cleanly underneath bridge asphalt in overlap zones so zero edges or lines poke through!
+    // Tuck ramp noses cleanly underneath bridge asphalt & recess ground junction lips so seams never Z-fight!
     let lift=baseLift
     if(road.id==='gt_road_nw'&&s>road.length-40)lift=.020
     else if(road.id==='nh116a_teardrop'&&s>road.length-54){const f=max(0,min(1,(s-(road.length-54))/26));lift=.025-.040*f}
@@ -187,7 +188,8 @@ export function streets(root,streamer=null){
     else if(road.id==='kalna_link'&&(s<24||s>road.length-34))lift=.011
     else if(road.id==='nh116a_upper_loop'&&s>road.length-24)lift=.011
     else if(road.id==='station_road'&&s<24)lift=.012
-    else if((road.id==='gt_road_south'||road.id==='bb_ghosh_road'||road.id==='gt_road_nw_ext'||road.id==='nh116a_north_ext'||road.id==='kalna_road_south')&&(s<28||s>road.length-28))lift=.012
+    else if(road.id==='nh116a_south'&&abs(s-415)<32)lift=.013
+    else if(isCityBranch&&(s<30||s>road.length-30))lift=.013
     const p=road.sample(s,(i/4-.5)*w)
     return [p.x,p.y+lift,p.z]
    },vRep)

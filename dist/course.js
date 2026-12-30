@@ -5,7 +5,7 @@ import {getSpec} from './specs.js'
 import {
  WORLD_BOUNDS,ORIGIN_PAD,isOnOriginPad,ROADS,ROAD_BY_ID,PRIMARY_ROAD,GT_HIGHWAY_START_S,
  RAIL_LINE,DVC_CANAL,LANDMARKS,LANDMARK_BY_ID,DESTINATIONS,BENCHMARK_ZONES,
- BRIDGE_SPEC,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,STATION_SPEC,stPt,isOnStationForecourt,
+ BRIDGE_SPEC,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,STATION_SPEC,stPt,isOnStationForecourt,DAMODAR_RIVER_PTS,
  MAP_SIGNALS,queryRoadNetwork,sampleRoadHeight,isOnAnyPavedRoad,describeLocation,
  isRoadBlocked2D,isSameLevelRoadBlocked,isRailOrCanalBlocked2D,
  STATION_HUB,CARGO_YARD,DOWN_JOINT,isOnCargoYard,isInStationComplex
@@ -14,7 +14,7 @@ import {
 export {
  WORLD_BOUNDS,ORIGIN_PAD,isOnOriginPad,ROADS,ROAD_BY_ID,PRIMARY_ROAD,RAIL_LINE,DVC_CANAL,
  LANDMARKS,LANDMARK_BY_ID,DESTINATIONS,BENCHMARK_ZONES,
- BRIDGE_SPEC,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,STATION_SPEC,stPt,isOnStationForecourt,
+ BRIDGE_SPEC,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,STATION_SPEC,stPt,isOnStationForecourt,DAMODAR_RIVER_PTS,
  queryRoadNetwork,sampleRoadHeight,isOnAnyPavedRoad,describeLocation,
  isRoadBlocked2D,isSameLevelRoadBlocked,isRailOrCanalBlocked2D,
  STATION_HUB,CARGO_YARD,DOWN_JOINT,isOnCargoYard,isInStationComplex

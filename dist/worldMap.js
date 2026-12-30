@@ -4,12 +4,13 @@ import {
  BRIDGE_SPEC,JUNCTION6_DECK,isOnJunction6Deck,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,
  BRIDGE_LANDMARKS,BRIDGE_DESTINATIONS,
  createBardhamanBridgeRoads,
- STATION_SPEC,stPt,isOnStationForecourt
+ STATION_SPEC,stPt,isOnStationForecourt,
+ CITY_LANDMARKS,CITY_DESTINATIONS,DAMODAR_RIVER_PTS,createBardhamanCityRoads
 } from './sections/index.js'
 
 const {sin,cos,abs,max,min,PI,hypot,floor,ceil,atan2}=Math
 
-export {BRIDGE_SPEC,JUNCTION6_DECK,isOnJunction6Deck,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,BRIDGE_LANDMARKS,BRIDGE_DESTINATIONS,STATION_SPEC,stPt,isOnStationForecourt}
+export {BRIDGE_SPEC,JUNCTION6_DECK,isOnJunction6Deck,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,BRIDGE_LANDMARKS,BRIDGE_DESTINATIONS,STATION_SPEC,stPt,isOnStationForecourt,CITY_LANDMARKS,CITY_DESTINATIONS,DAMODAR_RIVER_PTS}
 
 export const WORLD_BOUNDS=Object.freeze({
  minX:-2650,maxX:2550,
@@ -126,7 +127,10 @@ export function buildSpline(spec){
  }
 }
 
-export const ROADS=Object.freeze(createBardhamanBridgeRoads(buildSpline))
+const PROTECTED_BRIDGE_ROADS=createBardhamanBridgeRoads(buildSpline)
+const PROTECTED_BY_ID=Object.fromEntries(PROTECTED_BRIDGE_ROADS.map(r=>[r.id,r]))
+const CITY_ROADS=createBardhamanCityRoads(buildSpline,PROTECTED_BY_ID)
+export const ROADS=Object.freeze([...PROTECTED_BRIDGE_ROADS,...CITY_ROADS])
 export const ROAD_BY_ID=Object.freeze(Object.fromEntries(ROADS.map(r=>[r.id,r])))
 export const PRIMARY_ROAD=ROAD_BY_ID.nh116a_bridge
 export const GT_HIGHWAY_START_S=BRIDGE_SPEC.sJunction
@@ -137,11 +141,14 @@ export const STATION_HUB=null
 export const CARGO_YARD=CARGO_PAD
 export const DOWN_JOINT=null
 
-export const LANDMARKS=BRIDGE_LANDMARKS
+export const LANDMARKS=Object.freeze([...BRIDGE_LANDMARKS,...CITY_LANDMARKS])
 export const LANDMARK_BY_ID=Object.freeze(Object.fromEntries(LANDMARKS.map(l=>[l.id,l])))
-export const DESTINATIONS=BRIDGE_DESTINATIONS
+export const DESTINATIONS=Object.freeze({...BRIDGE_DESTINATIONS,...CITY_DESTINATIONS})
 export const BENCHMARK_ZONES=Object.freeze([
- {id:'bridge',name:'Bardhaman Cable-Stayed Bridge',road:'nh116a_bridge',s:440,lane:-5.0}
+ {id:'bridge',name:'Bardhaman Cable-Stayed Bridge',road:'nh116a_bridge',s:440,lane:-5.0},
+ {id:'nababhat',name:'Nababhat Junction (NH 19 × RT 13)',road:'route13_gt_nw',s:700,lane:-3.2},
+ {id:'central',name:'Curzon Gate · Central Bardhaman',road:'gt_road_central',s:395,lane:-2.8},
+ {id:'ulhas',name:'Ulhas (NH 19 East × Route 13)',road:'nh19_corridor',s:4420,lane:-4.5}
 ])
 export const MAP_SIGNALS=Object.freeze([])
 
@@ -267,7 +274,9 @@ export function describeLocation(x,z,y=0){
  }
  const hits=queryRoadNetwork(x,z,y)
  if(hits.length&&hits[0].dist<hits[0].road.halfW+8){
-  return {place:hits[0].road.name,zone:'Bridge Section',landmark:null}
+  const rid=hits[0].road.id
+  const zn=rid==='nh19_corridor'?'NH 19 Corridor':rid.startsWith('route13')||rid==='gt_road_central'?'Route 13 · GT Road':rid==='kalna_road_east'?'East Bardhaman':'Bardhaman'
+  return {place:hits[0].road.name,zone:zn,landmark:null}
  }
- return {place:'Bardhaman Bridge Section',zone:'Bridge Section',landmark:null}
+ return {place:'Bardhaman Outskirts',zone:'Bardhaman',landmark:null}
 }

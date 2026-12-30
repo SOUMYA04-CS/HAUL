@@ -84,12 +84,7 @@ export const BRIDGE_LANDMARKS=Object.freeze([
  {id:'teardrop',   name:'116A Teardrop Loop',    sub:'1-Way DN → UP (R=66m)',    road:'nh116a_teardrop',   s:360, x:338, z:32,   zone:'Bridge Section',tall:false},
  {id:'kalna',      name:'Kalna Road (SE ↔ Cargo)',sub:'Wow Biriyani → Kalna',    road:'kalna_outer',       s:660, x:318, z:155,  zone:'Bridge Section',tall:false},
  {id:'wowbiryani', name:'Wow Biriyani (Stop)',   sub:'NH 116A North Terminus',   road:'nh116a_bridge',     s:1080,x:132, z:-458, zone:'Bridge Section',tall:false},
- {id:'station',    name:'Barddhaman Jn Station', sub:'Eastern Rly · PF 1–8',     road:'station_road',      s:66,  x:-13, z:114,  zone:'Station Section',tall:true},
- {id:'spandan',    name:'Spandan Ground',        sub:'BB Ghosh Rd · West Town',  road:'bb_ghosh_road',     s:340, x:-405,z:355,  zone:'West Burdwan',tall:false},
- {id:'nababhat',   name:'Nababhat / Zoo Jct',    sub:'GT Rd NW × NH 19',         road:'gt_road_nw_ext',    s:490, x:-830,z:-370, zone:'North Burdwan',tall:false},
- {id:'nh19_katwa', name:'NH 19 Katwa Crossing',  sub:'Durgapur Expy × NH 116A',  road:'nh19_bypass',       s:1010,x:220, z:-745, zone:'NH 19 Corridor',tall:false},
- {id:'alisha',     name:'Alisha Bypass Jct',     sub:'NH 19 × Kalna × GT South', road:'nh19_bypass',       s:2580,x:520, z:680,  zone:'East Burdwan',tall:false},
- {id:'town_south', name:'Burdwan Town South',    sub:'GT Road South Arterial',   road:'gt_road_south',     s:580, x:180, z:825,  zone:'South Burdwan',tall:false}
+ {id:'station',    name:'Barddhaman Jn Station', sub:'Eastern Rly · PF 1–8',     road:'station_road',      s:66,  x:-13, z:114,  zone:'Station Section',tall:true}
 ])
 
 export const BRIDGE_DESTINATIONS=Object.freeze({
@@ -101,11 +96,7 @@ export const BRIDGE_DESTINATIONS=Object.freeze({
  kalna:      {label:'Kalna Road (Wow Biriyani → Kalna)',road:'kalna_outer',       s:280,  lane:0},
  cargo:      {label:'Cargo Section (50×50 m Pad)',     road:'nh116a_upper_loop',  s:285,  lane:0},
  wowbiryani: {label:'Wow Biriyani (North Stop)',       road:'nh116a_bridge',      s:1055, lane:-3.0},
- station:    {label:'Barddhaman Junction Station',     road:'station_road',       s:48,   lane:0},
- nababhat:   {label:'Nababhat / Zoo (NH 19 West)',     road:'gt_road_nw_ext',     s:320,  lane:-3.2},
- nh19:       {label:'NH 19 Bypass (Katwa Crossing)',   road:'nh19_bypass',        s:1000, lane:-4.5},
- alisha:     {label:'Alisha Bypass (Kalna × GT South)',road:'kalna_road_south',   s:460,  lane:-2.5},
- spandan:    {label:'BB Ghosh Road (Spandan Ground)',  road:'bb_ghosh_road',      s:280,  lane:-2.5}
+ station:    {label:'Barddhaman Junction Station',     road:'station_road',       s:48,   lane:0}
 })
 
 // Even-chord (~16 m) line & circular-arc control-point builders so Catmull-Rom never overshoots at tangent transitions!
@@ -307,50 +298,6 @@ export function createBardhamanBridgeRoads(buildSpline){
   ]
  })
 
- // 10-15. Remaining Burdwan Arterial Road Network (closes every open road into a complete ~6.5 km drivable city loop!)
- const GT_ROAD_SOUTH=buildSpline({
-  id:'gt_road_south',name:'GT Road South (Burdwan Town → Alisha Bypass)',kind:'arterial',width:14.0,step:2,elevated:false,
-  elev:()=>0,
-  ctrl:[
-   [-95,465],[-112,535],[-152,615],[-162,710],[-100,800],[45,840],[215,825],[385,770],[520,680]
-  ]
- })
- const BB_GHOSH_ROAD=buildSpline({
-  id:'bb_ghosh_road',name:'BB Ghosh Road (Spandan Ground → West Ring)',kind:'arterial',width:12.0,step:2,elevated:false,
-  elev:()=>0,
-  ctrl:[
-   [-95,285],[-165,295],[-290,325],[-460,370],[-640,355],[-770,235],[-810,45],[-775,-145],[-680,-280]
-  ]
- })
- const GT_ROAD_NW_EXT=buildSpline({
-  id:'gt_road_nw_ext',name:'GT Road NW (Burdwan Zoo → Nababhat NH 19)',kind:'arterial',width:16.0,step:2,elevated:false,
-  elev:()=>0,
-  ctrl:[
-   [-405,-155],[-530,-212],[-680,-280],[-830,-370],[-880,-520],[-740,-680]
-  ]
- })
- const NH19_BYPASS=buildSpline({
-  id:'nh19_bypass',name:'NH 19 Durgapur Expressway (Burdwan Northern & Eastern Ring)',kind:'highway',width:20.0,step:2,elevated:false,
-  elev:()=>0,
-  ctrl:[
-   [-740,-680],[-480,-785],[-140,-825],[220,-745],[520,-610],[740,-380],[840,-70],[815,260],[695,520],[520,680]
-  ]
- })
- const NH116A_NORTH_EXT=buildSpline({
-  id:'nh116a_north_ext',name:'NH 116A North (Wow Biriyani → NH 19 Katwa Crossing)',kind:'arterial',width:13.0,step:2,elevated:false,
-  elev:()=>0,
-  ctrl:[
-   pWowEnd,[162,-555],[190,-648],[220,-745]
-  ]
- })
- const KALNA_ROAD_SOUTH=buildSpline({
-  id:'kalna_road_south',name:'Kalna Road South (Loco Colony → Alisha Bypass)',kind:'arterial',width:12.0,step:2,elevated:false,
-  elev:()=>0,
-  ctrl:[
-   pK2South,[345,315],[395,445],[460,570],[520,680]
-  ]
- })
-
  return [
   NH116A_BRIDGE,
   GT_ROAD_NW,
@@ -361,13 +308,7 @@ export function createBardhamanBridgeRoads(buildSpline){
   KALNA_OUTER,
   KALNA_CARGO,
   KALNA_LINK,
-  STATION_ROAD,
-  GT_ROAD_SOUTH,
-  BB_GHOSH_ROAD,
-  GT_ROAD_NW_EXT,
-  NH19_BYPASS,
-  NH116A_NORTH_EXT,
-  KALNA_ROAD_SOUTH
+  STATION_ROAD
  ]
 }
 

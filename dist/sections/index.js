@@ -7,3 +7,6 @@ export {
 export {
  STATION_SPEC,stPt,isOnStationForecourt,buildBardhamanStationSection
 } from './bardhamanStation.js'
+export {
+ CITY_LANDMARKS,CITY_DESTINATIONS,CITY_ROAD_OSM_META,DAMODAR_RIVER_PTS,createBardhamanCityRoads
+} from './bardhamanCityRoads.js'

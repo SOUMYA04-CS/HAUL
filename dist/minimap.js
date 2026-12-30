@@ -1,5 +1,5 @@
 import {T,group,box,cyl,line,decal,black,steel,deep,iron,bake} from './parts.js'
-import {total,highwayStart,pathAt,signals,signalPhase,ROADS,ROAD_BY_ID,CARGO_PAD,BRIDGE_PONDS,STATION_SPEC,stPt,LANDMARKS,describeLocation} from './course.js'
+import {total,highwayStart,pathAt,signals,signalPhase,ROADS,ROAD_BY_ID,CARGO_PAD,BRIDGE_PONDS,STATION_SPEC,stPt,DAMODAR_RIVER_PTS,LANDMARKS,describeLocation} from './course.js'
 import {exitLength,exitPose} from './garage.js'
 import {displayGear} from './drivetrain.js'
 import {fuelText,engineTemperature,formatWorldTime} from './telemetry.js'
@@ -43,6 +43,10 @@ function drawWorldLayers(ctx,X,Z,scale,mapX,mapY,mapW,mapH,overview,cockpit,city
   ctx.stroke()
   if(ctx.setLineDash)ctx.setLineDash([])
  }
+ // Damodar River along the SW outskirts for geographic orientation
+ if(DAMODAR_RIVER_PTS?.length){
+  path(DAMODAR_RIVER_PTS.map(([x,z])=>({x,z})),Math.max(12,135*scale),'#153f59')
+ }
  // 2 reference ponds framing the Eastern Teardrop Loop & central triangle
  for(const pd of BRIDGE_PONDS){
   const px=X(pd.x),pz=Z(pd.z)
@@ -66,12 +70,16 @@ function drawWorldLayers(ctx,X,Z,scale,mapX,mapY,mapW,mapH,overview,cockpit,city
  if(CARGO_PAD)drawRotatedRect(ctx,X,Z,CARGO_PAD.x,CARGO_PAD.z,CARGO_PAD.yaw,CARGO_PAD.halfW,CARGO_PAD.halfL,'#1f4d43','#48d597',Math.max(1.4,2.6*scale))
  // Offroad Garage Link Road
  if(link.length)path(link,Math.max(2.6,9*scale),'#a6804b')
- // Ground-level roads (NH 19 Bypass in bold highway amber, Kalna corridor in yellow, city arterials in blue-grey!)
+ // Ground-level roads: NH 19 open corridor (amber), Kalna Rd (yellow), NH 116A South (cyan), Route 13 / GT (teal-blue), local urban (slate-blue)
  for(const rd of mapRoads){
   if(rd.elevated)continue
-  const isNH19=rd.id==='nh19_bypass'
-  const isKalna=rd.id==='kalna_outer'||rd.id==='kalna_cargo'||rd.id==='kalna_link'||rd.id==='kalna_road_south'
-  path(rd.pts,Math.max(isNH19?3.6:2.4,(isNH19?17:10)*scale),isNH19?'#f59e0b':isKalna?'#facc15':'#9bc3d6')
+  const isNH19=rd.id==='nh19_corridor'
+  const isKalna=rd.id==='kalna_outer'||rd.id==='kalna_cargo'||rd.id==='kalna_link'||rd.id==='kalna_road_east'
+  const is116A=rd.id==='nh116a_south'
+  const isRT13=rd.id==='route13_gt_nw'||rd.id==='gt_road_central'||rd.id==='route13_sripally'
+  const col=isNH19?'#f59e0b':isKalna?'#facc15':is116A?'#5ed4ff':isRT13?'#7dd3fc':'#9bc3d6'
+  const wPx=Math.max(isNH19?3.8:isRT13||is116A?2.8:2.2,(isNH19?19:isRT13||is116A?13:9.5)*scale)
+  path(rd.pts,wPx,col)
  }
  // Elevated ramps (GT Road NW, Bridge-to-Cargo Upper Loop UP->DN, and narrow 1-way Eastern Teardrop DN->UP)
  for(const rd of mapRoads){
@@ -493,10 +501,14 @@ export function createBigMap(root,canvas,controls={}){
    ctx.fillRect(sx-22,sy-9,44,18);ctx.strokeRect(sx-22,sy-9,44,18)
    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 10px Arial';ctx.fillText(txt,sx,sy+3.5)
   }
-  drawShield(-80,1490,'NH 19')
-  drawShield(-1290,-220,'NH 19')
-  drawShield(+590,-1050,'NH 116A','#14585a')
-  drawShield(+780,+1060,'GT RD','#2a475c')
+  drawShield(-1520,-760,'NH 19','#b45309')
+  drawShield(-1040,120,'NH 19','#b45309')
+  drawShield(440,1255,'NH 19','#b45309')
+  drawShield(-1205,-960,'SH 114','#854d0e')
+  drawShield(-740,-330,'RT 13','#155b38')
+  drawShield(520,970,'RT 13','#155b38')
+  drawShield(-230,1040,'116A','#14585a')
+  drawShield(1280,332,'KALNA','#854d0e')
   if(city?.cars)for(const car of city.cars){
    const p=car.g.position,px=X(p.x),pz=Z(p.z)
    if(px<0||px>W||pz<0||pz>H)continue

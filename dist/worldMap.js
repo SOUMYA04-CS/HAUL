@@ -7,10 +7,11 @@ import {
  STATION_SPEC,stPt,isOnStationForecourt,
  CITY_LANDMARKS,CITY_DESTINATIONS,DAMODAR_RIVER_PTS,createBardhamanCityRoads
 } from './sections/index.js'
+import {BARDHAMAN_MAP_TRANSFORM,bardhamanToGame,projectUtm45N} from './sections/bardhamanProjection.js'
 
 const {sin,cos,abs,max,min,PI,hypot,floor,ceil,atan2}=Math
 
-export {BRIDGE_SPEC,JUNCTION6_DECK,isOnJunction6Deck,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,BRIDGE_LANDMARKS,BRIDGE_DESTINATIONS,STATION_SPEC,stPt,isOnStationForecourt,CITY_LANDMARKS,CITY_DESTINATIONS,DAMODAR_RIVER_PTS}
+export {BARDHAMAN_MAP_TRANSFORM,bardhamanToGame,projectUtm45N,BRIDGE_SPEC,JUNCTION6_DECK,isOnJunction6Deck,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,BRIDGE_LANDMARKS,BRIDGE_DESTINATIONS,STATION_SPEC,stPt,isOnStationForecourt,CITY_LANDMARKS,CITY_DESTINATIONS,DAMODAR_RIVER_PTS}
 
 export const WORLD_BOUNDS=Object.freeze({
  minX:-2650,maxX:2550,

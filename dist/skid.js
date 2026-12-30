@@ -1,5 +1,5 @@
 import {T} from './parts.js'
-import {bridge,locate,height} from './course.js'
+import {sampleRoadHeight,height} from './course.js'
 import {linkHeight,onLinkRoad} from './garage.js'
 
 // Lateral slip is measured by grip.js. At high brake demand, approximate
@@ -14,11 +14,11 @@ export function skidStrength(t,front){
  const demand=t.brake*t.brakeForce*bias/(t.mass*9.81*(t.ride?.65:.76)*Math.max(.12,weight))
  return Math.min(1,Math.max(0,(slip-(front?.105:.09))*5,(demand-.785)*5))*Math.min(1,(v-3)/3)
 }
-function ground(mode,x,z){
+function ground(mode,x,z,refY=0){
  if(mode==='flat')return 0
  if(mode==='lane')return height(x,-z)
  if(onLinkRoad(x,z))return linkHeight(x,z)
- return Math.abs(locate(x,z).offset)<9.6?bridge(-z,x):0
+ return sampleRoadHeight(x,z,refY)
 }
 
 // Six continuous strips in a single reusable geometry. Samples follow
@@ -69,7 +69,7 @@ export function createSkids(scene,capacity=1800){
    const width=i<2?.151:.134
    const x0=x-cs*width,x1=x+cs*width,z0=z+sn*width,z1=z-sn*width
    const p={x,z,x0,x1,z0,z1,alpha:Math.min(.99,.16+alpha*.83),
-    y0:ground(mode,x0,z0)+.024,y1:ground(mode,x1,z1)+.024}
+    y0:ground(mode,x0,z0,t.roadY||0)+.024,y1:ground(mode,x1,z1,t.roadY||0)+.024}
    last[i]=p
    if(!old||distance>1.5)continue
    write(cursor*4,old);write(cursor*4+2,p)

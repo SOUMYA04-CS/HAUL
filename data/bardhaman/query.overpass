@@ -1,0 +1,10 @@
+[out:json][timeout:60];
+(
+  way["highway"~"^(trunk|primary|secondary|tertiary|unclassified|residential|service|trunk_link|primary_link|secondary_link)$"](23.208,87.810,23.278,87.915);
+  way["railway"="rail"](23.208,87.810,23.278,87.915);
+  way["bridge"="yes"](23.244,87.864,23.256,87.876);
+  nwr["name"~"Sharanya|Wow|Sadarghat|Kalna|Isufabad|Nababhat|Bardhaman|Barddhaman|Alisha|Ulhas|Curzon|Khosbagan|Golapbag|Lifeguard|Medical",i](23.208,87.810,23.278,87.915);
+);
+out body;
+>;
+out skel qt;

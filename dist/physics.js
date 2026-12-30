@@ -69,7 +69,7 @@ cabTilt:0,cabTiltGoal:0,doorL:0,doorGoalL:0,doorR:0,doorGoalR:0,winL:0,winGoalL:
 ...initDrivetrain(v),flex:0,flexVel:0,chassisTwist:0,vibY:0,vibR:0,vibP:0,vibPhase:0,groundedFlatCount:0,raisedFlatCount:0,flatBias:0,flatSteerBias:0,susp:null,staticSag:0,staticFrontSag:0,staticRearSag:0,staticPitch:0,tyreRoll:0,rollRisk:0,rollTimer:0,rolled:false,rolledSide:1,guided:false,exitDistance:0,x:v?-3.66:3.66,z:v?2.12:-1.74,yaw:0,speed:0,gear:1,dir:1,brake:0,applied:0,pedal:0,
 lift,liftGoal,liftRequested:setup.liftRequested??liftGoal,liftAir,liftAirLow:!v&&liftAir<2.5,liftDropActive:!v&&liftAir<3.4,liftPassiveLowering:false,liftAutoRaiseBlocked:!!setup.liftAutoRaiseBlocked,
 liftGrounded:st.grounded,liftContactL:st.contactL,liftContactR:st.contactR,liftSupportFrac:st.supportFrac,liftSupportedLoadKg:st.supportedLoadKg,liftContactLoadKg:st.contactLoadKg,liftRollingForce:st.rollingForce,liftRefRollingForce:st.refRollingForce,liftBellowsInflation:st.bellowsInflation,axleLoads:st.axleLoads,totalRollingResistance:0,
-payload,mass,...instruments(v),
+payload,mass,surface:'cleanAsphalt',surfaceLoad:0,obstacleLoad:0,wheelUnload:0,surfaceGrip:1,enginePowerScale:1,...instruments(v),
 steer:0,angle:0,curve:0,rev:0,yawRate:0,sideSpeed:0,frontSlip:0,rearSlip:0,slip:"",radius:Infinity,wheel:0,travel:0,rotation:0,acc:0,ay:0,pitch:0,pitchVel:0,roll:0,rollVel:0,sway:0,swayVel:0,dip:0,dipVel:0,heave:0,heaveVel:0,neck:0,neckVel:0,trip:0,ride:null,grade:0,auto:0,stop:false,run:null,record:null,shift:0,braking:0}}
 function spring(t,axis,goal,w,damp,dt){
 let vel=axis+'Vel'
@@ -234,6 +234,50 @@ if(t.emergencySpringBrake){
  rolling=false;gas=0;t.pedal=0
 }
 
+// Dynamic surface & terrain-object load model (asphalt, dirt, gravel, grass, mud, potholes, boulders, humps & ramps)
+const SURF_DYN={
+ cleanAsphalt:{crr:0,grip:1,load:0,slip:0},
+ cleanConcrete:{crr:0,grip:1,load:0,slip:0},
+ cleanGarage:{crr:0,grip:1,load:0,slip:0},
+ dustyAsphalt:{crr:.002,grip:.99,load:.06,slip:.05},
+ gravelRoad:{crr:.003,grip:.98,load:.14,slip:.14},
+ dirtRoad:{crr:.005,grip:.97,load:.18,slip:.18},
+ dryOffroad:{crr:.010,grip:.93,load:.26,slip:.24},
+ grass:{crr:.036,grip:.78,load:.46,slip:.32}
+}
+const surfKey=t.surface||'cleanAsphalt'
+const surfProf=SURF_DYN[surfKey]||SURF_DYN.cleanAsphalt
+const mudDrag=(surfKey==='dirtRoad'||surfKey==='dryOffroad'||surfKey==='grass')?(t.mud||0)*.012:0
+let obsRise=0,obsDrop=0,obsRough=0
+if(t.ride&&t.ride.w&&a>.25){
+ let ySum=0,yPos=0,yNeg=0,cnt=0
+ for(let wi=0;wi<t.ride.w.length;wi++){
+  const wy=t.ride.w[wi]?.y||0
+  ySum+=wy;cnt++
+  if(wy>.015)yPos+=wy-.015
+  else if(wy<-.015)yNeg+=-wy-.015
+ }
+ const avgY=cnt?ySum/cnt:0
+ const prevAvg=t._prevTerrainY??avgY
+ const dy=(avgY-prevAvg)/max(dt,1e-4)
+ t._prevTerrainY=avgY
+ // Climbing onto boulders/speed-humps/pothole lips raises engine load; dropping into potholes/crests unloads wheels
+ obsRise=clamp(yPos*4.6+max(0,dy)*.36,0,1)
+ obsDrop=clamp(yNeg*4.8+max(0,-dy)*.32,0,1)
+ obsRough=clamp((t.ride.activity||0)*4.0,0,1)
+}else{
+ t._prevTerrainY=0
+}
+const speedFactor=clamp(a/3.0,0,1)
+const rawSurfLoad=surfProf.load+(mudDrag*6)
+const rawObsLoad=clamp(obsRise*.85+obsRough*.28,0,1)*speedFactor
+const rawUnload=clamp(obsDrop*.92,0,1)*speedFactor
+t.surfaceLoad=(t.surfaceLoad||0)+(rawSurfLoad-(t.surfaceLoad||0))*(1-exp(-dt*7.5))
+t.obstacleLoad=(t.obstacleLoad||0)+(rawObsLoad-(t.obstacleLoad||0))*(1-exp(-dt*15))
+t.wheelUnload=(t.wheelUnload||0)+(rawUnload-(t.wheelUnload||0))*(1-exp(-dt*15))
+t.surfaceGrip=surfProf.grip
+t.surfaceSlipSens=surfProf.slip
+
 // Manual clutch, RPM torque curves, turbo boost/lag, stalling, lugging & engine/exhaust braking
 let drive=powertrain(t,km,dt,manualClutchInput,rolling)
 if(!canPower||t.emergencySpringBrake||locked)drive=0
@@ -281,8 +325,11 @@ if(downshiftBrake>0&&t.ignition==='running'&&!t.engineSeized){const red=v?2100:2
 const ebForce=rolling?0:(t.engineBrakeForce||0)
 const overloadDrag=overloadDecel?mass*9.81*.16:0
 const liftRollForce=!v?(t.liftRollingForce||0):0
-t.totalRollingResistance=mass*9.81*(.0075+flatCount*.018)+liftRollForce
-let resistance=a>.0001?mass*(9.81*(.0075+flatCount*.018)+loss+(t.gear&&coupledFrac>.1?1-t.pedal:0)*min(.14,a*.08)*coupledFrac)+liftRollForce+ebForce+downshiftBrake+overloadDrag+4.25*a*a+turningDrag:turningDrag
+const surfaceExtraCrr=surfProf.crr+mudDrag
+const obstacleImpactCrr=(t.obstacleLoad||0)*.006
+t.totalRollingResistance=mass*9.81*(.0075+surfaceExtraCrr+flatCount*.018)+liftRollForce
+const obstacleDrag=a>.2?mass*9.81*obstacleImpactCrr:0
+let resistance=a>.0001?mass*(9.81*(.0075+surfaceExtraCrr+flatCount*.018)+loss+(t.gear&&coupledFrac>.1?1-t.pedal:0)*min(.14,a*.08)*coupledFrac)+liftRollForce+obstacleDrag+ebForce+downshiftBrake+overloadDrag+4.25*a*a+turningDrag:turningDrag
 const motionDir=old<-1e-6?-1:old>1e-6?1:dir
 const gradeForce=(a>.01||effectiveDrive>0||abs(t.grade||0)>.004)?mass*9.81*(t.grade||0):0
 const activeForce=dir*effectiveDrive-gradeForce

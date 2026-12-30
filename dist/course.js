@@ -2,159 +2,85 @@ import {gearFor} from './drivetrain.js'
 import {getSuspensionFailureSeverity} from './failures.js'
 import {computeWheelTyreState} from './tyres.js'
 import {getSpec} from './specs.js'
-// SI units. Real-world inspired open corridor (NO circle loop):
-// Burdwan City (GT Market -> Curzon Gate -> Bardhaman Jn -> Rail Flyover)
-// -> Nababhat curve -> NH 19 (Durgapur Expressway East)
-// -> Saktigarh Village -> Palsit Toll Plaza -> Palsit Village.
+import {
+ WORLD_BOUNDS,ORIGIN_PAD,isOnOriginPad,ROADS,ROAD_BY_ID,PRIMARY_ROAD,GT_HIGHWAY_START_S,
+ RAIL_LINE,DVC_CANAL,LANDMARKS,LANDMARK_BY_ID,DESTINATIONS,BENCHMARK_ZONES,
+ BRIDGE_SPEC,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,STATION_SPEC,stPt,isOnStationForecourt,DAMODAR_RIVER_PTS,
+ MAP_SIGNALS,queryRoadNetwork,sampleRoadHeight,isOnAnyPavedRoad,describeLocation,
+ isRoadBlocked2D,isSameLevelRoadBlocked,isRailOrCanalBlocked2D,
+ STATION_HUB,CARGO_YARD,DOWN_JOINT,isOnCargoYard,isInStationComplex
+} from './worldMap.js'
+
+export {
+ WORLD_BOUNDS,ORIGIN_PAD,isOnOriginPad,ROADS,ROAD_BY_ID,PRIMARY_ROAD,RAIL_LINE,DVC_CANAL,
+ LANDMARKS,LANDMARK_BY_ID,DESTINATIONS,BENCHMARK_ZONES,
+ BRIDGE_SPEC,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,STATION_SPEC,stPt,isOnStationForecourt,DAMODAR_RIVER_PTS,
+ queryRoadNetwork,sampleRoadHeight,isOnAnyPavedRoad,describeLocation,
+ isRoadBlocked2D,isSameLevelRoadBlocked,isRailOrCanalBlocked2D,
+ STATION_HUB,CARGO_YARD,DOWN_JOINT,isOnCargoYard,isInStationComplex
+}
+
+// Stage 2: Expanded 5.2 km x 3.7 km Bardhaman-inspired road network.
+// Primary `pathAt` / `locate` spline follows GT Road (Garage -> Zoo -> V-Mart ->
+// Bardhaman Station GT Underpass -> Khosbagan -> Curzon Gate -> Clock Tower ->
+// Sripally -> Alisha Bus Stand -> Ulhas -> Sharanya Hospital on NH 19 East).
 const {sin,cos,abs,max,min,PI,hypot,floor,atan2}=Math
 
-// Piecewise road segments: straight lines and smooth constant-radius arcs.
-const R1=115,R2=260,R3=260
-const segs=[
- // 0: Burdwan GT Road straight north (x=0, z=0 -> -620)
- {t:'line',len:620,x0:0,z0:0,yaw:0},
- // 1: Nababhat / NH 19 link curve turning smoothly right from North (0) to East (-PI/2)
- {t:'arc',len:R1*(PI/2),cx:R1,cz:-620,R:R1,a0:PI,dir:-1},
- // 2: NH 19 straight east past Saktigarh approach
- {t:'line',len:420,x0:R1,z0:-620-R1,yaw:-PI/2},
- // 3: Gentle real-world NH 19 ESE bend out of Saktigarh
- {t:'arc',len:R2*.22,cx:R1+420,cz:-620-R1+R2,R:R2,a0:-PI/2,dir:-1},
- // 4: NH 19 straight ESE toward Palsit Toll Plaza
- {t:'line',len:290,
-  x0:R1+420+R2*sin(.22),z0:-620-R1+R2*(1-cos(.22)),yaw:-PI/2-.22},
- // 5: Gentle real-world NH 19 bend straightening east into Palsit Village
- {t:'arc',len:R3*.22,
-  cx:R1+420+R2*sin(.22)+290*cos(.22)+R3*sin(.22),
-  cz:-620-R1+R2*(1-cos(.22))+290*sin(.22)-R3*cos(.22),
-  R:R3,a0:PI/2-.22,dir:1},
- // 6: Palsit Village & NH 19 eastbound continuation
- {t:'line',len:290,
-  x0:R1+420+(R2+R3)*sin(.22)+290*cos(.22),
-  z0:-620-R1+(R2-R3)*(1-cos(.22))+290*sin(.22),
-  yaw:-PI/2}
-]
+export const length=GT_HIGHWAY_START_S
+export const total=PRIMARY_ROAD?PRIMARY_ROAD.length:0
+export const highwayStart=GT_HIGHWAY_START_S
+export const wrap=s=>total>0?((s%total+total)%total):0
+export const flyoverCenter=0
 
-// Fix arc/line endpoints cleanly by evaluating sequentially from s=0.
-const starts=[0]
-for(let i=0;i<segs.length;i++)starts.push(starts[i]+segs[i].len)
-export const length=620
-export const total=starts[starts.length-1]
-export const highwayStart=starts[1]
-export const wrap=s=>(s%total+total)%total
-
-// Exact continuous centerline pose before lookup-table sampling.
-function rawAt(s){
- s=max(0,min(total,s))
- let i=0;while(i<segs.length-1&&s>starts[i+1])i++
- const u=s-starts[i],g=segs[i]
- if(g.t==='line'){
-  const vx=-sin(g.yaw),vz=-cos(g.yaw)
-  return {x:g.x0+vx*u,z:g.z0+vz*u,yaw:g.yaw}
- }
- // Constant radius arc where x(t), z(t) travel along heading tangent.
- const a=g.a0+g.dir*(u/g.R)
- const x=g.cx+g.R*cos(a)
- const z=g.cz-g.R*sin(a)
- const dx=-g.R*g.dir*sin(a)/g.R
- const dz=-g.R*g.dir*cos(a)/g.R
- return {x,z,yaw:atan2(-dx,-dz)}
-}
-
-// Re-chain exact segment start points so every segment join is C1 continuous.
-let curX=0,curZ=0,curYaw=0
-for(let i=0;i<segs.length;i++){
- const g=segs[i]
- if(g.t==='line'){
-  g.x0=curX;g.z0=curZ;g.yaw=curYaw
-  curX+=-sin(curYaw)*g.len;curZ+=-cos(curYaw)*g.len
- }else{
-  // Right turn (dir=-1): centre is to the right of heading; left turn (dir=+1): to the left.
-  const side=g.dir<0?1:-1
-  const nx=cos(curYaw)*side,nz=-sin(curYaw)*side
-  g.cx=curX+nx*g.R;g.cz=curZ+nz*g.R
-  g.a0=atan2(-(curZ-g.cz),curX-g.cx)
-  const end=g.a0+g.dir*(g.len/g.R)
-  curX=g.cx+g.R*cos(end);curZ=g.cz-g.R*sin(end)
-  curYaw=curYaw+g.dir*(g.len/g.R)
- }
-}
-
-// Precompute 1 m arc-length lookup table for fast O(1) pathAt() and fast locate().
-const LUT_STEP=1,LUT_N=Math.ceil(total/LUT_STEP)+1
-const lutX=new Float32Array(LUT_N),lutZ=new Float32Array(LUT_N),lutY=new Float32Array(LUT_N)
-for(let i=0;i<LUT_N;i++){
- const p=rawAt(min(total,i*LUT_STEP))
- lutX[i]=p.x;lutZ[i]=p.z;lutY[i]=p.yaw
-}
-function lerpAngle(a,b,t){
- let d=b-a
- while(d>PI)d-=2*PI
- while(d<-PI)d+=2*PI
- return a+d*t
-}
 export function pathAt(st,offset=0){
- const s=max(0,min(total,st))
- const u=s/LUT_STEP,i=min(LUT_N-2,floor(u)),f=u-i
- const x=lutX[i]+(lutX[i+1]-lutX[i])*f
- const z=lutZ[i]+(lutZ[i+1]-lutZ[i])*f
- const yaw=lerpAngle(lutY[i],lutY[i+1],f)
- return {x:x+offset*cos(yaw),z:z-offset*sin(yaw),yaw}
+ if(!PRIMARY_ROAD)return {x:offset,y:0,z:-st,yaw:0,s:st}
+ return PRIMARY_ROAD.sample(st,offset)
 }
+
 export function locate(x,z){
- // Coarse scan every 16 m, then fine 1 m scan around best candidate.
+ if(!PRIMARY_ROAD)return {s:0,offset:x}
+ const r=PRIMARY_ROAD,xs=r.xs,zs=r.zs,n=r.count
  let best=0,bd=Infinity
- for(let i=0;i<LUT_N;i+=16){
-  const dx=x-lutX[i],dz=z-lutZ[i],d=dx*dx+dz*dz
+ for(let i=0;i<n;i+=16){
+  const dx=x-xs[i],dz=z-zs[i],d=dx*dx+dz*dz
   if(d<bd){bd=d;best=i}
  }
- const lo=max(0,best-20),hi=min(LUT_N-1,best+20)
+ const lo=max(0,best-20),hi=min(n-1,best+20)
  for(let i=lo;i<=hi;i++){
-  const dx=x-lutX[i],dz=z-lutZ[i],d=dx*dx+dz*dz
+  const dx=x-xs[i],dz=z-zs[i],d=dx*dx+dz*dz
   if(d<bd){bd=d;best=i}
  }
- // Sub-metre projection onto local tangent.
- const yaw=lutY[best],vx=-sin(yaw),vz=-cos(yaw)
- const proj=(x-lutX[best])*vx+(z-lutZ[best])*vz
- const s=max(0,min(total,best*LUT_STEP+proj))
- const p=pathAt(s)
+ const yaw=r.yaws[best],vx=-sin(yaw),vz=-cos(yaw)
+ const proj=(x-xs[best])*vx+(z-zs[best])*vz
+ let s=max(0,min(total,r.ss[best]+proj)),p=r.sample(s,0)
+ for(let k=0;k<3;k++){
+  s=max(0,min(total,s+(x-p.x)*(-sin(p.yaw))+(z-p.z)*(-cos(p.yaw))))
+  p=r.sample(s,0)
+ }
  return {s,offset:(x-p.x)*cos(p.yaw)-(z-p.z)*sin(p.yaw)}
 }
 
-// Single rail overbridge flyover on Burdwan Station Road (x≈0, d=370..605).
-export const flyoverCenter=490
-export function bridge(d,x=0){
- if(x>30)return 0
- let u=min(1,max(0,(118-abs(d-flyoverCenter))/92))
- return 8.1*u*u*(3-2*u)
+// Legacy helper kept for compatibility; prefers true two-level sampleRoadHeight(x, z, refY)
+export function bridge(d,x=0,refY=0){
+ return sampleRoadHeight(x,-d,refY)
 }
 
-// Single source of truth for traffic light intersections and village crossings.
-export const signals=[
- {s:108,name:'GT Market',offset:0,type:'traffic'},
- {s:205,name:'Curzon Gate',offset:9,type:'traffic'},
- {s:318,name:'Station Road',offset:17,type:'traffic'},
- {s:1085,name:'Saktigarh Crossing',offset:0,type:'beacon'},
- {s:1690,name:'Palsit Crossing',offset:0,type:'beacon'}
-]
+// Urban traffic lights along GT Road (old Saktigarh/Palsit village beacons removed)
+export const signals=MAP_SIGNALS
 export const CYCLE=26
-// Returns 'green' | 'amber' | 'red' for traffic signals, or 'amber' / 'off' for beacons.
 export function signalPhase(sig,clock){
  if(sig.type==='beacon')return (Math.floor(clock*2)%2)?'amber':'off'
  const t=((clock+sig.offset)%CYCLE+CYCLE)%CYCLE
  return t<14?'green':t<17?'amber':'red'
 }
 
-// Real-world landmarks & villages along the corridor.
-export const places={
- market:65,
- gate:205,
- station:318,
- flyover:490,
- nh19:760,
- saktigarh:1085,
- toll:1495,
- palsit:1690
-}
+// Stage 2 Bardhaman landmarks (old Saktigarh/Palsit/Toll removed)
+export const places=Object.freeze({
+ garage:0,
+ junction6:412,
+ bridge:550,
+ wowbiryani:1035
+})
 
 export const zones=['Potholes','Boulders','Washboard','Offset humps','Runout']
 const features=[

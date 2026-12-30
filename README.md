@@ -1,8 +1,19 @@
 # HAUL — Burdwan Drive (v3 Upgraded)
 
-Zero-build 3D truck simulator with WebGL 2 + software fallback rendering, procedural city & rough-road course, diesel audio synthesis, delivery missions, and desktop/mobile/gamepad controls.
+Zero-build 3D truck simulator with WebGL 2 + software fallback rendering, procedural city and rough-road course, diesel audio synthesis, delivery missions, and desktop/mobile/gamepad controls.
 
-## Run in Browser
+## Project layout
+
+- `dist/` — complete browser application and runtime assets. This is the deployable web root; its module paths are intentionally kept stable.
+- `tests` — automated checks are currently kept at the repository root because they import files from `./dist/` directly. They are listed in `package.json`.
+- `docs/` — development handoff, upgrade notes, and historical progress log.
+- `data/bardhaman/` — OpenStreetMap extract and the Overpass query used for Bardhaman map work.
+- `tools/` — one-off asset preparation utilities.
+- `.github/workflows/` — GitHub Pages deployment workflow.
+
+The project has no compile/bundling step. Do not rename or relocate files inside `dist/` without updating every dependent import, asset URL, and test.
+
+## Run in browser
 
 Because the app uses ES modules (`<script type="module">`), serve the `dist/` folder over HTTP (do not double-click `index.html`):
 
@@ -12,17 +23,17 @@ python3 -m http.server 8080 --directory dist
 
 Then open **http://localhost:8080/**.
 
-You can also upload the `dist/` folder directly to any static host (GitHub Pages, Netlify, Vercel, Cloudflare Pages) with no build step.
+You can also upload the `dist/` folder directly to any static host such as GitHub Pages, Netlify, Vercel, or Cloudflare Pages.
 
-## Run Automated Checks
+## Run automated checks
 
 ```bash
 npm test
 ```
 
-(Runs `check.js`, `test-telemetry.js`, `test-road.js`, `test-city.js`, `test-missions.js`, and `test-camera.js`.)
+The command runs the full regression suite defined in `package.json`. Run it from the repository root.
 
-See [UPGRADE.md](UPGRADE.md) for what changed in this build and [HANDOFF.md](HANDOFF.md) for full controls and architecture notes.
+See [Upgrade notes](docs/UPGRADE.md), [Developer handoff](docs/HANDOFF.md), and [Development progress log](docs/DEVELOPMENT_PROGRESS.md) for further details.
 
 ## Eicher Pro 6048 XP model
 
@@ -34,9 +45,9 @@ In Orbit view, look between the first two wheels on the left to see the two Exid
 
 ## Volvo FMX model
 
-[volvo fmx](https://sketchfab.com/3d-models/volvo-fmx-3bce8f6c34c44b5ba06ebbc8c3880a0e) by [yarifmx](https://sketchfab.com/socolouy) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The adaptation in `dist/fmx-full.glb.gz` retains all 555,856 source triangles. The positions and normals are 32-bit floats. Gzip only compresses the download. The duplicate left-hand-drive seats and wheel remain in the asset and are hidden in the game so the existing right-hand-drive cockpit works.
+[Volvo FMX](https://sketchfab.com/3d-models/volvo-fmx-3bce8f6c34c44b5ba06ebbc8c3880a0e) by [yarifmx](https://sketchfab.com/socolouy) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The adaptation in `dist/fmx-full.glb.gz` retains all 555,856 source triangles. The positions and normals are 32-bit floats. Gzip only compresses the download. The duplicate left-hand-drive seats and wheel remain in the asset and are hidden in the game so the existing right-hand-drive cockpit works.
 
-To rebuild from the original Sketchfab GLB, run `python3 tools/fit-fmx.py path/to/volvo_fmx.glb` at the repository root with NumPy and SciPy installed. The script is specific to this model's mesh order. It fits the frame to the existing wheel positions, retains the right-hand mirror arms, separates the clear covers from the reflectors and indicators, rigs the guards and omits unused texture coordinates. Keep the geometry intact when making future edits.
+To rebuild from the original Sketchfab GLB, run `python3 tools/fit-fmx.py path/to/volvo_fmx.glb` at the repository root with NumPy and SciPy installed. The script is specific to this model's mesh order. Keep the geometry intact when making future edits.
 
 `dist/fmx.js` reads the bundled indexed GLB and adds inner panels behind the cab seams. The cab follows its suspension and the tipper pivots independently on the chassis. If the asset fails to load, the original procedural cab remains available.
 
@@ -64,7 +75,6 @@ In Burdwan, press **C** to cycle cameras. Both trucks show the minimap on the da
 Both trucks have seven mirrors. Press **C** until you are in the cockpit and drag to look around. The upper door mirrors show traffic behind you. The lower pair show a wider, closer view for turns. The two smaller mirrors near the roof show the ground beside the front wheels. The mirror at the upper right of the windscreen shows the area immediately ahead of the bumper.
 
 Live images run in cockpit mode only. The renderer skips mirrors outside the camera view and staggers updates to limit the cost of additional scene renders.
-
 
 ## Volvo tipper
 

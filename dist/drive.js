@@ -6,11 +6,12 @@ import {canCrankStarter,triggerStartupAnimations,clearStartupAnimations} from '.
 import {recordStarterAttempt,recordVehicleImpact} from './failure-risk.js'
 import {isFailureActive} from './failures.js'
 import {computeTruckTyreStates,applyTruckTyreDeformation} from './tyres.js'
-import {exitPose,exitLength,guide,onApron,onLinkRoad,linkHeight,inDepot} from './garage.js'
-import {pathAt,total,highwayStart,locate,bridge,places,zones,ride,linkRide} from './course.js'
+import {exitPose,exitLength,guide,onApron,onLinkRoad,linkHeight,inDepot,worldToLocal} from './garage.js'
+import {pathAt,total,highwayStart,locate,sampleRoadHeight,ROAD_BY_ID,DESTINATIONS,describeLocation,zones,ride,linkRide} from './course.js'
 import {T,pi} from './parts.js'
 import {roughRoad} from './land.js'
 import {cityWorld} from './city.js'
+import {classifySurface} from './dust.js'
 const {min,max,abs,cos,sin,atan,round}=Math
 const $=id=>document.getElementById(id)
 export let mode='flat',city,lane
@@ -21,7 +22,7 @@ export function choose(n,scene,gpu){
  if(city)city.root.visible=n==='town'
  if(lane)lane.root.visible=n==='lane'
  scene.userData.extra=n!=='flat'
- scene.fog=n==='town'?new T.Fog(0xcdd6cc,82,255):null
+ scene.fog=n==='town'?new T.Fog(0xcdd6cc,140,480):null
  $('floor').dataset.city=n==='town'?'1':''
  for(let name of ['town','flat','lane']){
   const el=$(name)
@@ -32,17 +33,34 @@ export function spawn(t,auto=false){
  t.auto=0;t.stop=false
  if(mode==='lane')ride(t,auto?+$('pace').value:0)
  if(mode==='town'){
-  let loc=$('destination').value
-  t.station=loc==='station'
+  const loc=$('destination').value||'garage'
+  t.station=false;t.roadY=0
+  if(loc==='spawn'){
+   Object.assign(t,{x:0,z:0,yaw:0,roadY:0,speed:0,ignition:'off',acc:false,rpm:0,crank:0,guided:false,exitDistance:0,s:0,remaining:0,handbrake:true,springBrake:true,parkAirReleased:false,handbrakeAnim:1,handbrakeWarn:0,hbPrompted:false,hbNoticeCd:0});clearStartupAnimations(t)
+   if(t.handbrakePivot)t.handbrakePivot.rotation.x=.56
+   return
+  }
   if(loc==='garage'){
-   Object.assign(t,exitPose(0),{speed:0,ignition:'off',acc:false,rpm:0,crank:0,guided:false,exitDistance:0,s:0,remaining:total-40,handbrake:true,springBrake:true,parkAirReleased:false,handbrakeAnim:1,handbrakeWarn:0,hbPrompted:false,hbNoticeCd:0});clearStartupAnimations(t)
+   Object.assign(t,exitPose(0),{speed:0,roadY:0,ignition:'off',acc:false,rpm:0,crank:0,guided:false,exitDistance:0,s:0,remaining:total-40,handbrake:true,springBrake:true,parkAirReleased:false,handbrakeAnim:1,handbrakeWarn:0,hbPrompted:false,hbNoticeCd:0});clearStartupAnimations(t)
    if(t.handbrakePivot)t.handbrakePivot.rotation.x=.56
    linkRide(t,linkHeight)
    return
   }
-  t.station?Object.assign(t,{x:41,z:-278,yaw:0}):Object.assign(t,pathAt(+loc,-2.38))
-  t.s=t.station?0:+loc
-  if(auto){t.auto=t.station?16:40;t.speed=demoSpeed(t);t.gear=gearFor(t.v,t.speed*3.6);t.remaining=max(0,total-40-t.s)}
+  const dest=DESTINATIONS[loc]
+  if(dest&&ROAD_BY_ID[dest.road]){
+   const rd=ROAD_BY_ID[dest.road],p=rd.sample(dest.s,dest.lane??-2.38)
+   Object.assign(t,{x:p.x,z:p.z,yaw:p.yaw,roadY:p.y})
+   t.s=dest.road==='nh116a_bridge'?dest.s:0
+   t._spawnRoad=dest.road
+  }else if(dest&&Number.isFinite(dest.x)&&Number.isFinite(dest.z)){
+   Object.assign(t,{x:dest.x,z:dest.z,yaw:dest.yaw||0,roadY:0,s:0})
+  }else{
+   const sVal=Number.isFinite(+loc)?+loc:0
+   const p=pathAt(sVal,-2.38)
+   Object.assign(t,{x:p.x,z:p.z,yaw:p.yaw,roadY:p.y})
+   t.s=sVal;t._spawnRoad='gt_main'
+  }
+  if(auto){t.auto=40;t.speed=demoSpeed(t);t.gear=gearFor(t.v,t.speed*3.6);t.remaining=max(0,total-40-t.s)}
  }
 }
 export function demoExit(t){
@@ -86,8 +104,8 @@ export function ignite(t){
 function demoSpeed(t){
  const cruise=t.auto/3.6
  if(t.station||t.guided)return cruise
- for(const light of city.signals){
-  if(light.sig.type!=='traffic'||light.phase==='green')continue
+ for(const light of (city?.signals||[])){
+  if((light.sig.road&&light.sig.road!=='gt_main')||light.sig.type!=='traffic'||light.phase==='green')continue
   const gap=light.sig.s-t.s-t.rear
   if(gap<=0||gap>52)continue
   if(light.phase==='amber'&&t.speed>4&&gap<t.speed*t.speed/7.6+5.2)continue
@@ -116,7 +134,8 @@ export function checkHandbrakeAccelerate(t,gas,dt){
 }
 export function before(t,input){
  t._surfaceMode=mode
- t.grade=mode==='town'&&abs(locate(t.x,t.z).offset)<9?(bridge(1-t.z,t.x)-bridge(-1-t.z,t.x))*.5*cos(t.yaw):0
+ t.surface=classifySurface(t.x,t.z,mode,t.roadY||0)
+ t.grade=mode==='town'?(sampleRoadHeight(t.x-sin(t.yaw),t.z-cos(t.yaw),t.roadY||0)-sampleRoadHeight(t.x+sin(t.yaw),t.z+cos(t.yaw),t.roadY||0))*.5:0
  if(t.ignition==='off'&&abs(t.speed)<.01&&abs(t.grade)<.004)return {gas:0,steer:0,brake:input.brake||0,clutch:input.clutch||0}
  if(t.ignition!=='running')return {...input,gas:0}
 
@@ -131,7 +150,7 @@ export function before(t,input){
 export function move(t,old,dt){
  if(mode!=='town')return
  if(onLinkRoad(t.x,t.z)&&!t.ride)linkRide(t,linkHeight)
- else if(t.ride?.link&&t.z<-20&&t.ride.activity<.002)t.ride=null
+ else if(t.ride?.link&&!inDepot(t)&&!onApron(t.x,t.z)&&!onLinkRoad(t.x,t.z)&&((t.roadY||0)>.25||(worldToLocal(t.x,t.z).z<-20&&t.ride.activity<.002)))t.ride=null
  if(!dt)city.animate(0,t)
  if(t.guided){
   if(!t.travel){city.animate(dt,t);return}
@@ -168,11 +187,29 @@ export function move(t,old,dt){
 }
 export function place(t){
  let q=t.ride,f=t.frame,c=t.cab
- let grade=mode==='town'&&abs(locate(t.x,t.z).offset)<10
- let front=grade?bridge(-t.z+t.rear*cos(t.yaw),t.x):0,back=grade?bridge(-t.z-(t.L-t.rear)*cos(t.yaw),t.x):0
+ const refY=t.roadY||0
+ const centerY=mode==='town'?sampleRoadHeight(t.x,t.z,refY):0
+ const fx=t.x-sin(t.yaw)*t.rear,fz=t.z-cos(t.yaw)*t.rear
+ const bx=t.x+sin(t.yaw)*(t.L-t.rear),bz=t.z+cos(t.yaw)*(t.L-t.rear)
+ const rawFront=mode==='town'?sampleRoadHeight(fx,fz,centerY):0
+ const rawBack=mode==='town'?sampleRoadHeight(bx,bz,centerY):0
+ const front=(centerY>.5&&abs(rawFront-centerY)>2.4)?centerY:rawFront
+ const back=(centerY>.5&&abs(rawBack-centerY)>2.4)?centerY:rawBack
+ const roadY=back+(front-back)*(t.L-t.rear)/t.L
+ t.roadY=roadY
+ // Sample left & right wheel-track heights so the truck chassis tilts cleanly into banked curves!
+ let roadRoll=0
+ if(mode==='town'&&centerY>.4){
+  const halfT=1.15
+  const lx=t.x-cos(t.yaw)*halfT,lz=t.z+sin(t.yaw)*halfT
+  const rx=t.x+cos(t.yaw)*halfT,rz=t.z-sin(t.yaw)*halfT
+  const rawL=sampleRoadHeight(lx,lz,centerY),rawR=sampleRoadHeight(rx,rz,centerY)
+  if(abs(rawL-centerY)<1.0&&abs(rawR-centerY)<1.0)roadRoll=atan((rawR-rawL)/(halfT*2))
+ }
+ t.roadRoll=roadRoll
  const rollTilt=t.rolled?t.roll:0
- t.root.rotation.set(atan((front-back)/t.L),t.yaw,rollTilt*.82,'YXZ')
- t.root.position.y=back+(front-back)*(t.L-t.rear)/t.L+(rollTilt?Math.sin(abs(rollTilt))*0.62:0)
+ t.root.rotation.set(atan((front-back)/t.L),t.yaw,roadRoll+rollTilt*.82,'YXZ')
+ t.root.position.y=roadY+(rollTilt?Math.sin(abs(rollTilt))*0.62:0)
  t.root.updateMatrix()
  const staticSag=t.staticSag||0
  f.position.y=1.1-staticSag+(q?q.y+(q.cg-t.L*.512)*q.p:0)
@@ -238,15 +275,15 @@ export function readings(t){
   $('plot').setAttribute('d','M0 17 '+q.trace.map((v,i)=>'L'+(240+2*(i+1-q.trace.length))+' '+(17-max(-15,min(15,v*73))).toFixed(2)).join(' '))
  }else{
   if(t.guided||onApron(t.x,t.z)){
-   $('where').textContent=inDepot(t)?'Garage':t.z<36?'GT Road':'Link road'
+   $('where').textContent=inDepot(t)?'Garage':'Offroad Link'
    $('metres').textContent=t.guided?'Demo':'Manual'
    $('fill').style.width=t.exitDistance/exitLength*100+'%'
    return
   }
-  let a=locate(t.x,t.z),s=a.s,station=t.x>=8&&t.x<=114&&t.z< -260&&t.z> -355&&abs(a.offset)>9
-  const place=station?'Bardhaman Jn':abs(a.offset)>12?'Off road':s<145?'GT Market':s<255?'Curzon Gate':s<370?'Station Road':s<highwayStart?'Rail flyover':s<960?'NH 19 East':s<1220?'Saktigarh Village':s<1440?'NH 19 · Durgapur Exp':s<1555?'Palsit Toll Plaza':s<1840?'Palsit Village':'NH 19 · Kolkata Rd'
-  $('where').textContent=place
-  $('metres').textContent=station?max(0,round(330+t.z))+' m':(s/1000).toFixed(2)+' km'
-  $('fill').style.width=(station?max(0,min(100,(-t.z-260)*1.8)):s/total*100)+'%'
+  const locInfo=describeLocation(t.x,t.z,t.roadY||0)
+  const a=locate(t.x,t.z),s=a.s
+  $('where').textContent=locInfo.place
+  $('metres').textContent=(s/1000).toFixed(2)+' km'
+  $('fill').style.width=max(0,min(100,s/total*100))+'%'
  }
 }

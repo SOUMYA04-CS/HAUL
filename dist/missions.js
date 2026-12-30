@@ -1,49 +1,58 @@
-import {pathAt,locate,bridge} from './course.js'
+import {pathAt,locate,ROAD_BY_ID,sampleRoadHeight} from './course.js'
 import {garageDistance} from './garage.js'
 import {T,pi} from './parts.js'
-export const jobs=[
- {name:'Rice sacks',from:[45,'GT Market'],to:[205,'Curzon Gate'],par:40},
- {name:'Lyangcha boxes',from:[45,'GT Market'],to:[1085,'Saktigarh Village'],par:125},
- {name:'Steel rods',from:[1085,'Saktigarh'],to:[1690,'Palsit Village'],par:95}]
+
+// Stage 2 Bardhaman freight deliveries (old Saktigarh / Palsit routes replaced)
+export const jobs=[]
+
+function targetPose(entry){
+ const [s,label,roadId='gt_main']=entry
+ const rd=ROAD_BY_ID[roadId]
+ const p=rd?rd.sample(s,-2.38):pathAt(s,-2.38)
+ return {x:p.x,y:p.y,z:p.z,s,label,roadId}
+}
+
 export const score=(time,hits,par)=>Math.max(100,Math.round(1000-hits*150-Math.max(0,time-par)*3))
-// Pure state machine, so it can be tested without a browser.
 export function tracker(){
  const s={job:null,stage:'idle',time:0,hold:0,hits:0,cool:0,text:''}
- s.start=i=>Object.assign(s,{job:jobs[i],stage:'pickup',time:0,hold:0,hits:0,cool:0,text:''})
+ s.start=i=>{if(!jobs[i])return s;return Object.assign(s,{job:jobs[i],stage:'pickup',time:0,hold:0,hits:0,cool:0,text:''})}
  s.cancel=why=>{if(s.stage==='pickup'||s.stage==='drop')Object.assign(s,{stage:'idle',text:why})}
  s.hit=()=>{if((s.stage==='pickup'||s.stage==='drop')&&s.cool<=0){s.hits++;s.cool=2}}
  s.target=()=>s.stage==='pickup'?s.job.from:s.job.to
  s.activeTarget=()=>{
   if(s.stage!=='pickup'&&s.stage!=='drop')return null
-  const [at,label]=s.target()
-  return {s:at,label,stage:s.stage,hold:s.hold}
+  const tp=targetPose(s.target())
+  return {s:tp.s,x:tp.x,y:tp.y,z:tp.z,roadId:tp.roadId,label:tp.label,stage:s.stage,hold:s.hold}
  }
  s.update=(t,dt)=>{
   if(s.stage!=='pickup'&&s.stage!=='drop')return
   if(t.auto||t.guided)return s.cancel('Job cancelled: demo used')
   s.time+=dt;s.cool=Math.max(0,s.cool-dt)
-  const p=pathAt(s.target()[0],-2.38)
-  s.hold=Math.hypot(t.x-p.x,t.z-p.z)<9&&Math.abs(t.speed)<.15&&t.ignition==='running'?s.hold+dt:0
+  const tp=targetPose(s.target())
+  s.hold=Math.hypot(t.x-tp.x,t.z-tp.z)<11&&Math.abs(t.speed)<.15&&t.ignition==='running'?s.hold+dt:0
   if(s.hold<2)return
   s.hold=0
   if(s.stage==='pickup')s.stage='drop'
   else{s.stage='done';s.score=score(s.time,s.hits,s.job.par)}
  }
  s.ahead=t=>{
+  const tp=targetPose(s.target())
   const depot=garageDistance(t.x,t.z)
-  if(depot!==null)return Math.round(depot+s.target()[0])
-  return Math.round(s.target()[0]-locate(t.x,t.z).s)
+  if(depot!==null)return Math.round(depot+tp.s)
+  if(tp.roadId==='gt_main')return Math.round(tp.s-locate(t.x,t.z).s)
+  return Math.round(Math.hypot(tp.x-t.x,tp.z-t.z))
  }
  s.direction=t=>{
+  const tp=targetPose(s.target())
   const depot=garageDistance(t.x,t.z)
-  if(depot!==null)return {inDepot:true,dist:Math.round(depot+s.target()[0]),near:false}
-  // The highway ends at a turnaround. Do not wrap a missed stop to the far end.
-  const delta=s.target()[0]-locate(t.x,t.z).s
-  const near=Math.abs(delta)<12
+  if(depot!==null)return {inDepot:true,dist:Math.round(depot+tp.s),near:false}
+  const delta=tp.roadId==='gt_main'?(tp.s-locate(t.x,t.z).s):Math.hypot(tp.x-t.x,tp.z-t.z)
+  const near=Math.abs(delta)<14
   return {inDepot:false,dist:Math.round(delta),near,back:!near&&delta<0}
  }
  return s
 }
+
 export function missionMarker(scene){
  const g=new T.Group()
  g.visible=false
@@ -66,8 +75,9 @@ export function missionMarker(scene){
   update(info,now){
    if(!info){g.visible=false;return}
    g.visible=true
-   const p=pathAt(info.s,-2.38),y=bridge(-p.z)
-   g.position.set(p.x,y,p.z)
+   const x=info.x??pathAt(info.s,-2.38).x,z=info.z??pathAt(info.s,-2.38).z
+   const y=info.y??sampleRoadHeight(x,z,0)
+   g.position.set(x,y,z)
    const col=info.hold>0?0x22c55e:info.stage==='pickup'?0xffb020:0x38bdf8
    ringMat.color.setHex(col);beamMat.color.setHex(col);capMat.color.setHex(col)
    const pulse=1+.08*Math.sin(now*.005)
@@ -78,16 +88,17 @@ export function missionMarker(scene){
   }
  }
 }
+
 export function missionPanel(){
  const s=tracker(),box=document.createElement('section'),key='haul-best'
  let best={},last='',saved=false,next=0
  try{best=JSON.parse(localStorage.getItem(key))||{}}catch{}
  box.id='job';box.setAttribute('aria-live','polite');document.body.append(box)
- box.onclick=e=>{const b=e.target.closest('button');if(!b)return
+ box.onclick=e=>{const b=e.target.closest('button');if(!b||!jobs.length)return
   if(b.dataset.a==='go'){s.start(next);saved=false}else if(b.dataset.a==='next')next=(next+1)%jobs.length
   else s.cancel('Job cancelled');b.blur()}
  s.draw=(t,mode)=>{
-  const hide=mode!=='town'
+  const hide=mode!=='town'||!jobs.length
   box.hidden=hide
   if(hide)return
   const j=s.job,n=jobs[next];let h

@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {BARDHAMAN_MAP_TRANSFORM,bardhamanToGame,projectUtm45N,getBardhamanProjectionAnchor} from './dist/sections/bardhamanProjection.js';
+
+const close=(actual,expected,tolerance=0.05)=>assert.ok(Math.abs(actual-expected)<=tolerance,`expected ${expected}, got ${actual}`);
+const wow=bardhamanToGame(23.2602,87.8727);
+close(wow.x,135.7,1e-8);close(wow.z,-472.2,1e-8);
+assert.equal(BARDHAMAN_MAP_TRANSFORM.projection,'EPSG:32645');
+assert.equal(BARDHAMAN_MAP_TRANSFORM.scale,0.476);
+const isu=bardhamanToGame(23.2710,87.8169);
+close(isu.x,-2584.46,0.1);close(isu.z,-1025.52,0.1);
+const sharanya=bardhamanToGame(23.2203,87.9070);
+close(sharanya.x,1818.95,0.1);close(sharanya.z,1620.26,0.1);
+const sadarghat=bardhamanToGame(23.2162,87.8505);
+close(sadarghat.x,-931.66,0.1);close(sadarghat.z,1852.96,0.1);
+const p=projectUtm45N(23.2602,87.8727);
+assert.ok(p.easting>580000&&p.easting<600000);
+assert.ok(p.northing>2500000&&p.northing<2700000);
+assert.ok(getBardhamanProjectionAnchor().easting>0);
+assert.throws(()=>projectUtm45N(NaN,87.87),RangeError);
+console.log('Bardhaman UTM Zone 45N projection and protected anchor tests passed.');

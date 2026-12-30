@@ -1,4 +1,4 @@
-// Bardhaman 4-Lane Cable-Stayed ROB Section Map Foundation (5,200 m E-W x 3,700 m N-S).
+// Bardhaman OSM map foundation (5,200 m E-W x 3,800 m N-S).
 // Standard compass: +X = East, -X = West, -Z = North, +Z = South.
 import {
  BRIDGE_SPEC,JUNCTION6_DECK,isOnJunction6Deck,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,
@@ -7,15 +7,16 @@ import {
  STATION_SPEC,stPt,isOnStationForecourt,
  CITY_LANDMARKS,CITY_DESTINATIONS,DAMODAR_RIVER_PTS,createBardhamanCityRoads
 } from './sections/index.js'
+import {BARDHAMAN_MAP_TRANSFORM,bardhamanToGame,projectUtm45N} from './sections/bardhamanProjection.js'
 
 const {sin,cos,abs,max,min,PI,hypot,floor,ceil,atan2}=Math
 
-export {BRIDGE_SPEC,JUNCTION6_DECK,isOnJunction6Deck,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,BRIDGE_LANDMARKS,BRIDGE_DESTINATIONS,STATION_SPEC,stPt,isOnStationForecourt,CITY_LANDMARKS,CITY_DESTINATIONS,DAMODAR_RIVER_PTS}
+export {BARDHAMAN_MAP_TRANSFORM,bardhamanToGame,projectUtm45N,BRIDGE_SPEC,JUNCTION6_DECK,isOnJunction6Deck,CARGO_PAD,isOnCargoPad,BRIDGE_PONDS,BRIDGE_LANDMARKS,BRIDGE_DESTINATIONS,STATION_SPEC,stPt,isOnStationForecourt,CITY_LANDMARKS,CITY_DESTINATIONS,DAMODAR_RIVER_PTS}
 
 export const WORLD_BOUNDS=Object.freeze({
  minX:-2650,maxX:2550,
- minZ:-1900,maxZ:1800,
- width:5200,height:3700,
+ minZ:-1900,maxZ:1900,
+ width:5200,height:3800,
  longestKm:5.20
 })
 
